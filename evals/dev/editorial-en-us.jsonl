@@ -1,0 +1,100 @@
+{"id":"ordinary-declarative","locale":"en-US","group":"word-counts","text":"A nurse checked her pulse.","words":5,"letters":21,"sentences":1}
+{"id":"plain-question","locale":"en-US","group":"word-counts","text":"Can we walk home?","words":4,"letters":13,"sentences":1}
+{"id":"bare-heading","locale":"en-US","group":"word-counts","text":"Lost and found","words":3,"letters":12,"sentences":1}
+{"id":"empty-input","locale":"en-US","group":"word-counts","text":"","words":0,"letters":0,"sentences":0}
+{"id":"blank-lines","locale":"en-US","group":"word-counts","text":" \t \n  \n\t","words":0,"letters":0,"sentences":0}
+{"id":"no-spoken-content","locale":"en-US","group":"word-counts","text":"… ⁉️ 🎞️\n?!","words":0,"letters":0,"sentences":0}
+{"id":"inline-pictograms","locale":"en-US","group":"word-counts","text":"Tea ☕, toast 🍞 and jam.","words":4,"letters":14,"sentences":1,"equivalent":"Tea, toast and jam."}
+{"id":"joined-emoji","locale":"en-US","group":"word-counts","text":"👩🏽‍🔧 Fix it! ✅","words":2,"letters":5,"sentences":1,"equivalent":"Fix it!"}
+{"id":"curly-contractions","locale":"en-US","group":"word-counts","text":"I'm sure she’ll call.","words":4,"letters":15,"sentences":1,"equivalent":"I’m sure she'll call."}
+{"id":"possessive-and-negative","locale":"en-US","group":"word-counts","text":"Luis’s bike won’t fit.","words":4,"letters":16,"sentences":1,"equivalent":"Luis's bike won't fit."}
+{"id":"accent-normalization","locale":"en-US","group":"word-counts","text":"A café sells crème brûlée.","words":5,"letters":21,"sentences":1,"equivalent":"A café sells crème brûlée."}
+{"id":"decomposed-names","locale":"en-US","group":"word-counts","text":"Noël read Zoë’s résumé.","words":4,"letters":18,"sentences":1,"equivalent":"Noël read Zoë’s résumé."}
+{"id":"distinct-latin-letters","locale":"en-US","group":"word-counts","text":"Łukasz thanked Søren.","words":3,"letters":18,"sentences":1}
+{"id":"compound-chain","locale":"en-US","group":"word-counts","text":"Our top-of-the-line pump failed.","words":4,"letters":25,"sentences":1}
+{"id":"nonbreaking-hyphens","locale":"en-US","group":"word-counts","text":"A four‑year‑old waved.","words":3,"letters":17,"sentences":1,"equivalent":"A four-year-old waved."}
+{"id":"unspaced-dash","locale":"en-US","group":"word-counts","text":"Use the red button—then wait.","words":6,"letters":23,"sentences":1,"equivalent":"Use the red button — then wait."}
+{"id":"unicode-spaces","locale":"en-US","group":"word-counts","text":"Read this line.","words":3,"letters":12,"sentences":1,"equivalent":"Read this line."}
+{"id":"tab-and-spaces","locale":"en-US","group":"word-counts","text":"Two\tchairs   and a rug.","words":5,"letters":16,"sentences":1,"equivalent":"Two chairs and a rug."}
+{"id":"period-initialism","locale":"en-US","group":"word-counts","text":"The U.S. team won.","words":4,"letters":12,"sentences":1}
+{"id":"formatted-currency","locale":"en-US","group":"word-counts","text":"We saved $12,304.50 today.","words":4,"letters":12,"sentences":1}
+{"id":"decimal-and-percent","locale":"en-US","group":"word-counts","text":"2.5% of 1,200 is 30.","words":5,"letters":4,"sentences":1}
+{"id":"measurement-decimals","locale":"en-US","group":"word-counts","text":"The pH fell from 7.3 to 6.8.","words":7,"letters":15,"sentences":1}
+{"id":"email-local-dots","locale":"en-US","group":"word-counts","text":"Email a.b@example.com today.","words":3,"letters":22,"sentences":1}
+{"id":"email-plus-address","locale":"en-US","group":"word-counts","text":"Send files to ana+lab@example.org.","words":4,"letters":27,"sentences":1}
+{"id":"link-with-query","locale":"en-US","group":"word-counts","text":"Open https://example.org/a-b?q=2.","words":2,"letters":22,"sentences":1}
+{"id":"link-at-end","locale":"en-US","group":"word-counts","text":"Check the file at https://example.org/start.","words":5,"letters":34,"sentences":1}
+{"id":"two-statements","locale":"en-US","group":"sentence-boundaries","text":"The bell rang. We left.","sentences":2,"segments":["The bell rang.","We left."]}
+{"id":"three-turns","locale":"en-US","group":"sentence-boundaries","text":"Did it work? Yes! Try it.","sentences":3,"segments":["Did it work?","Yes!","Try it."]}
+{"id":"unfinished-tail","locale":"en-US","group":"sentence-boundaries","text":"The trial ended. Results pending","sentences":2,"segments":["The trial ended.","Results pending"]}
+{"id":"emphatic-stops","locale":"en-US","group":"sentence-boundaries","text":"Stop!!! What happened?! Are you hurt?","sentences":3,"segments":["Stop!!!","What happened?!","Are you hurt?"]}
+{"id":"pause-with-dots","locale":"en-US","group":"sentence-boundaries","text":"I thought... maybe we could walk. Is that OK?","sentences":2,"segments":["I thought... maybe we could walk.","Is that OK?"]}
+{"id":"pause-with-ellipsis","locale":"en-US","group":"sentence-boundaries","text":"Wait… are we early? Yes.","sentences":2,"segments":["Wait… are we early?","Yes."]}
+{"id":"title-and-clock","locale":"en-US","group":"sentence-boundaries","text":"Call Dr. Bell at 2 p.m. Then call me.","sentences":2,"segments":["Call Dr. Bell at 2 p.m.","Then call me."]}
+{"id":"time-question","locale":"en-US","group":"sentence-boundaries","text":"Is it 10 a.m.? It is.","sentences":2,"segments":["Is it 10 a.m.?","It is."]}
+{"id":"personal-initials","locale":"en-US","group":"sentence-boundaries","text":"J. R. Cole spoke first. Lin spoke next.","sentences":2,"segments":["J. R. Cole spoke first.","Lin spoke next."]}
+{"id":"country-at-end","locale":"en-US","group":"sentence-boundaries","text":"Rae lives in the U.S. Her sister lives in Peru.","sentences":2,"segments":["Rae lives in the U.S.","Her sister lives in Peru."]}
+{"id":"country-as-modifier","locale":"en-US","group":"sentence-boundaries","text":"A U.S. Navy ship docked. Its crew came ashore.","sentences":2,"segments":["A U.S. Navy ship docked.","Its crew came ashore."]}
+{"id":"short-list-ending","locale":"en-US","group":"sentence-boundaries","text":"Pack a tent, a stove, etc. Bring a map.","sentences":2,"segments":["Pack a tent, a stove, etc.","Bring a map."]}
+{"id":"scientific-reference","locale":"en-US","group":"sentence-boundaries","text":"See Fig. 4. The curves overlap.","sentences":2,"segments":["See Fig. 4.","The curves overlap."]}
+{"id":"decimal-units","locale":"en-US","group":"sentence-boundaries","text":"The vial held 0.8 mL. I added 1.25 mL.","sentences":2,"segments":["The vial held 0.8 mL.","I added 1.25 mL."]}
+{"id":"quote-with-attribution","locale":"en-US","group":"sentence-boundaries","text":"“Who’s there?” she asked. “It’s me,” Jo said.","sentences":2,"segments":["“Who’s there?” she asked.","“It’s me,” Jo said."],"note":"The reporting clause belongs to the preceding question."}
+{"id":"quote-followed-by-action","locale":"en-US","group":"sentence-boundaries","text":"I said, “Run!” We ran.","sentences":2,"segments":["I said, “Run!”","We ran."]}
+{"id":"parenthetical-sentence","locale":"en-US","group":"sentence-boundaries","text":"(Bring water.) Wear boots.","sentences":2,"segments":["(Bring water.)","Wear boots."]}
+{"id":"email-at-end","locale":"en-US","group":"sentence-boundaries","text":"Send it to ada@example.com. Keep a copy.","sentences":2,"segments":["Send it to ada@example.com.","Keep a copy."]}
+{"id":"link-followed-by-text","locale":"en-US","group":"sentence-boundaries","text":"See https://example.org/help. Then press Back.","sentences":2,"segments":["See https://example.org/help.","Then press Back."]}
+{"id":"hard-line-breaks","locale":"en-US","group":"sentence-boundaries","text":"\tFirst floor  \r\n\r\nSecond floor\n  Roof  ","sentences":3,"segments":["First floor","Second floor","Roof"]}
+{"id":"numeric-list","locale":"en-US","group":"sentence-boundaries","text":"1. Open the lid\n2. Pull the tab\n3. Press Start","sentences":3,"segments":["1. Open the lid","2. Pull the tab","3. Press Start"],"words":11,"note":"Each list number is a token within its line."}
+{"id":"status-and-buttons","locale":"en-US","group":"sentence-boundaries","text":"Payment failed\nTry again\nCancel","sentences":3,"segments":["Payment failed","Try again","Cancel"]}
+{"id":"standalone-symbols","locale":"en-US","group":"sentence-boundaries","text":"North\n***\n⬇️\nSouth","sentences":2,"segments":["North","South"]}
+{"id":"passive-with-agent","locale":"en-US","group":"editorial-usage","text":"The roof was repaired by Kira.","check":["passive"],"issues":[{"type":"passive","match":"was repaired"}]}
+{"id":"passive-irregular","locale":"en-US","group":"editorial-usage","text":"The box was taken by a courier.","check":["passive"],"issues":[{"type":"passive","match":"was taken"}]}
+{"id":"passive-present-perfect","locale":"en-US","group":"editorial-usage","text":"Our request has been approved by the board.","check":["passive"],"issues":[{"type":"passive","match":"has been approved"}]}
+{"id":"passive-progressive","locale":"en-US","group":"editorial-usage","text":"The old deck is being repaired by our crew.","check":["passive"],"issues":[{"type":"passive","match":"is being repaired"}]}
+{"id":"passive-modal-perfect","locale":"en-US","group":"editorial-usage","text":"The request should have been sent by Friday.","check":["passive"],"issues":[{"type":"passive","match":"should have been sent"}]}
+{"id":"passive-repeated","locale":"en-US","group":"editorial-usage","text":"🗂️ The bids were sealed by Jo. The files were sealed by Lee.","check":["passive"],"issues":[{"type":"passive","match":"were sealed"},{"type":"passive","match":"were sealed","occurrence":2}],"note":"A pictograph and a variation selector precede two identical verb groups."}
+{"id":"active-progressive","locale":"en-US","group":"editorial-usage","text":"The crew was painting a door.","check":["passive"],"issues":[]}
+{"id":"active-perfect","locale":"en-US","group":"editorial-usage","text":"Mira has updated the order.","check":["passive"],"issues":[]}
+{"id":"active-perfect-progressive","locale":"en-US","group":"editorial-usage","text":"They have been waiting at the gate.","check":["passive"],"issues":[]}
+{"id":"linking-color","locale":"en-US","group":"editorial-usage","text":"The van was red.","check":["passive"],"issues":[],"note":"Red describes a color."}
+{"id":"attributive-participle","locale":"en-US","group":"editorial-usage","text":"He was a respected teacher.","check":["passive"],"issues":[]}
+{"id":"active-irregular","locale":"en-US","group":"editorial-usage","text":"A trained guide led the group.","check":["passive"],"issues":[]}
+{"id":"sentence-initial-adverb","locale":"en-US","group":"editorial-usage","text":"Carefully fold the paper.","check":["adverb"],"issues":[{"type":"adverb","match":"Carefully"}]}
+{"id":"adverbs-in-sequence","locale":"en-US","group":"editorial-usage","text":"Ana listened quietly and answered politely.","check":["adverb"],"issues":[{"type":"adverb","match":"quietly"},{"type":"adverb","match":"politely"}]}
+{"id":"adverb-versus-adjective","locale":"en-US","group":"editorial-usage","text":"A weekly report arrives weekly.","check":["adverb"],"issues":[{"type":"adverb","match":"weekly","occurrence":2}],"note":"Only the second weekly describes the timing of an action."}
+{"id":"adjectives-ending-ly","locale":"en-US","group":"editorial-usage","text":"The friendly dog greeted the lonely child.","check":["adverb"],"issues":[]}
+{"id":"names-ending-ly","locale":"en-US","group":"editorial-usage","text":"Lily and Kelly saw a butterfly.","check":["adverb"],"issues":[]}
+{"id":"verbs-and-nouns-ending-ly","locale":"en-US","group":"editorial-usage","text":"Please apply for a supply permit.","check":["adverb"],"issues":[]}
+{"id":"noun-and-adjective-ending-ly","locale":"en-US","group":"editorial-usage","text":"Every family needs a timely reply.","check":["adverb"],"issues":[]}
+{"id":"intensifier-very","locale":"en-US","group":"editorial-usage","text":"The report was very long.","check":["intensifier"],"issues":[{"type":"intensifier","match":"very"}]}
+{"id":"intensifier-really","locale":"en-US","group":"editorial-usage","text":"That coat is really warm.","check":["intensifier"],"issues":[{"type":"intensifier","match":"really"}]}
+{"id":"identifying-very","locale":"en-US","group":"editorial-usage","text":"That is the very key I lost.","check":["intensifier"],"issues":[],"note":"Here very means the exact same, with no degree of comparison."}
+{"id":"weak-motion","locale":"en-US","group":"editorial-usage","text":"Mia ran quickly to the bus.","check":["weakVerbUse"],"issues":[{"type":"weakVerbUse","match":"ran quickly"}]}
+{"id":"weak-speech","locale":"en-US","group":"editorial-usage","text":"“I agree,” she said quietly.","check":["weakVerbUse"],"issues":[{"type":"weakVerbUse","match":"said quietly"}]}
+{"id":"verb-with-object","locale":"en-US","group":"editorial-usage","text":"Mia ran a lab and led a team.","check":["weakVerbUse"],"issues":[]}
+{"id":"hidden-decision","locale":"en-US","group":"editorial-usage","text":"The team made a decision about the bid.","check":["hiddenAction"],"issues":[{"type":"hiddenAction","match":"made a decision"}]}
+{"id":"hidden-investigation","locale":"en-US","group":"editorial-usage","text":"The staff conducted an investigation into the leak.","check":["hiddenAction"],"issues":[{"type":"hiddenAction","match":"conducted an investigation"}]}
+{"id":"literal-making","locale":"en-US","group":"editorial-usage","text":"The artist made a vase.","check":["hiddenAction"],"issues":[],"note":"Made describes the creation of a physical object."}
+{"id":"complex-utilize","locale":"en-US","group":"editorial-usage","text":"Please utilize the side entrance.","check":["complex"],"issues":[{"type":"complex","match":"utilize"}]}
+{"id":"complex-capitalized","locale":"en-US","group":"editorial-usage","text":"Utilize the pin to reset the device.","check":["complex"],"issues":[{"type":"complex","match":"Utilize"}]}
+{"id":"plain-use","locale":"en-US","group":"editorial-usage","text":"Please use the side door.","check":["complex"],"issues":[]}
+{"id":"hedged-opinion","locale":"en-US","group":"editorial-usage","text":"I think we need more chairs.","check":["qualifier"],"issues":[{"type":"qualifier","match":"I think"}]}
+{"id":"uncertain-arrival","locale":"en-US","group":"editorial-usage","text":"Perhaps the train is late.","check":["qualifier"],"issues":[{"type":"qualifier","match":"Perhaps"}]}
+{"id":"literal-thinking","locale":"en-US","group":"editorial-usage","text":"I think about my dad each day.","check":["qualifier"],"issues":[],"note":"Think about describes a mental activity."}
+{"id":"removable-preface","locale":"en-US","group":"editorial-usage","text":"Needless to say, the launch was a success.","check":["filler"],"issues":[{"type":"filler","match":"Needless to say"}]}
+{"id":"removable-transition","locale":"en-US","group":"editorial-usage","text":"As a matter of fact, the gate is locked.","check":["filler"],"issues":[{"type":"filler","match":"As a matter of fact"}]}
+{"id":"literal-matter-of-fact","locale":"en-US","group":"editorial-usage","text":"The judge treated it as a matter of fact.","check":["filler"],"issues":[],"note":"The phrase specifies how the judge classified the issue."}
+{"id":"litotes-frequency","locale":"en-US","group":"editorial-usage","text":"It is not uncommon to see deer here.","check":["negativeOrIndirect"],"issues":[{"type":"negativeOrIndirect","match":"not uncommon"}]}
+{"id":"litotes-risk","locale":"en-US","group":"editorial-usage","text":"The plan is not without risk.","check":["negativeOrIndirect"],"issues":[{"type":"negativeOrIndirect","match":"not without"}],"note":"The two negative words express the presence of risk. The following noun names the risk category and is outside the construction."}
+{"id":"rare-sighting","locale":"en-US","group":"editorial-usage","text":"This bird is uncommon in winter.","check":["negativeOrIndirect"],"issues":[]}
+{"id":"request-help","locale":"en-US","group":"rewrite-order","text":"Call us if you need help.","harder":"Contact us by phone in the event that you require assistance."}
+{"id":"bus-delay","locale":"en-US","group":"rewrite-order","text":"The bus is late.","harder":"The bus is experiencing a delay."}
+{"id":"pay-back","locale":"en-US","group":"rewrite-order","text":"We will pay you back.","harder":"We will provide you with reimbursement."}
+{"id":"lights-out","locale":"en-US","group":"rewrite-order","text":"Turn off the lights before you leave.","harder":"Switch off the lighting prior to your departure."}
+{"id":"eligibility","locale":"en-US","group":"rewrite-order","text":"Who can join?","harder":"Which individuals are eligible to participate?"}
+{"id":"return-form","locale":"en-US","group":"rewrite-order","text":"Sign the form. Mail it to us by Friday.","harder":"After adding your signature to the form, return it to us by mail no later than Friday."}
+{"id":"card-expiry","locale":"en-US","group":"rewrite-order","text":"Your card will expire in June. We will mail you a new one in May. You can keep using your old card until the new one comes.","harder":"In advance of your current card’s expiration in June, we will mail you a replacement in May, and you may continue to use your current card until the replacement arrives."}
+{"id":"road-closure","locale":"en-US","group":"rewrite-order","text":"Rain fell all night. The creek rose over the bridge. We closed the road at dawn so no one would drive into the water.","harder":"Following a night of continuous rainfall, the creek rose above the bridge, prompting us to close the road at dawn to prevent motorists from driving into the water."}
+{"id":"caption-settings","locale":"en-US","group":"rewrite-order","text":"Open Settings. Choose Sound. Turn on captions to read the words people say in each video.","harder":"To enable the display of spoken dialogue as text in each video, navigate to Settings, select Sound, and activate captions."}
+{"id":"missing-label","locale":"en-US","group":"rewrite-order","text":"The lab got two blood samples on Monday. One tube had no label. The lab asked the clinic to send a new sample.","harder":"After receiving two blood samples on Monday and discovering that one tube lacked a label, the laboratory requested a replacement sample from the clinic."}
+{"id":"mailing-address","locale":"en-US","group":"rewrite-order","text":"If you move, tell us your new address. We use it to send your bill. A wrong address can delay your bill.","harder":"In the event of a change of residence, notify us of your new address, which we use for billing, as inaccurate address information can delay the delivery of your bill."}
