@@ -1,6 +1,6 @@
 # Working on en-US readability
 
-Read [the function contract](README.md) and [evaluation protocol](evals/README.md). Work within the role assigned for this round. Keep algorithm, corpus and evaluator changes in separate commits. The supported locale is `en-US`.
+Read [the function contract](README.md) and [evaluation protocol](evals/README.md). Work within the role assigned for this round. Keep algorithm, corpus and evaluator changes in separate commits. The public evaluation locale is `en-US`. The package accepts other language tags and defaults to `en-US`.
 
 ## Start a round
 
@@ -10,7 +10,7 @@ Read [the function contract](README.md) and [evaluation protocol](evals/README.m
 
 ## Implementation agents
 
-- Change `src/` and focused implementation tests only. Coordinate ownership of `segment.ts`, `grade.ts` and `usage.ts`. Preserve the named synchronous export, result shape, original UTF-16 offsets and both build targets.
+- Change `src/` and focused implementation tests only. Coordinate ownership of `segment.ts`, `grade.ts` and `usage.ts`. Preserve the synchronous `Grader` and `grade` exports, result shape, original UTF-16 offsets and both build targets.
 - Keep the implementation deterministic, offline and dependency-free. No hidden state between calls, network access, model weights, runtime file access, evaluation imports or answers keyed to examples. Use general linguistic rules. Keep the evaluator, public labels and package settings fixed.
 - Run `pnpm eval --compare /path/to/incumbent.json`. Inspect both gains and regressions, including examples outside the target group. Report the revision, corpus hash, per-group results, minified bytes, throughput on the same machine and unresolved limitations.
 
