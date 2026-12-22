@@ -1,11 +1,13 @@
-# Readability
+# @generaltranslation/prose
 
 `readability(text, options?)` is a synchronous, deterministic TypeScript function for US English. It runs locally with no runtime dependencies, model weights or network calls. It estimates reading difficulty and returns offsets for editorial suggestions.
 
-Use the pinned Node.js and pnpm versions, run `pnpm install --frozen-lockfile` and `pnpm build`, then copy `dist/readability.ts` into your project. The package entry point is the minified ES module `dist/index.js` with types in `dist/index.d.ts`.
+Use the pinned Node.js and pnpm versions, then run `pnpm install --frozen-lockfile` and `pnpm build`. The package entry point is the minified ES module `dist/index.js` with types in `dist/index.d.ts`.
+
+To use the standalone function, copy `dist/readability.ts` into your project and import from `'./readability'`.
 
 ```ts
-import { readability } from './readability';
+import { readability } from '@generaltranslation/prose';
 
 const text = 'The report was quickly reviewed by the committee.';
 const result = readability(text);

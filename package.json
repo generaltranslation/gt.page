@@ -1,5 +1,5 @@
 {
-  "name": "@generaltranslation/readability",
+  "name": "@generaltranslation/prose",
   "version": "0.0.0",
   "private": true,
   "description": "Standalone English readability scoring and writing analysis.",
