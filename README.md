@@ -46,21 +46,28 @@ The optional `target` controls sentence-level findings. It leaves the score, cou
 
 ## How scoring works
 
-[The formula](src/grade.ts) combines word complexity, sentence length and signs of embedded clauses. The issue count has no direct effect on the grade.
+[The formula](src/grade.ts) combines word complexity, subject knowledge, sentence length and signs of embedded clauses. The issue count has no direct effect on the grade.
 
 1. For each word, count letters and runs of vowels including `y` after removing accents. Apply a silent-ending adjustment for common final `e` and `ed` patterns. A word contributes `0.18` per letter beyond four (up to seven extra letters) and `0.52` per adjusted vowel run beyond one (up to four extra runs). Numeric tokens contribute `0.25`. Email addresses and common web prefixes have a fixed cost of `1`.
-2. Compute the mean and root mean square (RMS) of those costs, including two extra costs of `0.3` to stabilize short samples. RMS gives extra weight to difficult words surrounded by easy ones.
-3. Count up to four clause cues. These include subordinators, a new subject after “that,” selected punctuation and comma-plus-conjunction pairs. Ignore cues too close to either end and suppress adjacent repeats.
+2. [Check for specialist usage](src/terminology.ts). A technical term has a minimum word cost of `2.5`. If any term qualifies, set `prerequisite` to two for that sentence. Otherwise it is zero.
+3. Compute the mean and root mean square (RMS) of those costs, including two extra costs of `0.3` to stabilize short samples. RMS gives extra weight to difficult words surrounded by easy ones.
+4. Count up to four clause cues. These include subordinators, a new subject after “that,” selected punctuation and comma-plus-conjunction pairs. A nested subject with its own verb can add two cues even when the relative pronoun is missing, as in “the map the guide drew showed the path.” Ignore cues too close to either end and suppress adjacent repeats.
 
 ```text
 n = number of real words in the sentence
 load = max(0, n - 3)
 length = 0.31 × min(load, 24) + 0.15 × max(0, load - 24)
-grade = min(18, 1 + 4 × mean + 1.5 × RMS + length + clauseCues)
+grade = min(18, 1 + 4 × mean + 1.5 × RMS + length + clauseCues + prerequisite)
 score = round(sum(n × grade) / totalWords)
 ```
 
 Use the unrounded sentence grade in the document average. Round each sentence grade separately for the target thresholds. Short specialist expressions can still score as easy even when the reader needs domain knowledge.
+
+### When a word needs specialist knowledge
+
+[The vocabulary](src/fields.ts) groups terms by subject. Two agents drafted and reviewed the vocabulary independently of the examples and scores. Integration added shared visual media cues, restored terms with multiple readings and refined which words supply context. Topic cues supply context and carry no penalty on their own. A term that has an ordinary reading needs a distinct clue from the same field within six tokens of the same sentence. Two ambiguous words can support each other when adjacent or joined by a conjunction. Repeating a word gives no extra evidence. Unambiguous terms and certain scientific word parts can stand alone.
+
+This estimates how much background knowledge a general reader might need. A familiar word can have an unfamiliar sense and nearby topic words can be coincidental. The vocabulary has finite coverage. It does not measure a specific reader’s familiarity with a topic.
 
 ## Development
 
