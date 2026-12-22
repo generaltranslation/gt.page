@@ -26,7 +26,7 @@ function collect(path) {
 
 collect(resolve('src/index.ts'));
 sections.push(
-  'export { readability };',
+  'export { grade };',
   'export type { Issue, IssueType, ReadabilityOptions, ReadabilityResult };'
 );
-writeFileSync('dist/readability.ts', sections.join('\n\n') + '\n');
+writeFileSync('dist/grade.ts', sections.join('\n\n') + '\n');

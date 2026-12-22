@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readability } from '../dist/index.js';
-import { readability as standalone } from '../dist/readability.ts';
+import { grade } from '../dist/index.js';
+import { grade as standalone } from '../dist/grade.ts';
 
 const options = [
   undefined,
@@ -11,9 +11,9 @@ const options = [
 ] as const;
 
 function check(text: string, settings?: (typeof options)[number]) {
-  const result = readability(text, settings);
+  const result = grade(text, settings);
   const snapshot = structuredClone(result);
-  assert.deepEqual(readability(text, settings), snapshot);
+  assert.deepEqual(grade(text, settings), snapshot);
   assert.deepEqual(standalone(text, settings), snapshot);
   assert.deepEqual(result, snapshot);
 

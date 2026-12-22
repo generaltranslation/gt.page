@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readability, type IssueType } from '../dist/index.js';
+import { grade, type IssueType } from '../dist/index.js';
 import { segment } from '../src/segment.ts';
 
 function phrases(text: string, type: IssueType) {
-  return readability(text)
+  return grade(text)
     .issues.filter((issue) => issue.type === type)
     .map(({ start, end }) => text.slice(start, end));
 }
@@ -37,8 +37,8 @@ test('dotted email users and decomposed domains preserve word boundaries', () =>
     'Ask sam.dev@café.org. Check café.org. Sign in.',
     'Ask sam.dev@cafe\u0301.org. Check cafe\u0301.org. Sign in.',
   ]) {
-    assert.equal(readability(text).words, 6);
-    assert.equal(readability(text).sentences, 3);
+    assert.equal(grade(text).words, 6);
+    assert.equal(grade(text).sentences, 3);
   }
 });
 

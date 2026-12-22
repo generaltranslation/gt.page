@@ -1,16 +1,16 @@
 # @generaltranslation/prose
 
-`readability(text, options?)` is a synchronous, deterministic TypeScript function for US English. It runs locally with no runtime dependencies, model weights or network calls. It estimates reading difficulty and returns offsets for editorial suggestions.
+`grade(text, options?)` is a synchronous, deterministic TypeScript function for US English. It runs locally with no runtime dependencies, model weights or network calls. It estimates reading difficulty and returns offsets for editorial suggestions.
 
 Use the pinned Node.js and pnpm versions, then run `pnpm install --frozen-lockfile` and `pnpm build`. The package entry point is the minified ES module `dist/index.js` with types in `dist/index.d.ts`.
 
-To use the standalone function, copy `dist/readability.ts` into your project and import from `'./readability'`.
+To use the standalone function, copy `dist/grade.ts` into your project and import from `'./grade'`.
 
 ```ts
-import { readability } from '@generaltranslation/prose';
+import { grade } from '@generaltranslation/prose';
 
 const text = 'The report was quickly reviewed by the committee.';
-const result = readability(text);
+const result = grade(text);
 // {
 //   score: 6, letters: 41, words: 8, sentences: 1,
 //   issues: [
@@ -33,7 +33,7 @@ text.slice(start, end); // 'was quickly reviewed'
 Only `locale: 'en-US'` is supported and it is the default. The caller supplies US English prose. There is no language detection. Unknown locales or targets throw `RangeError`.
 
 ```ts
-readability(text, { locale: 'en-US', target: 'ACCESSIBLE' });
+grade(text, { locale: 'en-US', target: 'ACCESSIBLE' });
 ```
 
 The optional `target` controls sentence-level findings. It leaves the score, counts and usage checks unchanged. A difficult sentence gets one finding covering its trimmed range, including terminal punctuation.

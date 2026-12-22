@@ -19,7 +19,7 @@ const targets = {
 const hardBandWidth = 4;
 
 /** Estimate the reading grade of en-US prose and find actionable writing issues. */
-export function readability(
+export function grade(
   text: string,
   { locale = 'en-US', target = 'NORMAL' }: ReadabilityOptions = {}
 ): ReadabilityResult {
@@ -34,10 +34,10 @@ export function readability(
   let words = 0;
 
   for (const sentence of sentences) {
-    const grade = sentenceGrade(text, sentence);
-    total += grade * sentence.words.length;
+    const score = sentenceGrade(text, sentence);
+    total += score * sentence.words.length;
     words += sentence.words.length;
-    const level = Math.round(grade);
+    const level = Math.round(score);
     if (level >= hard) {
       issues.push({
         type: level >= veryHard ? 'veryHard' : 'hard',
