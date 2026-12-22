@@ -1,16 +1,17 @@
-# @generaltranslation/prose
+# gt-prose
 
-`grade(text, options?)` is a synchronous, deterministic TypeScript function for US English. It runs locally with no runtime dependencies, model weights or network calls. It estimates reading difficulty and returns offsets for editorial suggestions.
+`Grader` estimates reading difficulty and finds writing issues. The default grader uses US English and all 11 built-in checks. It runs synchronously and locally with no runtime dependencies or network calls.
 
 Use the pinned Node.js and pnpm versions, then run `pnpm install --frozen-lockfile` and `pnpm build`. The package entry point is the minified ES module `dist/index.js` with types in `dist/index.d.ts`.
 
-To use the standalone function, copy `dist/grade.ts` into your project and import from `'./grade'`.
+To use the standalone TypeScript module, copy `dist/grade.ts` into your project and import from `'./grade'`.
 
 ```ts
-import { grade } from '@generaltranslation/prose';
+import { Grader } from 'gt-prose';
 
+const grader = new Grader();
 const text = 'The report was quickly reviewed by the committee.';
-const result = grade(text);
+const result = grader.grade(text);
 // {
 //   score: 6, letters: 41, words: 8, sentences: 1,
 //   issues: [
@@ -23,20 +24,71 @@ const { start, end } = result.issues[0];
 text.slice(start, end); // 'was quickly reviewed'
 ```
 
+Reuse a grader across documents, or import `grade` from `'gt-prose'` for a single call. `grade(text, options)` accepts the same options as `new Grader(options).grade(text)`.
+
+## Choosing detectors
+
+`builtIns` controls the built-in checks. Custom functions in `detectors` always run in addition to the selected checks.
+
+| `builtIns`                         | Checks that run                     |
+| ---------------------------------- | ----------------------------------- |
+| Omitted or `true`                  | All checks available for the locale |
+| `{ adverb: false, filler: false }` | All except adverbs and fillers      |
+| `['passive', 'hard', 'veryHard']`  | Only those three                    |
+| `false` or `[]`                    | No built-ins                        |
+
+Selecting a subset leaves the score and counts unchanged. A disabled check cannot cause another check to take its place. For example, disabling `veryHard` leaves very hard sentences unmarked by `hard`.
+
+### Adding a detector
+
+A detector receives the original string and a read-only context with `locale`, `target`, `score`, `letters`, `words` and `sentences`. This example adds a check for one cliché and disables the built-in adverb check.
+
+```ts
+import { Grader, type Detector } from 'gt-prose';
+
+const cliche: Detector<'cliche'> = function* (text) {
+  for (const match of text.matchAll(/\blow-hanging fruit\b/giu)) {
+    const start = match.index;
+    yield { type: 'cliche', start, end: start + match[0].length };
+  }
+};
+
+const grader = new Grader({
+  locale: 'en-US',
+  builtIns: { adverb: false },
+  detectors: [cliche],
+});
+
+grader.grade('Pick the low-hanging fruit.').issues;
+// [{ type: 'cliche', start: 9, end: 26 }]
+```
+
+Each function runs once per document, even on empty input. Return a single issue, an array or other synchronous iterable, or `null` or `undefined` for no matches. Custom issue types can be any nonblank string. Each result keeps only `type`, `start` and `end`. Invalid ranges, unknown built-in names and detector errors throw. Exact ties preserve built-in order followed by registration order. The constructor copies the detector list.
+
+## Languages
+
+Set `locale` to a language tag accepted by `Intl.getCanonicalLocales`, such as `'es-MX'`, `'ar'` or `'ja'`. It defaults to `'en-US'`. The caller chooses the language. The grader does not infer it from the text.
+
+- English locales share the English splitter, vocabulary and nine usage checks. Only `en-US` has a [development corpus](evals/README.md).
+- Other locales use `Intl.Segmenter` for word and sentence boundaries. A missing ICU locale falls back to US English boundaries. Results can vary by runtime and ICU version. The score uses word length, numeric tokens and sentence length, omitting English vowel, vocabulary and clause rules. This is a rough structural estimate. Scores across languages are not directly comparable.
+- The `hard` and `veryHard` checks apply in every language. Add language-specific checks through `detectors`. Each sees the canonical locale, even if ICU uses fallback boundaries.
+
 ## Contract
 
 - `score` is a whole-number estimate on a 1–18 scale. Zero means there are no words. A higher score means harder prose. The weights are hand-set and have not been calibrated against US school grades or reader comprehension.
-- `letters` counts Unicode letter code points after NFC normalization. `words` counts tokens, including numbers. Contractions, hyphenated compounds, decimals, email addresses and recognized URLs count as single tokens. Emoji and punctuation alone contribute no words.
-- `sentences` counts segments with at least one word. Each line starts fresh, including CRLF and Unicode line separators. Within a line, [the splitter](src/segment.ts) uses surrounding words and punctuation to handle initials, abbreviations, lists, quotes and dialogue attribution. It normalizes tokens for matching while keeping offsets in the original string.
+- `letters` counts Unicode letter code points after NFC normalization. `words` counts tokens, including numbers. In English, contractions, hyphenated compounds, decimals, email addresses and recognized URLs count as single tokens. Emoji and punctuation alone contribute no words.
+- `sentences` counts segments with at least one word. Each line starts fresh, including CRLF and Unicode line separators. Within an English line, [the splitter](src/segment.ts) uses surrounding words and punctuation to handle initials, abbreviations, lists, quotes and dialogue attribution. It normalizes tokens for matching while keeping offsets in the original string.
 - `issues` contains only `{ type, start, end }`. Ranges are sorted by start, then longest first. They can overlap. Offsets are inclusive at the start and exclusive at the end, in UTF-16 units just like `String.prototype.slice`.
 
-Only `locale: 'en-US'` is supported and it is the default. The caller supplies US English prose. There is no language detection. Unknown locales or targets throw `RangeError`.
+Invalid locale tags and unknown reading targets throw `RangeError`.
 
 ```ts
-grade(text, { locale: 'en-US', target: 'ACCESSIBLE' });
+import { grade } from 'gt-prose';
+
+grade('The book was published.', { locale: 'en-US', target: 'ACCESSIBLE' });
 ```
 
-The optional `target` controls sentence-level findings. It leaves the score, counts and usage checks unchanged. A difficult sentence gets one finding covering its trimmed range, including terminal punctuation.
+The optional `target` controls sentence-level findings. It leaves the score, counts and usage checks unchanged. With both checks enabled, a difficult sentence gets one finding covering its trimmed range, including terminal punctuation.
 
 | Target             | `hard` | `veryHard` |
 | ------------------ | -----: | ---------: |
@@ -46,7 +98,7 @@ The optional `target` controls sentence-level findings. It leaves the score, cou
 
 [Usage rules](src/usage.ts) identify `passive`, `adverb`, `intensifier`, `qualifier`, `filler`, `complex`, `weakVerbUse`, `hiddenAction` and `negativeOrIndirect`. They use local phrase and verb context. For example, “has written” and “has been written” differ, as do “a weekly report” and “it arrives weekly.” Editorial suggestions can be wrong, especially for participles that double as adjectives.
 
-## How scoring works
+## How English scoring works
 
 [The formula](src/grade.ts) combines word complexity, subject knowledge, sentence length and signs of embedded clauses. The issue count has no direct effect on the grade.
 

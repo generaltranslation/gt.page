@@ -13,15 +13,15 @@ function findings(text: string, type: IssueType) {
     .map((issue) => text.slice(issue.start, issue.end));
 }
 
-test('only en-US is supported and explicit defaults match the one-argument API', () => {
+test('explicit defaults match the one-argument API and invalid settings fail', () => {
   const text = 'A short note.';
   assert.deepEqual(
     grade(text),
     grade(text, { locale: 'en-US', target: 'NORMAL' })
   );
   for (const bad of [
-    { locale: 'en-GB' },
-    { locale: 'fr' },
+    { locale: 'en_US' },
+    { locale: '' },
     { target: 'constructor' },
     { target: 'casual' },
   ]) {

@@ -1,61 +1,113 @@
+import {
+  runDetectors,
+  selectBuiltIns,
+  selectDifficulty,
+  targets,
+} from './detectors.js';
 import { sentenceGrade } from './grade.js';
-import { segment } from './segment.js';
-import type { Issue, ReadabilityOptions, ReadabilityResult } from './types.js';
-import { usage } from './usage.js';
+import { isEnglishLocale, localeSegmenter } from './locale.js';
+import type {
+  Detector,
+  GraderOptions,
+  Issue,
+  IssueType,
+  ReadabilityResult,
+  Target,
+} from './types.js';
+import { selectUsage } from './usage.js';
 
 export type {
+  BuiltIns,
+  Detector,
+  DetectorContext,
+  GraderOptions,
   Issue,
   IssueType,
   ReadabilityOptions,
   ReadabilityResult,
+  Target,
 } from './types.js';
 
-// Each target starts a four-grade band of hard sentences.
-const targets = {
-  ACCESSIBLE: 8,
-  NORMAL: 10,
-  TECHNICAL: 14,
-};
-const hardBandWidth = 4;
+/** Reusable grader. All per-document state is local to grade(). */
+export class Grader<Custom extends string = never> {
+  readonly #locale: string;
+  readonly #target: Target;
+  readonly #english: boolean;
+  readonly #segment;
+  readonly #difficulty;
+  readonly #usage;
+  readonly #detectors: readonly Detector<Custom>[];
 
-/** Estimate the reading grade of en-US prose and find actionable writing issues. */
-export function grade(
-  text: string,
-  { locale = 'en-US', target = 'NORMAL' }: ReadabilityOptions = {}
-): ReadabilityResult {
-  if (locale !== 'en-US') throw new RangeError('Only en-US is supported');
-  if (!Object.hasOwn(targets, target))
-    throw new RangeError('Unknown reading target');
-  const hard = targets[target];
-  const veryHard = hard + hardBandWidth;
-  const sentences = segment(text);
-  const issues: Issue[] = [];
-  let total = 0;
-  let words = 0;
-
-  for (const sentence of sentences) {
-    const score = sentenceGrade(text, sentence);
-    total += score * sentence.words.length;
-    words += sentence.words.length;
-    const level = Math.round(score);
-    if (level >= hard) {
-      issues.push({
-        type: level >= veryHard ? 'veryHard' : 'hard',
-        start: sentence.start,
-        end: sentence.end,
-      });
+  constructor({
+    locale = 'en-US',
+    target = 'NORMAL',
+    builtIns,
+    detectors = [],
+  }: GraderOptions<Custom> = {}) {
+    if (typeof locale !== 'string') throw new RangeError('Invalid locale');
+    if (typeof target !== 'string' || !Object.hasOwn(targets, target))
+      throw new RangeError('Unknown reading target');
+    if (!Array.isArray(detectors))
+      throw new TypeError('Expected an array of detector functions');
+    for (const detect of detectors) {
+      if (typeof detect !== 'function')
+        throw new TypeError('Expected a detector function');
     }
-    for (const issue of usage(text, sentence)) issues.push(issue);
+
+    const enabled = selectBuiltIns(builtIns);
+    this.#locale = Intl.getCanonicalLocales(locale)[0];
+    this.#target = target;
+    this.#english = isEnglishLocale(this.#locale);
+    this.#segment = localeSegmenter(this.#locale);
+    this.#difficulty = selectDifficulty(enabled, target);
+    this.#usage = this.#english ? selectUsage(enabled) : undefined;
+    this.#detectors = [...detectors];
   }
 
-  // Normalize only for counting. Every returned offset addresses the original text.
-  const letters = text.normalize('NFC').match(/\p{L}/gu)?.length ?? 0;
-  issues.sort((a, b) => a.start - b.start || b.end - a.end);
-  return {
-    score: words ? Math.round(total / words) : 0,
-    letters,
-    words,
-    sentences: sentences.length,
-    issues,
-  };
+  grade(text: string): ReadabilityResult<IssueType | Custom> {
+    const sentences = this.#segment(text);
+    const issues: Issue<IssueType | Custom>[] = [];
+    let total = 0;
+    let words = 0;
+    for (const sentence of sentences) {
+      const score = sentenceGrade(text, sentence, this.#english);
+      total += score * sentence.words.length;
+      words += sentence.words.length;
+      const type = this.#difficulty(score);
+      if (type) issues.push({ type, start: sentence.start, end: sentence.end });
+      this.#usage?.(text, sentence, issues);
+    }
+    // Normalize only for counting. Every returned offset addresses the original text.
+    const letters = text.normalize('NFC').match(/\p{L}/gu)?.length ?? 0;
+    const score = words ? Math.round(total / words) : 0;
+    if (this.#detectors.length) {
+      runDetectors(
+        this.#detectors,
+        text,
+        {
+          locale: this.#locale,
+          target: this.#target,
+          score,
+          letters,
+          words,
+          sentences: sentences.length,
+        },
+        issues
+      );
+    }
+    issues.sort((a, b) => a.start - b.start || b.end - a.end);
+    return { score, letters, words, sentences: sentences.length, issues };
+  }
+}
+
+const defaultGrader = new Grader();
+
+/** Grade a single document with the same options as new Grader(options). */
+export function grade<Custom extends string = never>(
+  text: string,
+  options?: GraderOptions<Custom>
+): ReadabilityResult<IssueType | Custom> {
+  return options === undefined
+    ? defaultGrader.grade(text)
+    : new Grader(options).grade(text);
 }

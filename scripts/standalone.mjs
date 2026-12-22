@@ -1,9 +1,11 @@
 // Emit a copyable TypeScript file as well as the JS bundle and declarations.
 // The sources use named local imports with no aliases or module side effects.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, resolve, sep } from 'node:path';
 import ts from 'typescript';
 
+const root = resolve('src') + sep;
+const entry = resolve('src/index.ts');
 const seen = new Set();
 const sections = [];
 function collect(path) {
@@ -15,18 +17,25 @@ function collect(path) {
   for (const statement of file.statements) {
     if (ts.isImportDeclaration(statement)) {
       const name = statement.moduleSpecifier.text;
-      if (!name.startsWith('./')) throw new Error(`External import: ${name}`);
-      collect(resolve(dirname(path), name.replace(/\.js$/, '.ts')));
-    } else if (!ts.isExportDeclaration(statement)) {
-      body.push(statement.getFullText(file).replace(/^export /m, ''));
+      const dependency = resolve(dirname(path), name.replace(/\.js$/, '.ts'));
+      if (!/^\.\.?\//.test(name) || !dependency.startsWith(root)) {
+        throw new Error(`External import: ${name}`);
+      }
+      collect(dependency);
+    } else if (ts.isExportDeclaration(statement)) {
+      // The entry re-exports types defined by the local modules above.
+      if (path === entry && statement.isTypeOnly && statement.exportClause) {
+        body.push(
+          '\nexport type ' + statement.exportClause.getText(file) + ';\n'
+        );
+      }
+    } else {
+      const code = statement.getFullText(file);
+      body.push(path === entry ? code : code.replace(/^export /m, ''));
     }
   }
   sections.push(body.join('').trim());
 }
 
-collect(resolve('src/index.ts'));
-sections.push(
-  'export { grade };',
-  'export type { Issue, IssueType, ReadabilityOptions, ReadabilityResult };'
-);
+collect(entry);
 writeFileSync('dist/grade.ts', sections.join('\n\n') + '\n');
