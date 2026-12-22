@@ -1,0 +1,51 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "env": {
+    "builtin": true,
+    "node": true,
+    "commonjs": true
+  },
+  "globals": {
+    "DOMParser": "readonly",
+    "RequestInit": "readonly",
+    "document": "readonly",
+    "window": "readonly",
+    "NodeJS": "readonly",
+    "React": "readonly",
+    "__DEV__": "readonly",
+    "t": "readonly"
+  },
+  "ignorePatterns": [
+    "dist/",
+    "node_modules/",
+    "coverage/",
+    "**/*.d.ts"
+  ],
+  "rules": {
+    "no-console": [
+      "warn",
+      {
+        "allow": ["warn", "error"]
+      }
+    ],
+    "prefer-const": "warn",
+    "no-unused-vars": [
+      "warn",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_"
+      }
+    ],
+    "no-undef": "warn",
+    "no-empty": "warn",
+    "typescript/no-explicit-any": "warn"
+  },
+  "overrides": [
+    {
+      "files": ["**/*.test.{js,ts,tsx}", "**/*.spec.{js,ts,tsx}"],
+      "env": {
+        "vitest": true
+      }
+    }
+  ]
+}

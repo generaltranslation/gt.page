@@ -1,0 +1,43 @@
+{
+  "name": "@generaltranslation/readability",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Standalone English readability scoring and writing analysis.",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist/index.js",
+    "dist/index.d.ts"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --noEmit && tsdown && node scripts/standalone.mjs",
+    "typecheck": "pnpm build && tsc -p test",
+    "lint": "oxlint . && oxfmt --check .",
+    "lint:fix": "oxlint . --fix && oxfmt .",
+    "format": "oxfmt --check .",
+    "format:fix": "oxfmt .",
+    "test": "pnpm build && node --test test/*.test.ts",
+    "prepack": "pnpm build"
+  },
+  "packageManager": "pnpm@12.29.0",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26.15.1",
+      "onFail": "download"
+    }
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "oxfmt": "0.47.0",
+    "oxlint": "1.74.0",
+    "tsdown": "0.23.8",
+    "typescript": "5.9.3"
+  }
+}
