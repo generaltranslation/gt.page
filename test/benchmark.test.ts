@@ -7,8 +7,8 @@ import {
   requireDisjoint,
   type Example,
 } from '../benchmark/corpus.ts';
-import { readability } from '../dist/index.js';
-import { readability as standalone } from '../dist/readability.ts';
+import { grade } from '../dist/index.js';
+import { grade as standalone } from '../dist/grade.ts';
 import { aggregate, evaluate } from '../benchmark/score.ts';
 
 const row: Example = {
@@ -114,7 +114,7 @@ test('both builds agree for all development inputs and reading targets', () => {
       if (text === undefined) continue;
       for (const target of ['NORMAL', 'ACCESSIBLE', 'TECHNICAL'] as const) {
         assert.deepEqual(
-          readability(text, { target }),
+          grade(text, { target }),
           standalone(text, { target }),
           row.id
         );

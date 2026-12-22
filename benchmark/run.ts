@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { relative, isAbsolute, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { readability } from '../dist/index.js';
+import { grade } from '../dist/index.js';
 import { segment } from '../src/segment.ts';
 import {
   digest,
@@ -24,13 +24,13 @@ function run(rows: Example[]) {
       (s): s is string => s !== undefined
     )
   );
-  const forward = samples.map((text) => readability(text));
+  const forward = samples.map((text) => grade(text));
   for (let i = samples.length - 1; i >= 0; i--) {
-    if (!isDeepStrictEqual(forward[i], readability(samples[i]))) {
+    if (!isDeepStrictEqual(forward[i], grade(samples[i]))) {
       throw new Error('Output changed on replay');
     }
   }
-  return rows.map((row) => evaluate(row, readability, split));
+  return rows.map((row) => evaluate(row, grade, split));
 }
 
 function speed(rows: Example[]) {
@@ -38,7 +38,7 @@ function speed(rows: Example[]) {
   const times = Array.from({ length: 5 }, () => {
     const start = performance.now();
     for (let i = 0; i < reps; i++) {
-      for (const row of rows) readability(row.text);
+      for (const row of rows) grade(row.text);
     }
     return performance.now() - start;
   });
