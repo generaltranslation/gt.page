@@ -14,21 +14,21 @@ export interface Sentence {
 // Match the specialized forms before the ordinary sequence of letters and digits.
 // Keep the final period of an initialism available to the sentence splitter.
 const segmentInitialism =
-  /(?:(?:\p{L}\.)+\p{L}|ph\.d|[bm]\.sc|d\.phil)(?![\p{L}\p{M}\p{Nd}])(?:\.(?=[-']))?/u;
+  /(?:(?:\p{L}\p{M}*\.)+\p{L}\p{M}*|ph\.d|[bm]\.sc|d\.phil)(?![\p{L}\p{M}\p{Nd}])(?:\.(?=[-']))?/u;
 const segmentNumber =
-  /(?:\p{Nd}+(?:[,\u2009\u202f]\p{Nd}{3}(?!\p{Nd})|[.:/]\p{Nd}+)+|(?<![\p{L}\p{Nd}.])\.\p{Nd}+)[\p{L}\p{M}\p{Nd}]*/u;
+  /(?:\p{Nd}+(?:[,\u00a0\u2009\u202f]\p{Nd}{3}(?!\p{Nd})|[.:/]\p{Nd}+)+|(?<![\p{L}\p{Nd}.])\.\p{Nd}+)[\p{L}\p{M}\p{Nd}]*/u;
 const segmentPlain = /[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd}]*/u;
 const segmentStem = `(?:${segmentInitialism.source}|${segmentNumber.source}|${segmentPlain.source})`;
 
 // Limit speculative matches for email users and bare hostnames. Otherwise a
 // long dotted list with no domain suffix could be rescanned at every word.
 const segmentMailbox =
-  /[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd}._%+'-]{0,63}@(?:[\p{L}\p{Nd}-]+\.)+\p{L}{2,}/u;
+  /[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd}._%+'-]{0,63}@(?:[\p{L}\p{M}\p{Nd}-]+\.)+(?:\p{L}\p{M}*){2,}/u;
 const segmentDomain =
-  /(?:[\p{L}\p{Nd}][\p{L}\p{Nd}-]{0,62}\.){1,5}(?:com|org|net|edu|gov|mil|int|io|co|uk|us|ca|au|ai|dev|app|info|biz|me)\b/u;
+  /(?:[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd}-]{0,62}\.){1,5}(?:com|org|net|edu|gov|mil|int|io|co|uk|us|ca|au|ai|dev|app|info|biz|me)\b/u;
 const segmentWeb = `(?:(?:https?://|ftp://|www\\.)[^\\s<>"'“”]+|${segmentDomain.source}(?:[/?#][^\\s<>"'“”]*)?)`;
 const segmentToken = new RegExp(
-  `(${segmentWeb})|${segmentMailbox.source}|${segmentStem}(?:[-']${segmentStem})*`,
+  `${segmentMailbox.source}|(${segmentWeb})|${segmentStem}(?:[-']${segmentStem})*`,
   'giu'
 );
 
@@ -78,23 +78,59 @@ const segmentReferences = new Set(
   )
 );
 const segmentAbbreviations = new Set(
-  'etc jr sr inc corp co ltd dept univ ave rd blvd apt approx est misc esp min max oz lb lbs ft in hr hrs sec yrs a.m p.m'.split(
+  'etc jr sr inc corp co ltd dept univ ave rd blvd apt approx est misc esp min max oz lb lbs ft in hr hrs sec yrs a.m p.m ph.d b.sc m.sc d.phil'.split(
     ' '
   )
 );
 const segmentStarters = new Set(
-  'a an the i you he she it we they my his her its our their this that these those there here then now next later today tomorrow yesterday but and so however meanwhile when where who why what how can do is was are'.split(
+  'a an the i you he she it we they my your his her its our their this that these those there here then now next later today tomorrow yesterday but and so however meanwhile when where who why what how can do is was are if another please did does has have'.split(
     ' '
   )
 );
 const segmentSpeech = new Set(
-  'said asked replied answered whispered shouted cried exclaimed added called yelled muttered continued wrote'.split(
+  'said asked replied answered whispered shouted cried exclaimed added called yelled muttered continued wrote insisted explained demanded pleaded warned murmured'.split(
     ' '
   )
 );
 const segmentLocation =
   /^(?:in|at|by|from|to|near|on|onto|off|along|down|past|across|around|through|throughout|outside|inside|towards?)$/u;
 const segmentCapital = /^[\p{Lu}\p{Lt}]/u;
+const segmentWeekday = /^(?:mon|tues|wednes|thurs|fri|satur|sun)day$/u;
+const segmentPredicate =
+  /^(?:\p{Ll}{2,}(?:s|ed)|is|was|will|can|would|could|should|might|had|did|went|came|left|said|began|became|felt)$/u;
+
+// An attribution can start with “I” or a short personal name, including
+// initials and titles. Stop at punctuation before looking for a speech verb.
+function segmentAttribution(
+  words: Word[],
+  i: number,
+  line: string,
+  offset: number
+): boolean {
+  if (words[i].form !== 'i' && segmentStarters.has(words[i].form)) return false;
+  for (let j = i + 1; j <= i + 3 && j < words.length; j++) {
+    const last = words[j - 1];
+    const word = words[j];
+    const gap = line.slice(last.end - offset, word.start - offset).trim();
+    if (
+      gap &&
+      !(
+        gap === '.' &&
+        (last.form.length === 1 || segmentPrefixes.has(last.form))
+      )
+    )
+      return false;
+    if (segmentSpeech.has(word.form)) return true;
+    if (
+      !segmentCapital.test(
+        line.slice(word.start - offset, word.end - offset)
+      ) &&
+      !word.form.endsWith('ly')
+    )
+      return false;
+  }
+  return false;
+}
 
 function segmentPeriodBreak(
   words: Word[],
@@ -111,44 +147,67 @@ function segmentPeriodBreak(
   // A list marker belongs to the same sentence as the item on its line.
   if (
     i - 1 === first &&
-    /^(?:\p{Nd}{1,3}|x{0,3}(?:ix|iv|v?i{0,3}))$/u.test(previous)
+    /^(?:\p{Nd}{1,3}|\p{L}\p{M}*|x{0,3}(?:ix|iv|v?i{0,3}))$/u.test(previous)
   )
     return false;
-  if (segmentPrefixes.has(previous)) return false;
   if (previous === 'al' && before?.form === 'et') return capitalized;
-  if (previous === 'st') {
+  if (previous === 'st' || previous === 'dr') {
     // A street name after a house number or preposition is evidence for
-    // "Street". Without it, prefer the title "Saint" before a name.
+    // "Street" or "Drive". Otherwise prefer a title before a name.
     if (!capitalized || !before) return false;
     const streetName = line.slice(before.start - offset, before.end - offset);
     return (
-      segmentStarters.has(next) ||
+      (previous === 'st' && segmentStarters.has(next)) ||
       /^\p{Nd}/u.test(streetName) ||
       (segmentCapital.test(streetName) &&
         (segmentLocation.test(earlier) || /^\p{Nd}/u.test(earlier)))
     );
   }
+  if (segmentPrefixes.has(previous)) return false;
   if (segmentReferences.has(previous) && /^\p{Nd}/u.test(next)) return false;
-  if (/^[ap]\.m$/u.test(previous) && /^(?:[acehmp][sd]t|utc|gmt)$/u.test(next))
-    return false;
+  if (
+    /^(?:tsp|tbsp|tbs|pt|qt|gal|fl|yd|mi|kg|mg|ml|cm|mm|km)s?$/u.test(
+      previous
+    ) &&
+    /^\p{Nd}/u.test(before?.form ?? '')
+  )
+    return capitalized;
+  const predicate = words[i + 1];
+  if (/^[ap]\.m$/u.test(previous)) {
+    if (/^(?:[acehmp][sd]t|[cemp]t|utc|gmt)$/u.test(next)) return false;
+    // A weekday can finish a timestamp or start an independent clause.
+    if (segmentWeekday.test(next))
+      return (
+        !!predicate &&
+        segmentPredicate.test(
+          line.slice(predicate.start - offset, predicate.end - offset)
+        )
+      );
+  }
   if (segmentAbbreviations.has(previous) || segmentReferences.has(previous))
     return capitalized;
-  if (/^\p{L}$/u.test(previous) || /^\p{L}+(?:\.\p{L}+)+$/u.test(previous)) {
+  if (/^(?:\p{L}\p{M}*\.)*\p{L}\p{M}*$/u.test(previous)) {
+    if (!capitalized) return false;
     if (
-      !capitalized ||
-      (line.charAt(words[i]!.end - offset) === '.' && /^\p{L}$/u.test(next))
+      /^(?:plan|option|grade|vitamin|type|line|row|part|group|class|route|section|appendix|letter)$/u.test(
+        before?.form ?? ''
+      )
+    )
+      return true;
+    if (
+      line.charAt(words[i]!.end - offset) === '.' &&
+      /^\p{L}\p{M}*$/u.test(next)
     )
       return false;
     if (segmentStarters.has(next.split("'", 1)[0]!)) return true;
     // Prefer to keep a name together. A dotted location followed by a
     // capitalized subject and a likely finite verb suggests a new clause.
     const location = before?.form === 'the' ? earlier : before?.form;
-    const predicate = words[i + 1];
     return (
       previous.includes('.') &&
       segmentLocation.test(location ?? '') &&
       !!predicate &&
-      /^(?:\p{Ll}{2,}(?:s|ed)|is|was|will|can|would|could|had|did|went|came|left|said)$/u.test(
+      segmentPredicate.test(
         line.slice(predicate.start - offset, predicate.end - offset)
       )
     );
@@ -184,9 +243,7 @@ function segmentLine(
     if (
       /["'”’»›]/u.test(stop[2]!) &&
       !tail.trim() &&
-      (!capitalized ||
-        (!segmentStarters.has(next.form) &&
-          segmentSpeech.has(words[i + 1]?.form ?? '')))
+      (!capitalized || segmentAttribution(words, i, line, offset))
     )
       continue;
     if (/[,;:]/u.test(tail)) continue;

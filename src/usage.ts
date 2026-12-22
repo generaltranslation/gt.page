@@ -120,29 +120,29 @@ const usageGradable = usageTerms(`
 
 // These need a verb in context. Exclude them from the suffix rule even
 // when they also describe a schedule, as in “a weekly meeting”.
-const usageFrequency = usageTerms(
-  'hourly daily weekly monthly quarterly yearly'
+const usagePositionAdverbs = usageTerms(
+  'hourly daily weekly monthly quarterly yearly early fast hard kindly'
 );
 
 // The suffix rule only sees words of five or more letters. Group exceptions
 // by use so that related forms can be reviewed together.
 const usageNotAdverbs = usageTerms(`
-  assembly belly family jelly melancholy
+  assembly belly family folly jelly melancholy
   butterfly dragonfly firefly housefly mayfly
-  apply comply imply multiply reply supply bully rally tally
+  apply reapply comply imply multiply reply supply resupply bully rally tally
 
-  fatherly motherly neighborly friendly unfriendly elderly
+  brotherly sisterly fatherly motherly neighborly friendly unfriendly elderly
   cowardly godly kingly manly scholarly
-  chilly curly gangly prickly smelly sparkly woolly
-  comely ghastly ghostly jolly lively lonely lovely silly surly unruly
-  costly deadly earthly goodly heavenly homely lowly stately worldly
-  likely unlikely orderly timely untimely unholy unsightly
-  early kindly
+  burly chilly curly gangly hilly portly prickly sickly smelly sparkly woolly
+  comely ghastly ghostly jolly lively lonely lovely silly sprightly surly unruly
+  costly deadly earthly goodly heavenly homely leisurely lowly stately worldly
+  likely unlikely orderly disorderly timely untimely unholy unsightly
+  easterly northerly southerly westerly
 
   beverly bradly emily italy kimberly
   billy dolly holly kelly milly molly nelly polly sally shelly willy
 `);
-for (const word of usageFrequency) usageNotAdverbs.add(word);
+for (const word of usagePositionAdverbs) usageNotAdverbs.add(word);
 
 const usageOtherAdverbs = usageTerms(
   'always almost already never often seldom sometimes soon still usually'
@@ -151,7 +151,9 @@ const usageOtherAdverbs = usageTerms(
 function usageAdverb(form: string): boolean {
   return (
     usageOtherAdverbs.has(form) ||
-    (form.length >= 5 && /^[a-z]+ly$/.test(form) && !usageNotAdverbs.has(form))
+    (form.length >= 5 &&
+      /^[\p{L}\p{M}]+ly$/u.test(form) &&
+      !usageNotAdverbs.has(form))
   );
 }
 
@@ -277,7 +279,13 @@ const usageDeterminers = usageTerms(
   'a an the this that these those my our your his her its their some any no'
 );
 const usageActionModifiers = usageTerms(
-  'better brief careful close complete detailed difficult final formal full further immediate important initial necessary new quick thorough'
+  'better brief careful close closer complete detailed difficult final formal full further immediate important informed initial necessary new quick thorough'
+);
+const usageAdjuncts = usageTerms(
+  'about above across after against along among around as at before behind below between beyond by during for from in into near of off on onto out over past since through throughout to toward under until upon with within without and but or nor so yet if when while because that which who where how whether'
+);
+const usageTimes = usageTerms(
+  'now today tonight yesterday tomorrow later then last next every each again here there monday tuesday wednesday thursday friday saturday sunday'
 );
 
 function usageActionEnd(forms: string[], i: number): number {
@@ -291,7 +299,19 @@ function usageActionEnd(forms: string[], i: number): number {
   if (!nouns) return -1;
   if (usageDeterminers.has(forms[j])) j++;
   if (usageActionModifiers.has(forms[j])) j++;
-  return nouns.has(forms[j]) ? j : -1;
+  if (!nouns.has(forms[j])) return -1;
+  // A further content word may be the object of the verb. In “make a
+  // payment schedule”, payment modifies schedule rather than naming an act.
+  const after = forms[j + 1];
+  return !after ||
+    usageAdjuncts.has(after) ||
+    usageTimes.has(after) ||
+    usageDeterminers.has(after) ||
+    usagePronouns.has(after) ||
+    usageAdverb(after) ||
+    /(?:ed|ing)$/u.test(after)
+    ? j
+    : -1;
 }
 
 const usageBe = usageTerms(
@@ -307,16 +327,16 @@ const usageModal = usageTerms(`
 const usageGet = usageTerms('get gets got gotten getting');
 const usageObjects = usageTerms('me him her us them you it');
 const usageIntervening = usageTerms(
-  'not yet ever just now also even again once twice well only first last long here there very quite too'
+  'not yet ever just now also even again once twice well only first last long here there very quite too all both each'
 );
 const usageParticiples = usageTerms(`
   axed beaten begun bent bet bid bitten blown born borne bought bound bred broken
   brought built burnt burst cast caught chosen cut dealt done drawn driven drunk dug
-  eaten fed felt fought found forbidden forgotten forgiven frozen given grown
+  eaten fed felt flung flown fought found forbidden forgotten forgiven frozen given grown
   hung heard held hidden hit hurt kept known laid led left lent let lit lost made
   meant met mistaken overcome paid put read rebuilt redone rewritten ridden rung run
   said seen sent set sewn shaken shot shown shut slain sold sought sung sunk spoken
-  spent split spread stolen struck sued swept taken taught thrown tied told torn understood
+  spent split spun spread stolen struck stuck sued swept taken taught thought thrown tied told torn understood
   upset used owed dyed iced worn won wound woven written withdrawn withheld
 `);
 const usageNotParticiples = usageTerms(`
@@ -324,12 +344,25 @@ const usageNotParticiples = usageTerms(`
   reed rugged sacred seed speed succeed tired wicked
 `);
 const usageStates = usageTerms(`
-  aged amazed annoyed ashamed astonished bored closed committed complicated concerned
+  aged amazed amused annoyed ashamed astonished bearded bored closed committed complicated concerned
   confused crowded delighted depressed disappointed done dressed educated embarrassed engaged
   drunk excited exhausted experienced finished frightened frustrated gifted interested irritated
   limited married mixed pleased prepared qualified related relieved retired satisfied scared
-  shocked skilled surprised talented thrilled upset worried
+  puzzled shocked skilled startled striped surprised talented terrified thrilled upset worried
 `);
+
+// Negative participles and descriptions of appearance or temperament are
+// often adjectives. Allow for reversible actions such as unpacking a box.
+function usageState(word: string): boolean {
+  return (
+    usageStates.has(word) ||
+    /^.{2,}(?:hearted|minded|tempered|haired|skinned|legged)$/u.test(word) ||
+    (/^un.+ed$/u.test(word) &&
+      !/^un(?:block|box|button|cover|der|fasten|fold|hook|ifi|install|it|latch|load|lock|mask|mute|pack|plug|roll|seal|ti|veil|wrap|zip)/u.test(
+        word
+      ))
+  );
+}
 
 // Consume a verb group from left to right. Require be/get after a perfect
 // auxiliary so that "has written" stays active and "has been written" does not.
@@ -368,11 +401,14 @@ function usagePassiveEnd(forms: string[], i: number): number {
     !(head.endsWith("'d") && forms[j] === 'been')
   )
     return -1;
-  if (!usageBe.has(forms[j]) && !usageGet.has(forms[j])) return -1;
+  const short = head.endsWith("'s");
+  if (!usageBe.has(forms[j]) && !usageGet.has(forms[j]) && !short) return -1;
   j++;
   skipModifiers();
-  const contracted = head.endsWith("'s") && forms[j] !== 'been';
-  if (forms[j] === 'been' && head.endsWith("'s")) {
+  // A noun's possessive ending is ambiguous unless an auxiliary follows.
+  const contracted = short && forms[j] !== 'been' && forms[j] !== 'being';
+  if (contracted && !usageBe.has(head)) return -1;
+  if (forms[j] === 'been' && short) {
     j++;
     skipModifiers();
   }
@@ -392,14 +428,21 @@ function usagePassiveEnd(forms: string[], i: number): number {
   if (
     word === 'used' &&
     forms[j + 1] === 'to' &&
-    (usagePronouns.has(forms[i - 1]) || head.includes("'")) &&
-    (forms[j + 2]?.endsWith('ing') ||
+    (/^.{2,}ing$/u.test(forms[j + 2]) ||
       usageDeterminers.has(forms[j + 2]) ||
       usageObjects.has(forms[j + 2]))
   )
     return -1;
-  if (!(usageParticiples.has(word) || /^[a-z]{3,}ed$/.test(word))) return -1;
-  if (usageStates.has(word) && forms[j + 1] !== 'by' && !progressive) return -1;
+  if (!(usageParticiples.has(word) || /^(?:\p{L}\p{M}*){3,}ed$/u.test(word)))
+    return -1;
+  if (
+    !progressive &&
+    forms[j + 1] !== 'by' &&
+    (usageState(word) ||
+      forms[j - 1] === 'very' ||
+      (word === 'determined' && forms[j + 1] === 'to'))
+  )
+    return -1;
   return j;
 }
 
@@ -428,8 +471,42 @@ const usageThoughtObjects = usageTerms(
   'of about through over on in so otherwise deeply carefully'
 );
 const usageLinking = usageTerms(
-  'seem seems seemed look looks looked become becomes became remain remains remained'
+  'seem seems seemed look looks looked become becomes became remain remains remained feel feels felt sound sounds sounded stay stays stayed turn turns turned'
 );
+
+// These forms can precede nouns or follow linking verbs as adjectives.
+// After an action they can end a clause or precede another adjunct.
+function usagePostAdverb(forms: string[], i: number): boolean {
+  const next = forms[i + 1];
+  if (
+    next &&
+    !usageAdjuncts.has(next) &&
+    !usageTimes.has(next) &&
+    next !== 'enough'
+  )
+    return false;
+  let j = i - 1;
+  while (
+    j >= 0 &&
+    (usageAdverb(forms[j]) ||
+      usageIntensifiers.has(forms[j]) ||
+      usageSoftDegree.has(forms[j]) ||
+      /^(?:not|too)$/u.test(forms[j]))
+  )
+    j--;
+  if (forms[j - 1] === 'a' && /^(?:bit|little)$/u.test(forms[j])) j -= 2;
+  const prev = forms[j];
+  return (
+    !!prev &&
+    prev !== 'to' &&
+    !usageModal.has(prev) &&
+    !(forms[i] === 'fast' && usagePronouns.has(prev)) &&
+    !usageDeterminers.has(prev) &&
+    !usageBe.has(prev) &&
+    !usageLinking.has(prev) &&
+    !usageGet.has(prev)
+  );
+}
 
 // Work within uninterrupted runs. Quotes and punctuation can bound a
 // phrase but cannot join two unrelated words into one suggestion.
@@ -441,9 +518,17 @@ function usageRun(
   issues: Issue[]
 ): void {
   const emit = (type: Issue['type'], start: number, end = start) => {
+    const word = words[first + start];
+    // Separate a contracted subject from its auxiliary, using the original
+    // token end because NFC can change the width of the subject.
+    const suffix =
+      type === 'passive' && /'(?:s|m|d|ve|re|ll)$/u.exec(word.form);
     issues.push({
       type,
-      start: words[first + start].start,
+      start:
+        suffix && !usageModal.has(word.form.slice(0, suffix.index))
+          ? word.end - suffix[0].length
+          : word.start,
       end: words[first + end].end,
     });
   };
@@ -457,7 +542,9 @@ function usageRun(
       const end = usagePassiveEnd(forms, i);
       if (end >= 0) {
         const word = words[first + end];
-        if (!/^[A-Z][a-z]/.test(text.slice(word.start, word.end))) {
+        if (
+          !/^[\p{Lu}\p{Lt}]\p{M}*\p{Ll}/u.test(text.slice(word.start, word.end))
+        ) {
           emit('passive', i, end);
           passiveEnd = end;
         }
@@ -467,7 +554,9 @@ function usageRun(
     if (actionEnd >= 0) emit('hiddenAction', i, actionEnd);
     if (
       usageWeakPairs.get(form)?.has(next) ||
-      usageWeakPairs.get(next)?.has(form)
+      (form !== 'fast' &&
+        form !== 'hard' &&
+        usageWeakPairs.get(next)?.has(form))
     ) {
       emit('weakVerbUse', i, i + 1);
     }
@@ -519,14 +608,7 @@ function usageRun(
       !(form === 'very' && usageIdentity(prev, next))
     ) {
       emit('intensifier', i);
-    } else if (
-      usageFrequency.has(form) &&
-      !next &&
-      prev &&
-      !usageDeterminers.has(prev) &&
-      !usageBe.has(prev) &&
-      !usageLinking.has(prev)
-    ) {
+    } else if (usagePositionAdverbs.has(form) && usagePostAdverb(forms, i)) {
       emit('adverb', i);
     } else if (usageAdverb(form)) {
       emit('adverb', i);
