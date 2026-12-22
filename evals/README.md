@@ -1,0 +1,52 @@
+# Evaluating readability
+
+`pnpm eval` rebuilds the minified ESM entry point, runs the public cases and writes `reports/dev.json`. The runner checks full output reproducibility by replaying inputs in reverse order. It uses the public function for all counts, grades and findings. It calls the [internal splitter](../src/segment.ts) from the same checkout for exact sentence spans, since the public API returns only the count.
+
+One row earns one point when **all** its expectations pass. The report gives totals by group, per-row failures with expected and actual values, Git revision, Node version, SHA-256 hashes of the bundle, evaluation code and public corpus, minified bytes and gzip bytes. Throughput is the median of five warm batches of at least 1,000 calls on the primary texts. Compare timings on the same machine under similar load.
+
+```sh
+pnpm eval
+cp reports/dev.json /tmp/readability-incumbent.json
+# After changing only the candidate
+pnpm eval --compare /tmp/readability-incumbent.json
+```
+
+Comparison reports list IDs gained and lost. The runner rejects a different corpus or benchmark hash. The public hash uses filename order, strips trailing whitespace at each file end and joins files with one newline. Preserve the original JSON string content, including decomposed characters. Invalid data, a build failure or nondeterministic output fails the run. Individual misses stay visible as diagnostics so authors can add hard cases without weakening their labels.
+
+## Writing cases
+
+Add one UTF-8 JSON object per line to a `.jsonl` file directly in [dev/](dev). Assign a unique kebab-case `id`, a kebab-case `group`, `locale: "en-US"` and a `text` string. Use at least one expectation. An optional `note` explains judgment calls. IDs and primary texts must be unique across the corpus after NFC normalization. NUL and unpaired surrogates belong in the contract tests.
+
+```jsonl
+{"id":"dialogue-check","locale":"en-US","group":"boundaries","text":"“Ready?” she asked. We left.","sentences":2,"segments":["“Ready?” she asked.","We left."]}
+{"id":"second-use","locale":"en-US","group":"usage","text":"A monthly check runs monthly.","check":["adverb"],"issues":[{"type":"adverb","match":"monthly","occurrence":2}]}
+{"id":"active-control","locale":"en-US","group":"usage","text":"We wrote the letter.","check":["passive"],"issues":[]}
+{"id":"longer-rewrite","locale":"en-US","group":"rewrites","text":"Please start now.","harder":"Please commence the procedure immediately."}
+```
+
+- `letters`, `words` and `sentences` check nonnegative integer totals. `segments` checks exact strings in order, including trailing punctuation and closing quotes.
+- Supply `check` and `issues` together. Expect every occurrence for the listed types, including overlapping issues. Omit unrelated types. Use an empty array for a negative control. `match` is an exact substring in the original text. `occurrence` counts nonoverlapping literal matches from one and defaults to the first. The evaluator converts these to half-open UTF-16 ranges and compares all checked types and positions.
+- `equivalent` requires identical word, letter and sentence counts and an identical score. Offsets may legitimately change.
+- `harder` requires a strictly higher integer score than `text`. A tie fails. A rewrite should keep the meaning close enough for a reader to compare the two.
+
+## Data register
+
+All current material was written for this repository by agents without inspecting scorer predictions. No external passages were imported. The labels are provisional and have no independent human validation. These are public development fixtures for contributors with repository access.
+
+| File                                               | Origin and coverage                                                                                                                                      |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [editorial-en-us.jsonl](dev/editorial-en-us.jsonl) | 100 original cases covering counts, Unicode equivalence, boundaries, scoped style checks and paired rewrites.                                            |
+| [contrast-en-us.jsonl](dev/contrast-en-us.jsonl)   | 34 cases in 17 contrasts from a second authoring round. Changes in context distinguish titles, addresses, attribution, negatives and modifiers.          |
+| [rewrites-en-us.jsonl](dev/rewrites-en-us.jsonl)   | 24 pairs from a separate challenge author. They probe embedded clauses, sentence length, vocabulary and short technical expressions for non-specialists. |
+
+Record authorship, reuse terms, transformations, reviewer status and reasons for any corrected labels when adding data. Keep real private documents outside this directory.
+
+## Blind evaluation
+
+An independent evaluator prepares a separate JSONL file outside the checkout using the same schema, checks the judgments without seeing predictions and records the SHA-256 of the exact bytes before scoring. Use a trusted, reviewed build in an isolated offline environment with no credentials. The harness is a measurement tool and provides no security sandbox.
+
+```sh
+pnpm qualify /absolute/path/to/unseen.jsonl "$APPROVED_SHA256"
+```
+
+The runner rejects paths resolving inside the checkout, a mismatched digest, invalid labels, repeated public IDs and overlap with any public primary text or alternate under NFC. It replays all inputs, then emits only totals and build metadata to stdout and `reports/qualification.json`. Private examples, per-row failures and group names stay out of the report. Use the same pinned file for comparisons, then retire it if examples are disclosed. Report the review status and sample size alongside results. Human comprehension studies would be needed to validate the absolute grade scale.

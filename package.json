@@ -23,7 +23,10 @@
     "format": "oxfmt --check .",
     "format:fix": "oxfmt .",
     "test": "pnpm build && node --test test/*.test.ts",
-    "prepack": "pnpm build"
+    "prepack": "pnpm build",
+    "eval": "pnpm build && node benchmark/run.ts",
+    "size": "pnpm build && node benchmark/size.ts",
+    "qualify": "pnpm build && node benchmark/run.ts --qualify"
   },
   "packageManager": "pnpm@12.29.0",
   "devEngines": {

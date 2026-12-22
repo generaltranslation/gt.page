@@ -64,13 +64,4 @@ Use the unrounded sentence grade in the document average. Round each sentence gr
 
 ## Development
 
-Use the Node and pnpm versions pinned in `.nvmrc` and `package.json`.
-
-```sh
-pnpm install --frozen-lockfile
-pnpm lint
-pnpm typecheck
-pnpm test
-```
-
-Edit the modules under [src](src). Run `pnpm build` to regenerate the minified ES module `dist/index.js`, its type declarations and the standalone TypeScript file. The tests run against both the minified module and the standalone file.
+Run `pnpm lint` for Oxlint and Oxfmt, `pnpm typecheck` for the full project, `pnpm test` for contract and parity tests, `pnpm size` for minified and gzip bytes, and `pnpm eval` to measure the [development corpus](evals/README.md). Build artifacts and reports stay local. See [the agent workflow](AGENTS.md) for separate implementation, challenge-author and independent evaluation rounds.
