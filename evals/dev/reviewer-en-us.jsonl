@@ -1,0 +1,27 @@
+{"id":"reviewer-unexpected","locale":"en-US","group":"reviewer-voice","text":"It was unexpected.","check":["passive"],"issues":[]}
+{"id":"reviewer-kindhearted","locale":"en-US","group":"reviewer-voice","text":"The teacher is kindhearted.","check":["passive"],"issues":[]}
+{"id":"reviewer-striped","locale":"en-US","group":"reviewer-voice","text":"The dress is striped.","check":["passive"],"issues":[],"note":"Striped describes the pattern of the fabric."}
+{"id":"reviewer-drone","locale":"en-US","group":"reviewer-voice","text":"The drone was flown by a student.","check":["passive"],"issues":[{"type":"passive","match":"was flown"}]}
+{"id":"reviewer-early","locale":"en-US","group":"reviewer-adverbs","text":"We arrived early.","check":["adverb"],"issues":[{"type":"adverb","match":"early"}]}
+{"id":"reviewer-weekly","locale":"en-US","group":"reviewer-adverbs","text":"We meet weekly on Fridays.","check":["adverb"],"issues":[{"type":"adverb","match":"weekly"}]}
+{"id":"reviewer-fast","locale":"en-US","group":"reviewer-adverbs","text":"She ran fast.","check":["adverb"],"issues":[{"type":"adverb","match":"fast"}]}
+{"id":"control-striped-coat","locale":"en-US","group":"control-voice","text":"The kitten’s coat is striped.","check":["passive"],"issues":[],"note":"The stripes are a natural feature of the coat."}
+{"id":"control-striped-lot","locale":"en-US","group":"control-voice","text":"The parking lot was striped by a road crew on Monday.","check":["passive"],"issues":[{"type":"passive","match":"was striped"}],"note":"The crew painted the lines."}
+{"id":"control-handed-player","locale":"en-US","group":"control-voice","text":"Our best player is left-handed.","check":["passive"],"issues":[]}
+{"id":"control-handed-trophy","locale":"en-US","group":"control-voice","text":"Our best player was handed the trophy by the mayor.","check":["passive"],"issues":[{"type":"passive","match":"was handed"}]}
+{"id":"control-tempered-smith","locale":"en-US","group":"control-voice","text":"The blacksmith was even-tempered.","check":["passive"],"issues":[]}
+{"id":"control-tempered-steel","locale":"en-US","group":"control-voice","text":"The steel was tempered by the blacksmith.","check":["passive"],"issues":[{"type":"passive","match":"was tempered"}]}
+{"id":"control-flown-pilot","locale":"en-US","group":"control-voice","text":"The rescue pilot has flown this helicopter twice.","check":["passive"],"issues":[]}
+{"id":"control-flown-helicopter","locale":"en-US","group":"control-voice","text":"This helicopter has been flown twice by the rescue pilot.","check":["passive"],"issues":[{"type":"passive","match":"has been flown"}]}
+{"id":"control-led-band","locale":"en-US","group":"control-voice","text":"The parade began at noon. A brass band led the march.","check":["passive"],"issues":[]}
+{"id":"control-led-march","locale":"en-US","group":"control-voice","text":"The parade began at noon. The march was led by a brass band.","check":["passive"],"issues":[{"type":"passive","match":"was led"}]}
+{"id":"control-early-ferry","locale":"en-US","group":"control-adverbs","text":"The early ferry is full on Sundays.","check":["adverb"],"issues":[]}
+{"id":"control-early-departure","locale":"en-US","group":"control-adverbs","text":"The early ferry left early on Sunday.","check":["adverb"],"issues":[{"type":"adverb","match":"early","occurrence":2}],"note":"The first early identifies the sailing. The second describes when it left."}
+{"id":"control-weekly-menu","locale":"en-US","group":"control-adverbs","text":"We print a weekly menu in summer.","check":["adverb"],"issues":[]}
+{"id":"control-weekly-printing","locale":"en-US","group":"control-adverbs","text":"We print the menu weekly in summer.","check":["adverb"],"issues":[{"type":"adverb","match":"weekly"}]}
+{"id":"control-fast-train","locale":"en-US","group":"control-adverbs","text":"A fast train serves this stretch of the coast.","check":["adverb"],"issues":[]}
+{"id":"control-fast-travel","locale":"en-US","group":"control-adverbs","text":"The trains go fast on this stretch of the coast.","check":["adverb"],"issues":[{"type":"adverb","match":"fast"}]}
+{"id":"control-hard-candy","locale":"en-US","group":"control-adverbs","text":"Elena sells hard candy at the shop.","check":["adverb"],"issues":[]}
+{"id":"control-hard-work","locale":"en-US","group":"control-adverbs","text":"Elena works hard at the shop.","check":["adverb"],"issues":[{"type":"adverb","match":"hard"}]}
+{"id":"control-naively-composed","locale":"en-US","group":"control-adverbs","text":"🧭 Zoë naïvely trusted the map.","check":["adverb"],"issues":[{"type":"adverb","match":"naïvely"}],"equivalent":"🧭 Zoë naïvely trusted the map.","note":"Both the name and adverb have variants with combining marks."}
+{"id":"control-naively-decomposed","locale":"en-US","group":"control-adverbs","text":"🧭 Zoë naïvely trusted the map. I naïvely followed her.","check":["adverb"],"issues":[{"type":"adverb","match":"naïvely"},{"type":"adverb","match":"naïvely","occurrence":2}],"equivalent":"🧭 Zoë naïvely trusted the map. I naïvely followed her.","note":"The emoji and decomposed name precede two exact matches with combining marks."}

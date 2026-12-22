@@ -31,13 +31,19 @@ Add one UTF-8 JSON object per line to a `.jsonl` file directly in [dev/](dev). A
 
 ## Data register
 
-All current material was written for this repository by agents without inspecting scorer predictions. No external passages were imported. The labels are provisional and have no independent human validation. These are public development fixtures for contributors with repository access.
+Except for seven examples supplied by a reviewer, agents wrote the cases for this repository without inspecting scorer predictions. The labels are provisional and have no independent human validation. These are public development fixtures for contributors with repository access.
 
 | File                                               | Origin and coverage                                                                                                                                      |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [editorial-en-us.jsonl](dev/editorial-en-us.jsonl) | 100 original cases covering counts, Unicode equivalence, boundaries, scoped style checks and paired rewrites.                                            |
 | [contrast-en-us.jsonl](dev/contrast-en-us.jsonl)   | 34 cases in 17 contrasts from a second authoring round. Changes in context distinguish titles, addresses, attribution, negatives and modifiers.          |
 | [rewrites-en-us.jsonl](dev/rewrites-en-us.jsonl)   | 24 pairs from a separate challenge author. They probe embedded clauses, sentence length, vocabulary and short technical expressions for non-specialists. |
+| [round-two-en-us.jsonl](dev/round-two-en-us.jsonl) | 70 cases from an independent agent. The 34 rewrite pairs probe specialist terms, word senses, matched lengths, embedding and formal prose.               |
+| [reviewer-en-us.jsonl](dev/reviewer-en-us.jsonl)   | Seven examples supplied by the user and 20 independently written controls probe passive voice and adverbs.                                               |
+
+The author of the 34 rewrite pairs also wrote the remaining 36 cases in `round-two-en-us.jsonl` as punctuation contrasts, Unicode variants and scoped usage checks. All 70 cases are original and available for reuse with the repository. They assume a general US audience and await human review. Notes give the intended readings where context matters.
+
+In `reviewer-en-us.jsonl`, the `reviewer-voice` and `reviewer-adverbs` groups preserve the user’s seven reported examples and judgments for use as development fixtures. An agent wrote the `control-voice` and `control-adverbs` groups for reuse with the repository. The controls vary grammatical roles, verb forms and Unicode composition.
 
 Record authorship, reuse terms, transformations, reviewer status and reasons for any corrected labels when adding data. Keep real private documents outside this directory.
 
