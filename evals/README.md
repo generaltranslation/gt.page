@@ -56,3 +56,24 @@ pnpm qualify /absolute/path/to/unseen.jsonl "$APPROVED_SHA256"
 ```
 
 The runner rejects paths resolving inside the checkout, a mismatched digest, invalid labels, repeated public IDs and overlap with any public primary text or alternate under NFC. It replays all inputs, then emits only totals and build metadata to stdout and `reports/qualification.json`. Private examples, per-row failures and group names stay out of the report. Use the same pinned file for comparisons, then retire it if examples are disclosed. Report the review status and sample size alongside results. Human comprehension studies would be needed to validate the absolute grade scale.
+
+## Second en-US evaluation
+
+The comparison used the same runner and 255 public rows for both revisions. The scoring rules for the incumbent and candidate are preserved in `d805806` and `3e11148`, respectively. Bundle sizes and timings below are from the original runs. The public corpus SHA-256 was `45400e4e45abedf10d59ed8cf0326eb3e54b88c3d617beb1a84570263eaa89ec`.
+
+| Evaluation                     | Incumbent | Candidate |
+| ------------------------------ | --------: | --------: |
+| Original development set       |   153/158 |   158/158 |
+| New adversarial set            |     50/70 |     65/70 |
+| Reviewer examples and controls |     12/27 |     27/27 |
+| New blind rewrite pairs        |     36/40 |     37/40 |
+| New blind language checks      |     34/36 |     35/36 |
+| Previous blind set             |     60/60 |     60/60 |
+
+The candidate gained 35 public cases and lost none. The original misses involving statistics, navigation, chess, printing and railways now pass. The five new misses involve lunar phases, variable stars, pasta texture, leaf pores and singing in rounds. These short expressions still scored below their explanations. Keep the labels intact for future rounds.
+
+Independent agents supplied the new blind sets and a separate sample of 90 everyday sentences. The score stayed unchanged on all 90. These small agent-authored comparisons provide a check on overfitting. They cannot establish a population accuracy rate.
+
+For an external research check, we compared both builds on all 4,724 labeled passages in the [CLEAR corpus by Crossley and colleagues](https://github.com/scrosseye/CLEAR-Corpus/tree/dbf1cf0df30bf6be8b0691d2c078b75043ca6199). Spearman rank correlation between the integer score and negative `BT_easiness`, with average ranks for ties, rose from 0.4995 to 0.5136. No passage matched a public input under NFC. The [teacher ratings](https://link.springer.com/article/10.3758/s13428-022-01802-x) measure relative difficulty. The coefficients remain hand-set. No CLEAR data was used for fitting or distributed with the package.
+
+The minified bundle grew from 18,895 to 39,062 bytes (8,507 to 17,496 bytes gzipped). Local throughput on the public inputs fell from about 173,000 to 149,000 calls per second in Node 26.15.1. These are medians of seven alternating warmed runs of 40 passes over the primary texts. Timing depends on the machine and the mix of inputs.
