@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Grader } from 'gt-prose';
+import { Grader } from 'gt-grader';
 
 test('English variants reuse the English sentence and usage rules', () => {
   const text = 'Dr. Roy arrived early. The bag was left by the door.';

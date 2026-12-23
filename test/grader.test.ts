@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Grader, grade, type Detector, type IssueType } from 'gt-prose';
+import { Grader, grade, type Detector, type IssueType } from 'gt-grader';
 import { Grader as Standalone } from '../dist/grade.ts';
 
 test('each built-in can run alone or be disabled without changing other findings', () => {

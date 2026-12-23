@@ -1,4 +1,4 @@
-# gt-prose
+# gt-grader
 
 `Grader` estimates reading difficulty and finds writing issues. The default grader uses US English and all 11 built-in checks. It runs synchronously and locally with no runtime dependencies or network calls.
 
@@ -7,7 +7,7 @@ Use the pinned Node.js and pnpm versions, then run `pnpm install --frozen-lockfi
 To use the standalone TypeScript module, copy `dist/grade.ts` into your project and import from `'./grade'`.
 
 ```ts
-import { Grader } from 'gt-prose';
+import { Grader } from 'gt-grader';
 
 const grader = new Grader();
 const text = 'The report was quickly reviewed by the committee.';
@@ -24,7 +24,7 @@ const { start, end } = result.issues[0];
 text.slice(start, end); // 'was quickly reviewed'
 ```
 
-Reuse a grader across documents, or import `grade` from `'gt-prose'` for a single call. `grade(text, options)` accepts the same options as `new Grader(options).grade(text)`.
+Reuse a grader across documents, or import `grade` from `'gt-grader'` for a single call. `grade(text, options)` accepts the same options as `new Grader(options).grade(text)`.
 
 ## Choosing detectors
 
@@ -44,7 +44,7 @@ Selecting a subset leaves the score and counts unchanged. A disabled check canno
 A detector receives the original string and a read-only context with `locale`, `target`, `score`, `letters`, `words` and `sentences`. This example adds a check for one cliché and disables the built-in adverb check.
 
 ```ts
-import { Grader, type Detector } from 'gt-prose';
+import { Grader, type Detector } from 'gt-grader';
 
 const cliche: Detector<'cliche'> = function* (text) {
   for (const match of text.matchAll(/\blow-hanging fruit\b/giu)) {
@@ -83,7 +83,7 @@ Set `locale` to a language tag accepted by `Intl.getCanonicalLocales`, such as `
 Invalid locale tags and unknown reading targets throw `RangeError`.
 
 ```ts
-import { grade } from 'gt-prose';
+import { grade } from 'gt-grader';
 
 grade('The book was published.', { locale: 'en-US', target: 'ACCESSIBLE' });
 ```
