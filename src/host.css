@@ -356,72 +356,159 @@ dialog::backdrop {
   font-size: 13.5px;
   overflow: auto;
 }
-.tabs {
-  display: flex;
-  gap: 4px;
-  padding: 3px;
-  background: var(--hover);
-  border-radius: 8px;
-}
-.tabs button {
-  flex: 1;
+.studio-switch {
+  margin-left: auto;
   color: var(--muted);
-}
-.tabs button[aria-pressed='true'] {
-  background: var(--bg);
-  color: var(--ink);
-  box-shadow: 0 1px 3px #0001;
+  font-size: 13px;
 }
 .studio-content {
-  min-height: 140px;
+  min-height: 180px;
   flex: 1;
   overflow: auto;
 }
-.studio-content.coding {
+.studio-content:not([hidden]) {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-.ask {
-  position: relative;
-  margin-top: 10px;
-}
-.ask textarea {
-  width: 100%;
-  min-height: 116px;
-  resize: vertical;
-  display: block;
-  padding-bottom: 42px;
-}
-.ask button {
-  position: absolute;
-  right: 9px;
-  bottom: 9px;
-  padding: 7px;
-}
 .studio p {
-  margin-bottom: 10px;
+  margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.studio .fine,
+.chat-account,
+.chat-intro p {
+  color: var(--muted);
+}
+.studio .fine,
+.chat-account,
+.chat-account button {
+  font-size: 12.5px;
 }
 .studio .fine {
-  font-size: 12.5px;
   line-height: 1.5;
+}
+.chat-intro {
+  margin: auto 0;
+  padding: 18px 3px;
+}
+.chat-intro h3 {
+  font-size: 22px;
+  font-weight: 535;
+  letter-spacing: -0.03em;
+  margin: 0 0 8px;
+}
+.chat-intro .picker {
+  margin-top: 16px;
+}
+.chat-intro .sign-in {
+  width: 100%;
+  margin: 20px 0 10px;
+  min-height: 42px;
+  gap: 9px;
+  font-size: 14px;
+  border-radius: 9px;
+}
+.chat-privacy {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.chat-history {
+  flex: 1;
+  min-height: 100px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 6px 2px;
+}
+.chat-message strong {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 550;
+}
+.chat-message.user {
+  background: var(--hover);
+  padding: 10px 14px;
+  border-radius: 12px;
+  align-self: end;
+  max-width: 94%;
+}
+.chat-message.user strong {
   color: var(--muted);
-  margin-top: 8px;
+  font-size: 12px;
 }
-.studio h3 {
-  margin: 23px 0 9px;
-  font-size: 13px;
-  font-weight: 530;
+.chat-error,
+.cancel-login {
+  margin-block: 8px;
 }
-.example {
-  margin: 0 6px 6px 0;
-  border: 1px solid var(--line);
-  font-size: 13px;
+.studio a {
+  color: var(--blue);
+  text-decoration: none;
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+}
+.studio a:hover {
+  text-decoration: underline;
+}
+.composer {
   background: var(--bg);
-  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px;
 }
+.composer:focus-within {
+  border-color: var(--muted);
+}
+.composer textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  min-height: 52px;
+  max-height: 35vh;
+  padding: 4px;
+  margin-bottom: 4px;
+  border: 0;
+  outline: 0;
+  line-height: 1.5;
+  font-size: 14px;
+}
+.composer .picker {
+  min-width: 0;
+  max-width: calc(100% - 44px);
+}
+.composer select {
+  border: 0;
+  color: var(--muted);
+  padding-left: 5px;
+  font-size: 12.5px;
+}
+.composer button {
+  padding: 0;
+  border-radius: 50%;
+  height: 32px;
+  width: 32px;
+}
+.changed-files {
+  max-height: 120px;
+  overflow: auto;
+  font-size: 13px;
+}
+.changed-files button {
+  font: 12px var(--mono);
+  overflow-wrap: anywhere;
+}
+.changed-files summary {
+  cursor: pointer;
+}
+.studio footer > p,
+.changed-files {
+  margin-bottom: 10px;
+}
+
 .studio-buttons {
   display: flex;
   gap: 6px;
@@ -504,8 +591,14 @@ dialog::backdrop {
     padding: 12px;
     border-bottom: 1px solid var(--line);
   }
-  .studio header {
-    display: none;
+  .studio header h2 {
+    font-size: 15px;
+  }
+  .chat-intro {
+    padding: 0;
+  }
+  .chat-intro h3 {
+    font-size: 18px;
   }
   .studio-content {
     min-height: 82px;

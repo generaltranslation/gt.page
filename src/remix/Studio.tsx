@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { X, Sparkles, CodeXml, ArrowUp, RotateCcw, Check, Eye } from 'lucide-react'
+import { X, RotateCcw, Check, Eye, MessageSquare, CodeXml } from 'lucide-react'
+import { Chat, Picker } from './Chat'
 import grader from '../../node_modules/gt-grader/dist/grade.ts?raw'
+import { studio } from './messages.en-US.ts'
 import { compile, type Sources } from './compiler'
 
 const files = import.meta.glob<string>(['../editor/*.{ts,tsx,css}', '../grading/*.ts'], {
@@ -16,7 +18,12 @@ const original: Sources = {
     Object.entries(files).map(([name, body]) => [name.replace(/^\.\.\/(editor\/)?/, ''), body]),
   ),
 }
-export type Revision = { id: string; sources: Sources; js: string; css: string }
+export type Revision = {
+  id: string
+  sources: Sources
+  js: string
+  css: string
+}
 type Props = {
   current?: Revision
   preview?: Revision
@@ -26,12 +33,6 @@ type Props = {
   onKeep: (revision?: Revision) => void
   close: () => void
 }
-const examples = [
-  ['Serif typography', '.ProseMirror, .doc-title { font-family: Georgia, serif; }'],
-  ['Blue headings', '.doc-title, .ProseMirror :is(h1,h2,h3) { color: var(--blue); }'],
-  ['Large print', '.ProseMirror { font-size: 22px; line-height: 1.8; }'],
-  ['Hide the toolbar', '.toolbar-frame { display: none; }'],
-]
 export default function Studio({
   current,
   preview,
@@ -41,214 +42,163 @@ export default function Studio({
   onKeep,
   close,
 }: Props) {
-  const [sources, setSources] = useState(current?.sources ?? original)
+  const baseline = current?.sources ?? original
+  const [sources, setSources] = useState(baseline)
   const [file, setFile] = useState('page.css')
   const [code, setCode] = useState(false)
-  const [connected, setConnected] = useState(false)
-  const [busy, setBusy] = useState('')
-  const [prompt, setPrompt] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
-  const request = useRef(new AbortController())
+  const mounted = useRef(false)
   const compiled = preview && preview.sources === sources
+  const changed = Object.keys(sources).filter((name) => sources[name] !== baseline[name])
+  const pending = busy || editing
   useEffect(() => {
-    const controller = new AbortController()
-    request.current = controller
-    fetch('/__gt/assistant', { signal: controller.signal })
-      .then((r) => r.json())
-      .then((s) => setConnected(!!s.available))
-      .catch(() => {})
-    return () => controller.abort()
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
   }, [])
-  async function render(next: Sources, summary = '') {
-    setBusy('Compiling…')
+  async function render(next: Sources, files: string[] = []) {
+    setBusy(true)
     setError('')
-    setMessage(summary)
     setSources(next)
+    if (files[0]) setFile(files[0])
     try {
       const build = await compile(next)
-      if (!request.current.signal.aborted)
-        onPreview({ ...build, id: crypto.randomUUID(), sources: next })
+      if (mounted.current) onPreview({ ...build, id: crypto.randomUUID(), sources: next })
     } catch (e) {
-      setError(String(e))
+      if (mounted.current) {
+        onPreview()
+        setError(e instanceof Error ? e.message : String(e))
+      }
     } finally {
-      setBusy('')
+      setBusy(false)
     }
   }
-  async function ask() {
-    if (!connected || !prompt.trim() || busy) return
-    setBusy('Claude is editing…')
+  function discard() {
+    onPreview()
+    setSources(baseline)
+    setFile('page.css')
     setError('')
-    setMessage('')
-    try {
-      const response = await fetch('/__gt/assistant', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-GT-Page': '1' },
-        body: JSON.stringify({ prompt, sources }),
-        signal: request.current.signal,
-      })
-      const result = await response.json()
-      if (!response.ok) throw Error(result.error)
-      const next = { ...sources }
-      for (const { file, before, after } of result.edits)
-        next[file] = before ? next[file].replace(before, () => after) : after
-      setMessage(result.summary)
-      if (result.edits.length) {
-        setFile(result.edits[0].file)
-        setPrompt('')
-        await render(next, result.summary)
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy('')
-    }
   }
   return (
     <aside className="studio" aria-label="Customize editor">
       <header className="row-between">
-        <h2>Customize gt.page</h2>
-        <button title="Discard and close" aria-label="Close customization" onClick={close}>
-          <X size={17} />
+        <h2>{studio.title}</h2>
+        <button className="studio-switch" onClick={() => setCode(!code)}>
+          {code ? (
+            <>
+              <MessageSquare size={14} />
+              {studio.chat}
+            </>
+          ) : (
+            <>
+              <CodeXml size={16} />
+              {studio.source}
+            </>
+          )}
+        </button>
+        <button title={studio.discardAndClose} aria-label={studio.close} onClick={close}>
+          <X size={16} />
         </button>
       </header>
-      <div className="tabs">
-        <button aria-pressed={!code} onClick={() => setCode(false)}>
-          <Sparkles size={14} />
-          Ask Claude
-        </button>
-        <button aria-pressed={code} onClick={() => setCode(true)}>
-          <CodeXml size={16} />
-          Source
-        </button>
+      <div hidden={code} className="studio-content studio-chat">
+        <Chat
+          sources={sources}
+          compileError={error}
+          busy={busy}
+          editing={editing}
+          setEditing={setEditing}
+          onEdit={render}
+        />
       </div>
-      <div className={'studio-content ' + (code ? 'coding' : '')}>
-        {code ? (
-          <>
-            <select aria-label="Source file" value={file} onChange={(e) => setFile(e.target.value)}>
-              {Object.keys(sources)
-                .sort()
-                .map((k) => (
-                  <option key={k} value={k}>
-                    {k}
-                  </option>
-                ))}
-            </select>
-            <textarea
-              key={file}
-              aria-label="Editor source"
-              className="source"
-              value={sources[file]}
-              disabled={!!busy}
-              spellCheck={false}
-              onChange={(e) => {
-                setSources({ ...sources, [file]: e.target.value })
-                setError('')
-                setMessage('')
-              }}
-            />
-          </>
-        ) : (
-          <>
-            <p>Describe a change to the editor, toolbar, or writing rules.</p>
-            <div className="ask">
-              <textarea
-                aria-label="Ask Claude"
-                placeholder="Make long sentences turn blue and add a word count goal…"
-                maxLength={6000}
-                disabled={!!busy || !connected}
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void ask()
-                }}
-              />
+      {code && (
+        <div className="studio-content coding">
+          <Picker
+            aria-label={studio.sourceFile}
+            value={file}
+            options={Object.keys(sources)
+              .sort()
+              .map((value) => ({ value, label: value }))}
+            onChange={(e) => setFile(e.target.value)}
+          />
+          <textarea
+            key={file}
+            aria-label={studio.editorSource}
+            className="source"
+            value={sources[file] ?? ''}
+            disabled={pending}
+            spellCheck={false}
+            onChange={(e) => {
+              setSources({ ...sources, [file]: e.target.value })
+              setError('')
+            }}
+          />
+        </div>
+      )}
+      {(busy || error || problem || changed.length > 0 || preview || code || current) && (
+        <footer>
+          {busy ? (
+            <output>{studio.compiling}</output>
+          ) : (
+            (error || problem) && (
+              <p role="alert" className="danger">
+                {error || problem}
+              </p>
+            )
+          )}
+          {!!changed.length && (
+            <details className="changed-files">
+              <summary>
+                {studio.changed} ({changed.length})
+              </summary>
+              {changed.map((name) => (
+                <button
+                  key={name}
+                  onClick={() => {
+                    setFile(name)
+                    setCode(true)
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
+            </details>
+          )}
+          {compiled && <p className="fine">{studio.previewNote}</p>}
+          <div className="studio-buttons">
+            {(preview || changed.length > 0) && (
+              <button disabled={pending} onClick={discard}>
+                {studio.discard}
+              </button>
+            )}
+            {compiled && !problem ? (
               <button
                 className="dark-button"
-                aria-label="Send to Claude"
-                disabled={!prompt.trim() || !!busy || !connected}
-                onClick={ask}
+                disabled={!ready || pending || !!error}
+                onClick={() => onKeep(preview)}
               >
-                <ArrowUp size={16} />
+                <Check size={16} />
+                {studio.keep}
               </button>
-            </div>
-            <p className="fine">
-              {connected
-                ? 'Claude Code receives your request and the source for the editor and gt-grader. Your drafts stay in this browser.'
-                : 'Claude Code is unavailable. You can still edit source files or try a preset.'}
-            </p>
-            <h3>Try a preset</h3>
-            {examples.map(([label, css]) => (
-              <button
-                className="example"
-                disabled={!!busy}
-                key={label}
-                onClick={() => {
-                  setFile('page.css')
-                  void render(
-                    { ...sources, 'page.css': sources['page.css'] + '\n' + css + '\n' },
-                    label + ' applied to the preview.',
-                  )
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </>
-        )}
-      </div>
-      <footer>
-        {busy ? (
-          <p>{busy}</p>
-        ) : error || problem ? (
-          <p role="alert" className="danger">
-            {error || problem}
-          </p>
-        ) : (
-          message && <p>{message}</p>
-        )}
-        <p className="fine">
-          {preview
-            ? 'Preview uses a sample. Only keep code you trust. It can read and edit your documents.'
-            : 'Changes open on a sample first. Closing this panel discards unkept changes.'}
-        </p>
-        <div className="studio-buttons">
-          {compiled ? (
-            <button
-              disabled={!!busy}
-              onClick={() => {
-                onPreview()
-                setSources(current?.sources ?? original)
-                setMessage('')
-                setError('')
-              }}
-            >
-              Discard
-            </button>
-          ) : null}
-          {compiled && !problem ? (
-            <button
-              className="dark-button"
-              disabled={!ready || !!busy || !!error}
-              onClick={() => onKeep(preview)}
-            >
-              <Check size={15} />
-              Keep changes
-            </button>
-          ) : (
-            <button className="dark-button" disabled={!!busy} onClick={() => render(sources)}>
-              <Eye size={15} />
-              Preview changes
+            ) : (
+              (code || changed.length > 0) && (
+                <button className="dark-button" disabled={pending} onClick={() => render(sources)}>
+                  <Eye size={16} />
+                  {studio.preview}
+                </button>
+              )
+            )}
+          </div>
+          {current && (
+            <button className="restore" disabled={pending} onClick={() => onKeep()}>
+              <RotateCcw size={14} />
+              {studio.restore}
             </button>
           )}
-        </div>
-        {current && (
-          <button className="restore" onClick={() => onKeep()}>
-            <RotateCcw size={14} />
-            Restore default editor
-          </button>
-        )}
-      </footer>
+        </footer>
+      )}
     </aside>
   )
 }
