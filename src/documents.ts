@@ -104,21 +104,32 @@ export async function readFile(file: File) {
   body.check()
   return makeDocument(title, body.toJSON())
 }
-export async function download(doc: PageDocument, format: 'html' | 'json' | 'txt') {
+async function landscapeUri() {
+  const response = await fetch('/landscape.svg')
+  if (!response.ok) throw Error('Could not include the illustration in the export.')
+  return 'data:image/svg+xml;base64,' + btoa(await response.text())
+}
+const exportTypes = {
+  html: 'text/html',
+  md: 'text/markdown;charset=utf-8',
+  json: 'application/json',
+  txt: 'text/plain',
+}
+export async function download(doc: PageDocument, format: keyof typeof exportTypes) {
   const name = doc.title.trim() || 'Untitled'
   let result = ''
   if (format === 'json') result = JSON.stringify(doc, null, 2)
   if (format === 'txt') result = [doc.title, plaintext(doc)].join('\n\n')
+  if (format === 'md') {
+    const { markdown } = await import('./markdown.ts')
+    result = await markdown(doc, landscapeUri)
+  }
   if (format === 'html') {
     const title = document.createElement('h1')
     title.textContent = name
     let html = serialize(schema.nodeFromJSON(doc.content))
     if (html.includes('src="/landscape.svg"')) {
-      const image = await fetch('/landscape.svg').then((r) => r.text())
-      html = html.replaceAll(
-        'src="/landscape.svg"',
-        'src="data:image/svg+xml;base64,' + btoa(image) + '"',
-      )
+      html = html.replaceAll('src="/landscape.svg"', 'src="' + (await landscapeUri()) + '"')
     }
     result =
       '<!doctype html><meta charset="utf-8"><title>' +
@@ -128,11 +139,7 @@ export async function download(doc: PageDocument, format: 'html' | 'json' | 'txt
       html
   }
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(
-    new Blob([result], {
-      type: { html: 'text/html', json: 'application/json', txt: 'text/plain' }[format],
-    }),
-  )
+  link.href = URL.createObjectURL(new Blob([result], { type: exportTypes[format] }))
   link.download = name + '.' + format
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)

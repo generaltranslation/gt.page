@@ -2,7 +2,7 @@ import { Schema, DOMSerializer, type Node as DocNode } from 'prosemirror-model'
 import { schema as basic } from 'prosemirror-schema-basic'
 import { addListNodes } from 'prosemirror-schema-list'
 
-function safeUrl(url: string, image = false) {
+export function safeUrl(url: string, image = false) {
   if (image)
     return url === '/landscape.svg' || /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(url)
   return /^(?:https?:\/\/|mailto:)/i.test(url)

@@ -23,7 +23,7 @@ For the optional **Ask Claude** panel, sign in to Claude Code on this computer a
 
 - Open **The shape of language**. Click a highlighted phrase or a suggestion in **Writing**. Use **Manage rules** to switch reading targets, toggle individual checks or add a phrase with a suggested replacement.
 - Click **New document**, type a title and press Enter. Use the formatting toolbar or standard bold, italic, underline and undo shortcuts. Search titles and text with ⌘K or Ctrl+K.
-- Use **Version history** to save up to 25 manual snapshots per document. Restoring a snapshot first saves your current draft. **Export → gt.page (.json)** makes a backup you can import as a new document. HTML and plain text are available for sharing.
+- Use **Version history** to save up to 25 manual snapshots per document. Restoring a snapshot first saves your current draft. **Export → gt.page (.json)** makes a backup you can import as a new document. Markdown (.md), HTML and plain text are available for sharing. Markdown exports embed images at the end of the file. Some viewers block embedded images or HTML underlining.
 - Open **Customize**. Try a preset, ask Claude for a change, or edit **Source** directly. Try asking Claude to add a word-count goal beside the reading time. Preview changes on the disposable sample and use **Keep changes** to apply them. **Restore default editor** removes the saved variant. [Safe mode](http://127.0.0.1:3010/?safe=1) temporarily skips loading it.
 
 ## Architecture

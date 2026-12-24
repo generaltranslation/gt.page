@@ -18,6 +18,7 @@ import {
   Monitor,
   FileJson,
   FileCode2,
+  FileType,
   CloudOff,
   PenLine,
 } from 'lucide-react'
@@ -356,6 +357,10 @@ export default function Workspace() {
                   <button onClick={() => download(doc, 'html').catch(fail)}>
                     <FileCode2 />
                     Web page (.html)
+                  </button>
+                  <button onClick={() => download(doc, 'md').catch(fail)}>
+                    <FileType />
+                    Markdown (.md)
                   </button>
                   <button onClick={() => download(doc, 'txt').catch(fail)}>
                     <FileText />
