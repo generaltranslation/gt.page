@@ -256,7 +256,7 @@ export default function Workspace() {
     <div className="workspace">
       <header className="topbar">
         <div className="identity">
-          <img width="25" height="25" src="/gt.svg" alt="" />
+          <img width="25" height="25" src="/gt-logo.svg" alt="" />
           gt.page
         </div>
         <button

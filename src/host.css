@@ -35,8 +35,12 @@ body {
   margin-right: 4px;
   white-space: nowrap;
 }
+/* GT's SVG uses the embedding element's color scheme. */
+.identity img {
+  color-scheme: light;
+}
 [data-theme='dark'] .identity img {
-  filter: invert();
+  color-scheme: dark;
 }
 .library-toggle {
   margin-left: calc(var(--library-width) - 182px);

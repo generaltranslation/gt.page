@@ -9,7 +9,7 @@ export const Route = createRootRoute({
       { title: 'gt.page' },
     ],
     links: [
-      { rel: 'icon', href: '/gt.svg' },
+      { rel: 'icon', href: '/gt-logo.svg' },
       {
         rel: 'preload',
         as: 'font',
