@@ -117,13 +117,15 @@ textarea {
 select {
   cursor: pointer;
 }
+.dark-button {
+  padding: 7px 13px;
+}
 .dark-button,
 .dark-button:hover,
 .dark-button:disabled,
 .dark-button[aria-expanded='true'] {
   background: var(--ink);
   color: var(--bg);
-  padding: 7px 13px;
 }
 .dark-button:hover {
   opacity: 0.85;
