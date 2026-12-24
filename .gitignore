@@ -1,0 +1,13 @@
+node_modules
+.DS_Store
+.output
+.tanstack
+.vite
+dist
+.env*
+!.env.example
+*.log
+coverage/
+*.tsbuildinfo
+
+public/vendor.js
