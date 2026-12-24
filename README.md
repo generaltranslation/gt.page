@@ -23,17 +23,32 @@ Open [gt.page locally](http://127.0.0.1:3010/). The dependency `link:../gt-grade
 - Open **The shape of language**. Click a highlighted phrase or a suggestion in **Writing**. Use **Manage rules** to switch reading targets, toggle individual checks or add a phrase with a suggested replacement.
 - Click **New document**, type a title and press Enter. Use the formatting toolbar or standard bold, italic, underline and undo shortcuts. Search titles and text with ⌘K or Ctrl+K.
 - Use **Version history** to save up to 25 manual snapshots per document. Restoring a snapshot first saves your current draft. **Export → gt.page (.json)** makes a backup you can import as a new document. Markdown (.md), HTML and plain text are available for sharing. Markdown exports embed images at the end of the file. Some viewers block embedded images or HTML underlining.
-- Open **Customize** and choose **Continue with ChatGPT**. Ask for a change and try it on the sample. You can refine it in chat, inspect the edited files, or edit **Source** directly. **Keep changes** saves the custom editor locally. **Discard** returns to the last saved version. [Safe mode](http://127.0.0.1:3010/?safe=1) skips your custom build.
+- Open **Customize** and select **ChatGPT**, **Claude** or **Other AI tools** in the **AI tool** menu. Ask for a change and try it on the sample. You can refine it in chat, inspect the edited files, or edit **Source** directly. **Keep changes** saves the custom editor locally. **Discard** returns to the last saved version. [Safe mode](http://127.0.0.1:3010/?safe=1) skips your custom build.
 
-## Customize with ChatGPT
+## Customize with AI
 
-Run the app on `http://127.0.0.1:3010`. Sign in on OpenAI’s site and grant permission to use your plan. Choose a model from your account that supports structured output. Try “Add a gt-grader check for the phrase ‘at this point in time’ and suggest ‘now’.” Follow up with “Make that highlight teal.” The current editor source includes the toolbar, document view, styles, grading worker and linked `gt-grader.ts`. The host, storage and sign-in service stay outside the editable sandbox.
+Run the app on `http://127.0.0.1:3010`. Try “Add a gt-grader check for the phrase ‘at this point in time’ and suggest ‘now’.” Follow up with “Make that highlight teal.” The current editor source includes the toolbar, document view, styles, grading worker and linked `gt-grader.ts`. The host, storage and sign-in service stay outside the editable sandbox.
 
-Each request sends the editable source, compiler diagnostics, prompt and recent customization messages to OpenAI. The app does not attach your documents or version history. Keep secrets out of prompts and editor code. Only keep changes you trust, since a saved editor can read documents you open. Closing Customize clears the chat and unkept changes.
+In the built-in chat, each request sends the editable source, compiler diagnostics, prompt and recent customization messages to the selected provider. Switching tools clears the chat and any temporary API key. Your current editor edits stay available to the next tool. The app does not attach your documents or version history. Keep secrets out of prompts and editor code. Only keep changes you trust, since a saved editor can read documents you open. Closing Customize clears the chat and unkept changes.
 
-The local server uses [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) and the Responses API with streaming and `store: false`. Eligible requests use your ChatGPT plan or credits. [Manage usage](https://chatgpt.com/settings/usage) in ChatGPT. OAuth credentials stay on the local server in owner-only files under `~/.config/gt-page/chatgpt/`. The browser has an HttpOnly session cookie. **Disconnect** clears the credentials and attempts to revoke the renewable session. The registration and host ID remain available for reconnecting.
+### ChatGPT
+
+Select **Continue with ChatGPT**, authorize your plan on OpenAI’s site and choose a model that supports structured output. The local server uses [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) and the Responses API with streaming and `store: false`. Eligible requests use your ChatGPT plan or credits. [Manage usage](https://chatgpt.com/settings/usage) in ChatGPT. OAuth credentials stay on the local server in owner-only files under `~/.config/gt-page/chatgpt/`. The browser has an HttpOnly session cookie. **Disconnect** clears the credentials and attempts to revoke the renewable session. The registration and host ID remain available for reconnecting.
 
 Keep the server bound to loopback. The local sign-in flow requires `127.0.0.1` and a callback at `/auth/callback`. Offering ChatGPT plan usage on a public website requires [separate approval from OpenAI](https://openai.com/form/sign-in-with-chatgpt-interest/).
+
+### Claude
+
+To use an existing Claude account, choose **Claude → Connect Claude Code**. With [Claude Code](https://code.claude.com/docs/en/cli-reference) installed, copy the command into Terminal on the same computer. Claude Code handles sign-in and asks for permission to use the gt.page tools. Describe changes in Claude Code and review them in the browser. The command configures this session only. Treat it as private because it includes a short-lived token and can appear in shell history.
+
+For chat inside gt.page, open **Chat with Claude here** and enter an [Anthropic workspace API key](https://platform.claude.com/docs/en/manage-claude/api-keys). The local server forwards requests to Anthropic’s Models and Messages APIs. API use has separate billing. [Claude sign-in alone](https://platform.claude.com/docs/en/manage-claude/oauth-apps/sign-in-with-claude) grants identity information only.
+
+### Other AI tools
+
+- **Start MCP connection** works with local clients that support Streamable HTTP and bearer authentication. Add the server URL and token in the client. Claude’s web connector runs [from Anthropic’s cloud](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities) and cannot reach this local URL.
+- **Use a compatible API** works with OpenAI-compatible Chat Completions endpoints that support browser requests from the app’s origin and models that can return JSON. Enter the API base URL (including its version path), model ID and optional key. The browser sends requests directly to the service. Use HTTPS or a local loopback URL. Choose a model with enough context for the entire editor source.
+
+The local MCP connection exposes three tools, `list_files`, `read_file` and `propose_edits`. An external tool can inspect the shared editor code and suggest changes. You choose **Preview changes** before any proposed code runs and **Keep changes** to save. Keep Customize open. Disconnecting, switching tools, manually changing source or closing the panel ends the connection. A connection expires after 30 minutes or two minutes without contact from the panel. No port forwarding is needed.
 
 ## Architecture
 

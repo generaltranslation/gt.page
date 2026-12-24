@@ -10,12 +10,20 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as McpRouteImport } from './routes/mcp'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as AuthChatgptRouteImport } from './routes/auth.chatgpt'
+import { Route as AuthClaudeRouteImport } from './routes/auth.claude'
+import { Route as AuthToolsRouteImport } from './routes/auth.tools'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
@@ -28,35 +36,76 @@ const AuthChatgptRoute = AuthChatgptRouteImport.update({
   path: '/auth/chatgpt',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthClaudeRoute = AuthClaudeRouteImport.update({
+  id: '/auth/claude',
+  path: '/auth/claude',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthToolsRoute = AuthToolsRouteImport.update({
+  id: '/auth/tools',
+  path: '/auth/tools',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/mcp': typeof McpRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/chatgpt': typeof AuthChatgptRoute
+  '/auth/claude': typeof AuthClaudeRoute
+  '/auth/tools': typeof AuthToolsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/mcp': typeof McpRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/chatgpt': typeof AuthChatgptRoute
+  '/auth/claude': typeof AuthClaudeRoute
+  '/auth/tools': typeof AuthToolsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/mcp': typeof McpRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/chatgpt': typeof AuthChatgptRoute
+  '/auth/claude': typeof AuthClaudeRoute
+  '/auth/tools': typeof AuthToolsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/auth/callback' | '/auth/chatgpt'
+  fullPaths:
+    | '/'
+    | '/mcp'
+    | '/auth/callback'
+    | '/auth/chatgpt'
+    | '/auth/claude'
+    | '/auth/tools'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth/callback' | '/auth/chatgpt'
-  id: '__root__' | '/' | '/auth/callback' | '/auth/chatgpt'
+  to:
+    | '/'
+    | '/mcp'
+    | '/auth/callback'
+    | '/auth/chatgpt'
+    | '/auth/claude'
+    | '/auth/tools'
+  id:
+    | '__root__'
+    | '/'
+    | '/mcp'
+    | '/auth/callback'
+    | '/auth/chatgpt'
+    | '/auth/claude'
+    | '/auth/tools'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  McpRoute: typeof McpRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthChatgptRoute: typeof AuthChatgptRoute
+  AuthClaudeRoute: typeof AuthClaudeRoute
+  AuthToolsRoute: typeof AuthToolsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -66,6 +115,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/callback': {
@@ -82,13 +138,30 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthChatgptRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth/claude': {
+      id: '/auth/claude'
+      path: '/auth/claude'
+      fullPath: '/auth/claude'
+      preLoaderRoute: typeof AuthClaudeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/tools': {
+      id: '/auth/tools'
+      path: '/auth/tools'
+      fullPath: '/auth/tools'
+      preLoaderRoute: typeof AuthToolsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  McpRoute: McpRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthChatgptRoute: AuthChatgptRoute,
+  AuthClaudeRoute: AuthClaudeRoute,
+  AuthToolsRoute: AuthToolsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

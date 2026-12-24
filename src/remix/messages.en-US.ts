@@ -17,16 +17,61 @@ export const studio = {
 } as const
 
 export const chat = {
+  tool: 'AI tool',
+  claude: 'Claude',
+  other: 'Other AI tools',
+  apiTitle: 'Chat with Claude here',
+  apiNote:
+    'Use an Anthropic workspace API key. Anthropic bills API use separately from your Claude subscription.',
+  key: 'API key',
+  optionalKey: 'API key (optional)',
+  apiConnect: 'Connect Claude',
+  getKey: 'Get a key',
+  modelLabel: 'Model',
+  ask: 'Send message',
+  claudeTitle: 'Use your Claude account',
+  claudeInfo:
+    'Ask Claude Code for changes on this computer. Review its suggestions here before you keep them.',
+  claudeConnect: 'Connect Claude Code',
+  mcpTitle: 'Connect a chat app',
+  mcpInfo:
+    'Choose a local chat app that supports MCP over HTTP. Add the server URL and bearer token to its settings.',
+  mcpConnect: 'Start MCP connection',
+  customTitle: 'Use a compatible API',
+  customNote:
+    'Choose an OpenAI-compatible Chat Completions service that allows browser requests. Only use an endpoint you trust.',
+  endpoint: 'API base URL',
+  modelId: 'Model ID',
+  customConnect: 'Use this service',
+  ephemeral: 'Keys stay in memory until you disconnect, switch tools or close Customize.',
+  shared:
+    'The connected app can read editor code and propose changes. Documents stay in this browser.',
+  commandHelp:
+    'Run this command in Terminal to start Claude Code. Sign in there if prompted, then describe your changes.',
+  command: 'Copy command',
+  setup: 'Connection details',
+  copyUrl: 'Copy server URL',
+  copyToken: 'Copy bearer token',
+  copyError: 'Clipboard unavailable. Select and copy the text below.',
+  copied: 'Copied',
+  linkInfo:
+    'Keep Customize open. These details grant access for up to 30 minutes. Share them only with your chosen app.',
+  waitingForTool: 'Waiting for the first request',
+  activeTool: 'Connected',
+  proposal: 'Proposed changes',
+  decline: 'Decline',
+  preview: 'Preview changes',
+  changed: 'Editor source changed. Reconnect to share the new version.',
   question: 'What would you change?',
   intro:
-    'Ask ChatGPT to rewrite the editor, add a toolbar button, or teach gt-grader a new rule. Try each change on a sample before you keep it.',
+    'Rewrite the editor, add a toolbar button or teach gt-grader a new rule. Try each change on a sample before you keep it.',
   connect: 'Continue with ChatGPT',
   connecting: 'Checking connection…',
   waiting: 'Finish signing in',
   waitNote: 'Approve access in the ChatGPT tab, then come back here.',
   planNote: 'Eligible requests use your ChatGPT plan or available credits.',
   privacy:
-    'ChatGPT receives your prompts, recent chat, editor code and compiler errors. Your documents stay in this browser.',
+    'The selected service receives your prompts, recent chat, editor code and compiler errors. Your documents stay in this browser.',
   prompt: 'Describe a change to gt.page…',
   example: 'Try “Flag vague words like ‘things’ and ‘stuff’ and explain why.”',
   thinking: 'Working on your request…',
@@ -44,7 +89,7 @@ export const chat = {
   retry: 'Try again',
   account: 'ChatGPT account',
   another: 'Use another account',
-  unavailable: 'Could not reach the ChatGPT connection. Try again.',
+  unavailable: 'Could not reach the AI service. Try again.',
   noModels: 'No models are available for this account.',
   popup: 'Allow the sign-in tab for gt.page, then try again.',
 } as const

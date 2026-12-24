@@ -1,3 +1,4 @@
+import { headers, json, error, body, isLoopback, fromApp } from './local.server.ts'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -31,18 +32,6 @@ type Session = {
   connecting?: boolean
   working?: AbortController
   lastUsed: number
-}
-const headers = {
-  'cache-control': 'no-store',
-  'referrer-policy': 'no-referrer',
-  'x-content-type-options': 'nosniff',
-  'content-security-policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
-}
-function json(value: unknown, status = 200) {
-  return Response.json(value, { status, headers })
-}
-function error(message: string, status = 400) {
-  return json({ error: message }, status)
 }
 // Only fixed text is rendered here. Remove the one-use code from history
 // before closing the login tab. Some browsers require the user to close it.
@@ -79,25 +68,6 @@ function status(session: Session) {
   return response
 }
 
-async function body(request: Request) {
-  const reader = request.body?.getReader()
-  if (!reader) return
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if ((size += value.length) > 1_500_000) {
-      await reader.cancel()
-      return
-    }
-    chunks.push(value)
-  }
-  const input: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-  if (input && typeof input === 'object' && !Array.isArray(input))
-    return input as Record<string, unknown>
-}
-
 const provider = {
   prepareLogin,
   finishLogin,
@@ -115,24 +85,11 @@ export function createChatGPTService(
   const sessions = new Map<string, Session>()
   return async function handle(request: Request) {
     const url = new URL(request.url)
-    if (
-      url.protocol !== 'http:' ||
-      url.hostname !== '127.0.0.1' ||
-      request.headers.get('host') !== url.host ||
-      request.headers.has('forwarded') ||
-      request.headers.has('x-forwarded-host') ||
-      request.headers.has('x-forwarded-for')
-    ) {
+    if (!isLoopback(request, url)) {
       return error('ChatGPT sign-in is available in the local gt.page app at 127.0.0.1.', 403)
     }
     const callback = request.method === 'GET' && url.pathname === '/auth/callback'
-    if (
-      !callback &&
-      (request.method !== 'POST' ||
-        url.pathname !== '/auth/chatgpt' ||
-        request.headers.get('origin') !== url.origin ||
-        request.headers.get('content-type')?.split(';')[0] !== 'application/json')
-    )
+    if (!callback && (url.pathname !== '/auth/chatgpt' || !fromApp(request, url)))
       return error('Open Customize in gt.page to continue.', 403)
     const input = callback ? undefined : await body(request).catch(() => undefined)
     if (!callback && !input) return error('Invalid or oversized request.')

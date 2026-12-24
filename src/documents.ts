@@ -74,7 +74,7 @@ export function starterDocs() {
         ),
         h('Customize the editor'),
         p(
-          'Open Customize and connect your ChatGPT account. Describe what you want to change, then try the result on a sample essay. You can ask for another change or edit the source yourself before you keep it.',
+          'Open Customize and choose ChatGPT, Claude or another AI tool. Describe what you want to change, then try the result on a sample essay. You can ask for another change or edit the source yourself before you keep it.',
         ),
         h('Keep your work'),
         p(

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { ArrowUp, ArrowUpRight, Square, X } from 'lucide-react'
-import type { Sources } from './compiler'
+import { applyEdits, modelInput, type Sources, type EditRequest } from './edits.ts'
+import { askCompatible, compatibleEndpoint } from './compatible.ts'
+import { ToolConnection } from './ToolConnection'
 import { chat as t } from './messages.en-US.ts'
 
 type Account = {
@@ -20,10 +22,16 @@ type Props = {
   setEditing: (value: boolean) => void
   onEdit: (sources: Sources, changed: string[]) => Promise<void>
 }
-async function request<T>(action: string, params: object = {}, signal?: AbortSignal): Promise<T> {
-  const response = await fetch('/auth/chatgpt', {
+async function request<T>(
+  action: string,
+  params: object = {},
+  signal?: AbortSignal,
+  provider: 'chatgpt' | 'claude' = 'chatgpt',
+): Promise<T> {
+  const response = await fetch('/auth/' + provider, {
     method: 'POST',
     credentials: 'same-origin',
+    redirect: 'error',
     cache: 'no-store',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ action, ...params }),
@@ -36,7 +44,9 @@ async function request<T>(action: string, params: object = {}, signal?: AbortSig
   return data
 }
 function message(error: unknown) {
-  return error instanceof Error && error.name === 'Error' ? error.message : t.unavailable
+  return error instanceof Error && !(error instanceof DOMException) && !(error instanceof TypeError)
+    ? error.message
+    : t.unavailable
 }
 function Usage() {
   return (
@@ -45,19 +55,41 @@ function Usage() {
     </a>
   )
 }
-export function Chat({ sources, compileError, busy, editing, setEditing, onEdit }: Props) {
+export function Chat(props: Props) {
+  const [tool, setTool] = useState('chatgpt')
+  return (
+    <>
+      <div className="row-between provider-choice">
+        <span>{t.tool}</span>
+        <Picker
+          aria-label={t.tool}
+          disabled={props.busy || props.editing}
+          value={tool}
+          onChange={(e) => setTool(e.target.value)}
+          options={[
+            { value: 'chatgpt', label: 'ChatGPT' },
+            { value: 'claude', label: t.claude },
+            { value: 'other', label: t.other },
+          ]}
+        />
+      </div>
+      {tool === 'chatgpt' ? (
+        <ChatGPT {...props} />
+      ) : (
+        <OtherTool key={tool} claude={tool === 'claude'} {...props} />
+      )}
+    </>
+  )
+}
+function ChatGPT(props: Props) {
+  const { busy, editing } = props
   const [session, setSession] = useState<Account>()
   const [account, setAccount] = useState(-1)
   const [models, setModels] = useState<Model[]>([])
-  const [model, setModel] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const [history, setHistory] = useState<Message[]>([])
-  const [prompt, setPrompt] = useState('')
   const [retry, setRetry] = useState(0)
-  const controller = useRef<AbortController | null>(null)
   const poll = useRef<AbortController | null>(null)
-  const scroll = useRef<HTMLDivElement>(null)
   const connected = session !== undefined && session.active >= 0
   const current = session?.accounts[session.active]
   useEffect(() => {
@@ -88,7 +120,6 @@ export function Chat({ sources, compileError, busy, editing, setEditing, onEdit 
         if (stopped()) return
         if (!list.models[0]) throw Error(t.noModels)
         setModels(list.models)
-        setModel(list.models[0].id)
       } catch (e) {
         if (!stopped()) setError(message(e))
       } finally {
@@ -101,10 +132,6 @@ export function Chat({ sources, compileError, busy, editing, setEditing, onEdit 
       window.clearTimeout(timer)
     }
   }, [retry])
-  useEffect(() => () => controller.current?.abort(), [])
-  useEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
-  }, [history, editing])
   async function login() {
     const popup = window.open('about:blank', '_blank')
     if (!popup) {
@@ -133,52 +160,12 @@ export function Chat({ sources, compileError, busy, editing, setEditing, onEdit 
       const data = await request<Account>(action, { account: session?.active })
       setSession(data)
       setAccount(data.accounts.length - 1)
-      setHistory([])
       setModels([])
-      setPrompt('')
       setError(data.notice ?? '')
     } catch (e) {
       setError(message(e))
     } finally {
       setLoading(false)
-    }
-  }
-  async function send() {
-    const text = prompt.trim()
-    if (!text || !model || busy || editing || controller.current) return
-    const abort = new AbortController()
-    controller.current = abort
-    setEditing(true)
-    setError('')
-    setPrompt('')
-    const next: Message[] = [...history, { role: 'user', text }]
-    setHistory(next)
-    try {
-      const answer = await request<{ reply: string; sources: Sources }>(
-        'edit',
-        {
-          account: session?.active,
-          sources,
-          compileError: compileError.slice(0, 1000),
-          model,
-          prompt: text,
-          history: history.slice(-12).map((m) => ({ ...m, text: m.text.slice(0, 1300) })),
-        },
-        abort.signal,
-      )
-      if (abort.signal.aborted) return
-      setHistory([...next, { role: 'assistant', text: answer.reply }])
-      const changed = Object.keys(answer.sources).filter(
-        (name) => answer.sources[name] !== sources[name],
-      )
-      if (changed.length) await onEdit(answer.sources, changed)
-    } catch (e) {
-      setHistory(history)
-      setPrompt(text)
-      if (!abort.signal.aborted) setError(message(e))
-    } finally {
-      controller.current = null
-      setEditing(false)
     }
   }
   function dismiss() {
@@ -209,21 +196,6 @@ export function Chat({ sources, compileError, busy, editing, setEditing, onEdit 
             <button disabled={busy || editing || loading} onClick={() => disconnect('logout')}>
               {t.signOut}
             </button>
-          </div>
-          <div className="chat-history" ref={scroll} role="log" aria-label={t.conversation}>
-            {!history.length && (
-              <div className="chat-intro">
-                <h3>{t.question}</h3>
-                <p>{t.example}</p>
-              </div>
-            )}
-            {history.map(({ role, text }, i) => (
-              <div className={'chat-message ' + role} key={i}>
-                <strong>{role === 'user' ? t.you : 'ChatGPT'}</strong>
-                <p>{text}</p>
-              </div>
-            ))}
-            {editing && !busy && <output className="fine">{t.thinking}</output>}
           </div>
         </>
       ) : session?.pending ? (
@@ -275,66 +247,337 @@ export function Chat({ sources, compileError, busy, editing, setEditing, onEdit 
           )}
         </div>
       )}
-      {connected && (
-        <>
-          {models.length > 0 && (
-            <div className="composer">
-              <textarea
-                aria-label={t.prompt}
-                value={prompt}
-                rows={3}
-                disabled={editing || busy}
-                maxLength={16000}
-                placeholder={t.prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault()
-                    void send()
-                  }
-                }}
-              />
-              <div className="row-between">
-                <Picker
-                  aria-label={t.model}
-                  value={model}
-                  disabled={editing || busy}
-                  onChange={(e) => setModel(e.target.value)}
-                  options={models.map((m) => ({ value: m.id, label: m.name }))}
-                />
-                {editing ? (
-                  <button
-                    className="dark-button"
-                    disabled={busy}
-                    aria-label={t.stop}
-                    onClick={() => {
-                      controller.current?.abort()
-                      void request('cancel', {
-                        account: session.active,
-                      }).catch(() => setError(t.unavailable))
-                    }}
-                  >
-                    <Square size={14} />
-                  </button>
-                ) : (
-                  <button
-                    className="dark-button"
-                    aria-label={t.send}
-                    disabled={!prompt.trim() || busy}
-                    onClick={send}
-                  >
-                    <ArrowUp size={16} />
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-          <div className="row-between fine">
-            {t.plan} <Usage />
-          </div>
-        </>
+
+      {connected && models.length > 0 && (
+        <Conversation
+          {...props}
+          service="ChatGPT"
+          models={models}
+          ask={(edit, signal) => request('edit', { ...edit, account: session.active }, signal)}
+          cancel={() => {
+            void request('cancel', { account: session.active }).catch(() => setError(t.unavailable))
+          }}
+        />
       )}
+      {connected && (
+        <div className="row-between fine">
+          {t.plan}
+          <Usage />
+        </div>
+      )}
+      {!connected && <p className="fine chat-privacy">{t.privacy}</p>}
+    </>
+  )
+}
+
+type Answer = { reply: string; sources: Sources }
+type Connection = {
+  service: string
+  models: Model[]
+  ask: (edit: EditRequest, signal: AbortSignal) => Promise<Answer>
+  cancel?: () => void
+}
+function Conversation({
+  sources,
+  compileError,
+  busy,
+  editing,
+  setEditing,
+  onEdit,
+  service,
+  models,
+  ask,
+  cancel,
+}: Props & Connection) {
+  const [model, setModel] = useState(models[0]?.id ?? '')
+  const [error, setError] = useState('')
+  const [history, setHistory] = useState<Message[]>([])
+  const [prompt, setPrompt] = useState('')
+  const controller = useRef<AbortController | null>(null)
+  const scroll = useRef<HTMLDivElement>(null)
+  useEffect(() => () => controller.current?.abort(), [])
+  useEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
+  }, [history, editing])
+  async function send() {
+    const text = prompt.trim()
+    if (!text || !model || busy || editing || controller.current) return
+    const abort = new AbortController()
+    controller.current = abort
+    setEditing(true)
+    setError('')
+    setPrompt('')
+    const next: Message[] = [...history, { role: 'user', text }]
+    setHistory(next)
+    try {
+      const answer = await ask(
+        {
+          sources,
+          compileError: compileError.slice(0, 1000),
+          model,
+          prompt: text,
+          history: history.slice(-12).map((m) => ({ ...m, text: m.text.slice(0, 1300) })),
+        },
+        abort.signal,
+      )
+      if (abort.signal.aborted) return
+      setHistory([...next, { role: 'assistant', text: answer.reply }])
+      const changed = Object.keys(answer.sources).filter(
+        (name) => answer.sources[name] !== sources[name],
+      )
+      if (changed.length) await onEdit(answer.sources, changed)
+    } catch (e) {
+      setHistory(history)
+      setPrompt(text)
+      if (!abort.signal.aborted) setError(message(e))
+    } finally {
+      controller.current = null
+      setEditing(false)
+    }
+  }
+
+  return (
+    <>
+      <div className="chat-history" ref={scroll} role="log" aria-label={t.conversation}>
+        {!history.length && (
+          <div className="chat-intro">
+            <h3>{t.question}</h3>
+            <p>{t.example}</p>
+          </div>
+        )}
+        {history.map(({ role, text }, i) => (
+          <div className={'chat-message ' + role} key={i}>
+            <strong>{role === 'user' ? t.you : service}</strong>
+            <p>{text}</p>
+          </div>
+        ))}
+        {editing && !busy && <output className="fine">{t.thinking}</output>}
+      </div>
+
+      {error && (
+        <p role="alert" className="danger">
+          {error}
+        </p>
+      )}
+      <div className="composer">
+        <textarea
+          aria-label={t.prompt}
+          value={prompt}
+          rows={3}
+          disabled={editing || busy}
+          maxLength={16000}
+          placeholder={t.prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              void send()
+            }
+          }}
+        />
+        <div className="row-between">
+          <Picker
+            aria-label={service === 'ChatGPT' ? t.model : t.modelLabel}
+            value={model}
+            disabled={editing || busy}
+            onChange={(e) => setModel(e.target.value)}
+            options={models.map((m) => ({ value: m.id, label: m.name }))}
+          />
+          {editing ? (
+            <button
+              className="dark-button"
+              disabled={busy}
+              aria-label={t.stop}
+              onClick={() => {
+                controller.current?.abort()
+                cancel?.()
+              }}
+            >
+              <Square size={14} />
+            </button>
+          ) : (
+            <button
+              className="dark-button"
+              aria-label={service === 'ChatGPT' ? t.send : t.ask}
+              disabled={!prompt.trim() || busy}
+              onClick={send}
+            >
+              <ArrowUp size={16} />
+            </button>
+          )}
+        </div>
+      </div>
+
       {!history.length && <p className="fine chat-privacy">{t.privacy}</p>}
+    </>
+  )
+}
+
+function OtherTool({ claude, ...props }: Props & { claude: boolean }) {
+  const [connection, setConnection] = useState<Connection>()
+  const [share, setShare] = useState(false)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const attempt = useRef<AbortController | null>(null)
+  useEffect(() => () => attempt.current?.abort(), [])
+  async function connect(form: HTMLFormElement) {
+    if (loading) return
+    const fields = new FormData(form)
+    const field = (name: string) => {
+      const value = fields.get(name)
+      return typeof value === 'string' ? value.trim() : ''
+    }
+    const key = field('key')
+    const controller = new AbortController()
+    attempt.current = controller
+    setLoading(true)
+    setError('')
+    try {
+      if (claude) {
+        const { models } = await request<{ models: Model[] }>(
+          'models',
+          { key },
+          controller.signal,
+          'claude',
+        )
+        if (!models.length) throw Error(t.noModels)
+        setConnection({
+          models,
+          service: t.claude,
+          ask: (edit, signal) => request('edit', { ...edit, key }, signal, 'claude'),
+        })
+      } else {
+        const endpoint = compatibleEndpoint(field('url'))
+        const id = field('model')
+        setConnection({
+          models: [{ id, name: id }],
+          service: new URL(endpoint).host,
+          ask: async (edit, signal) => {
+            const response = await askCompatible(
+              endpoint,
+              key,
+              modelInput(edit),
+              AbortSignal.any([signal, AbortSignal.timeout(180_000)]),
+            )
+            return applyEdits(response, edit.sources)
+          },
+        })
+      }
+    } catch (e) {
+      if (!controller.signal.aborted) setError(message(e))
+    } finally {
+      setLoading(false)
+    }
+  }
+  if (connection)
+    return (
+      <>
+        <div className="row-between chat-account">
+          <span className="ellipsis" title={connection.service}>
+            {connection.service}
+          </span>
+          <button disabled={props.editing || props.busy} onClick={() => setConnection(undefined)}>
+            {t.signOut}
+          </button>
+        </div>
+        <Conversation {...props} {...connection} />
+      </>
+    )
+  if (share)
+    return (
+      <ToolConnection
+        {...props}
+        claude={claude}
+        close={(notice) => {
+          setError(notice ?? '')
+          setShare(false)
+        }}
+      />
+    )
+  return (
+    <>
+      <div className="chat-intro connect-tool">
+        <h3>{claude ? t.claudeTitle : t.mcpTitle}</h3>
+        <p>{claude ? t.claudeInfo : t.mcpInfo}</p>
+        <button
+          className="dark-button sign-in"
+          disabled={loading || props.busy}
+          onClick={() => {
+            setError('')
+            setShare(true)
+          }}
+        >
+          {claude ? t.claudeConnect : t.mcpConnect}
+        </button>
+        <details className="provider-api">
+          <summary>{claude ? t.apiTitle : t.customTitle}</summary>
+          <form
+            autoComplete="off"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void connect(e.currentTarget)
+            }}
+          >
+            <p className="fine">
+              {claude ? t.apiNote : t.customNote}{' '}
+              {claude && (
+                <a
+                  href="https://platform.claude.com/keys/api-keys"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {t.getKey}
+                  <ArrowUpRight size={14} />
+                </a>
+              )}
+            </p>
+            {!claude && (
+              <>
+                <label>
+                  {t.endpoint}
+                  <input
+                    type="url"
+                    name="url"
+                    required
+                    spellCheck={false}
+                    placeholder="https://example.com/v1"
+                  />
+                </label>
+                <label>
+                  {t.modelId}
+                  <input
+                    name="model"
+                    required
+                    maxLength={200}
+                    pattern=".*\S.*"
+                    spellCheck={false}
+                  />
+                </label>
+              </>
+            )}
+            <label>
+              {claude ? t.key : t.optionalKey}
+              <input
+                name="key"
+                type="password"
+                autoComplete="off"
+                required={claude}
+                maxLength={1024}
+              />
+            </label>
+            <p className="fine">{t.ephemeral}</p>
+            <button className="dark-button" type="submit" disabled={loading}>
+              {loading ? t.connecting : claude ? t.apiConnect : t.customConnect}
+            </button>
+          </form>
+        </details>
+        {error && (
+          <p className="danger" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <p className="fine chat-privacy">{t.shared}</p>
     </>
   )
 }
