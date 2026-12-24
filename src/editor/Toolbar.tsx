@@ -110,8 +110,11 @@ export default function Toolbar({ view }: { view: EditorView }) {
     reader.readAsDataURL(file)
   }
   const parent = state.selection.$from.parent
-  const level =
-    parent.type === schema.nodes.heading
+  const titleOnly =
+    parent.type === schema.nodes.title && state.selection.$from.sameParent(state.selection.$to)
+  const level = titleOnly
+    ? 'title'
+    : parent.type === schema.nodes.heading
       ? parent.attrs.level
       : parent.type === schema.nodes.code_block
         ? 'code'
@@ -129,7 +132,7 @@ export default function Toolbar({ view }: { view: EditorView }) {
         key={title}
         aria-label={title}
         title={title}
-        disabled={disabled}
+        disabled={disabled ?? titleOnly}
         aria-pressed={isActive}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() =>
@@ -154,6 +157,7 @@ export default function Toolbar({ view }: { view: EditorView }) {
         <label className="block-picker">
           <select
             aria-label="Text style"
+            disabled={titleOnly}
             value={level}
             onChange={(e) => {
               const kind = e.target.value
@@ -166,6 +170,7 @@ export default function Toolbar({ view }: { view: EditorView }) {
                 )
             }}
           >
+            {titleOnly && <option value="title">Title</option>}
             <option value={0}>Normal text</option>
             {[1, 2, 3, 4, 5, 6].map((n) => (
               <option key={n} value={n}>

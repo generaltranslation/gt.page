@@ -27,8 +27,8 @@ type Props = {
   close: () => void
 }
 const examples = [
-  ['Serif typography', '.ProseMirror, textarea.doc-title { font-family: Georgia, serif; }'],
-  ['Blue headings', 'textarea.doc-title, .ProseMirror :is(h1,h2,h3) { color: var(--blue); }'],
+  ['Serif typography', '.ProseMirror, .doc-title { font-family: Georgia, serif; }'],
+  ['Blue headings', '.doc-title, .ProseMirror :is(h1,h2,h3) { color: var(--blue); }'],
   ['Large print', '.ProseMirror { font-size: 22px; line-height: 1.8; }'],
   ['Hide the toolbar', '.toolbar-frame { display: none; }'],
 ]

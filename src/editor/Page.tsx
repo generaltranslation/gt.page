@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { EditorView } from 'prosemirror-view'
 import { EditorState, TextSelection } from 'prosemirror-state'
 import { keymap } from 'prosemirror-keymap'
-import { baseKeymap, toggleMark, setBlockType } from 'prosemirror-commands'
+import { bodyStart, createPage, pageFields, enterBody, backToTitle } from './pageDocument'
+import { baseKeymap, chainCommands, toggleMark, setBlockType } from 'prosemirror-commands'
 import { sinkListItem, liftListItem, splitListItem } from 'prosemirror-schema-list'
 import { history, undo, redo } from 'prosemirror-history'
 import { createGradingPlugin, updateGrading, type Report, type Settings } from '../grading/index.ts'
@@ -30,16 +31,16 @@ const keys = keymap({
   'Mod-Alt-1': setBlockType(schema.nodes.heading, { level: 1 }),
   'Mod-Alt-2': setBlockType(schema.nodes.heading, { level: 2 }),
   'Mod-Alt-0': setBlockType(schema.nodes.paragraph),
-  Enter: splitListItem(schema.nodes.list_item),
+  Enter: chainCommands(enterBody, splitListItem(schema.nodes.list_item)),
+  Backspace: backToTitle,
   Tab: sinkListItem(schema.nodes.list_item),
   'Shift-Tab': liftListItem(schema.nodes.list_item),
 })
 const blank: Report = { words: 0, letters: 0, issues: [], sentences: 0, score: 0 }
 
 export default function Page(props: PageProps) {
-  const { doc, settings, onChange, panel, onPanel, jump } = props
+  const { doc, settings, panel, onPanel, jump } = props
   const body = useRef<HTMLDivElement>(null)
-  const title = useRef<HTMLTextAreaElement>(null)
   const [view, setView] = useState<EditorView>()
   const [report, setReport] = useState(blank)
   const [issue, setIssue] = useState<number>()
@@ -48,22 +49,29 @@ export default function Page(props: PageProps) {
   live.current = props
   useLayoutEffect(() => {
     const mount = body.current!
-    const initial = schema.nodeFromJSON(doc.content)
+    const initial = createPage(doc)
+    const blankPage =
+      !doc.title &&
+      !initial.textContent &&
+      initial.childCount === 2 &&
+      initial.child(1).type === schema.nodes.paragraph
     const v = new EditorView(mount, {
       state: EditorState.create({
         schema,
         doc: initial,
-        selection: TextSelection.findFrom(initial.resolve(0), 1, true) ?? undefined,
+        selection: blankPage ? TextSelection.atStart(initial) : bodyStart(initial),
         plugins: [keys, keymap(baseKeymap), history(), createGradingPlugin(settings, setReport)],
       }),
       attributes: {
-        'aria-label': 'Document body',
+        'aria-label': 'Document title and body',
         role: 'textbox',
         'aria-multiline': 'true',
         spellcheck: 'true',
       },
       handleDOMEvents: {
         click: (_, e) => {
+          // A drag can end over a suggestion. Opening the panel would move the text.
+          if (!document.getSelection()?.isCollapsed) return false
           const mark = (e.target as Element).closest<HTMLElement>('[data-issue]')
           setIssue(mark ? Number(mark.dataset.issue) : undefined)
           // Keep a narrow writing surface usable when tapping highlighted text.
@@ -83,12 +91,12 @@ export default function Page(props: PageProps) {
           redraw((n) => n + 1)
         if (tr.docChanged) {
           setIssue(undefined)
-          live.current.onChange({ content: next.doc.toJSON() })
+          live.current.onChange(pageFields(next.doc))
         }
       },
     })
     setView(v)
-    if (!doc.title && !v.state.doc.textContent) title.current?.focus()
+    if (blankPage) v.focus()
     return () => v.destroy()
   }, [doc.id])
   useEffect(() => {
@@ -97,27 +105,11 @@ export default function Page(props: PageProps) {
       setIssue(undefined)
     }
   }, [settings, view])
-  useLayoutEffect(() => {
-    const field = title.current!
-    const resize = () => {
-      field.style.height = 'auto'
-      field.style.height = field.scrollHeight + 'px'
-    }
-    resize()
-    // Observe the viewport. The paper's height changes when resizing the title.
-    const observer = new ResizeObserver(resize)
-    observer.observe(field.closest('.scroll-page')!)
-    document.fonts.addEventListener('loadingdone', resize)
-    return () => {
-      document.fonts.removeEventListener('loadingdone', resize)
-      observer.disconnect()
-    }
-  }, [doc.title])
   useEffect(() => {
     if (jump && view) {
       const target =
         jump.index === -1
-          ? title.current
+          ? view.dom.querySelector('.doc-title')
           : view.dom.querySelectorAll('h1,h2,h3,h4,h5,h6')[jump.index]
       target?.scrollIntoView({ block: 'start', behavior: 'smooth' })
     }
@@ -159,28 +151,6 @@ export default function Page(props: PageProps) {
         {view ? <Toolbar view={view} /> : <div className="toolbar-frame" />}
         <div className="scroll-page">
           <article className="paper">
-            <textarea
-              ref={title}
-              className="doc-title"
-              aria-label="Document title"
-              placeholder="Untitled"
-              rows={1}
-              value={doc.title}
-              onChange={(e) => onChange({ title: e.currentTarget.value.replace(/[\r\n]+/g, ' ') })}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  if (view) {
-                    view.focus()
-                    const root = view.state.doc
-                    const start =
-                      TextSelection.findFrom(root.resolve(0), 1, true) ??
-                      TextSelection.atStart(root)
-                    view.dispatch(view.state.tr.setSelection(start).scrollIntoView())
-                  }
-                }
-              }}
-            />
             <div ref={body} className="writing-surface" />
           </article>
         </div>

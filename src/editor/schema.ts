@@ -8,6 +8,20 @@ export function safeUrl(url: string, image = false) {
   return /^(?:https?:\/\/|mailto:)/i.test(url)
 }
 const nodes = addListNodes(basic.spec.nodes, 'paragraph block*', 'block')
+  // These nodes are only used by the live view. Neither belongs to the
+  // block group, so a stored document cannot contain a second title.
+  .addToEnd('page', { content: 'title block+' })
+  .addToEnd('title', {
+    content: 'text*',
+    marks: '',
+    selectable: false,
+    isolating: true,
+    toDOM: () => [
+      'div',
+      { class: 'doc-title', role: 'heading', 'aria-level': '1', 'aria-label': 'Document title' },
+      0,
+    ],
+  })
   .update('heading', {
     ...basic.spec.nodes.get('heading'),
     attrs: {

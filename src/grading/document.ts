@@ -33,6 +33,8 @@ export function project(doc: Node): Snapshot {
   let text = ''
   let end = -1
   doc.descendants((node, pos) => {
+    // Omit the title from grading while retaining its ProseMirror positions.
+    if (node.type.name === 'title') return false
     if (!node.isText) return
     if (pos !== end) {
       if (text.length) text += '\n'
