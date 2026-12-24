@@ -1,4 +1,14 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { panelWidth, type Panel } from './editor/sidebar'
+import { SidebarHandle } from './editor/SidebarHandle'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+  type CSSProperties,
+  useState,
+} from 'react'
 import {
   PanelLeft,
   PanelRight,
@@ -60,10 +70,31 @@ function outline(body: PageDocument['content']) {
   visit(body)
   return headings
 }
+function watchViewport(update: () => void) {
+  window.addEventListener('resize', update)
+  return () => window.removeEventListener('resize', update)
+}
+
+function usePanelWidth(panel: Panel, viewport: number) {
+  const key = panel + '-width'
+  const [saved, setSaved] = useState<unknown>(() => preference(key, null))
+  function resize(value: number | null) {
+    const next = value === null ? null : panelWidth(panel, viewport, value)
+    setSaved(next)
+    remember(key, next)
+  }
+  return [panelWidth(panel, viewport, saved), resize] as const
+}
+
 const narrow = () => window.innerWidth < 1080
 const previewDoc = { id: 'preview', title: sampleTitle, content: sample }
 
 export default function Workspace() {
+  const layout = useRef<HTMLDivElement>(null)
+  const viewport = useSyncExternalStore(watchViewport, () => window.innerWidth)
+  const [libraryWidth, resizeLibrary] = usePanelWidth('library', viewport)
+  const [studioWidth, resizeStudio] = usePanelWidth('studio', viewport)
+  const [writingWidth, resizeWriting] = usePanelWidth('writing', viewport)
   const [docs, setDocs] = useState<PageDocument[]>([])
   const [active, setActive] = useState('')
   const doc = docs.find((d) => d.id === active)
@@ -240,6 +271,8 @@ export default function Workspace() {
     onChange: update,
     panel,
     onPanel: togglePanel,
+    writingWidth,
+    onWritingWidth: resizeWriting,
     settings,
     onSettings: changeSettings,
     jump,
@@ -249,12 +282,23 @@ export default function Workspace() {
     onChange: () => {},
     panel: false,
     onPanel: () => {},
+    writingWidth,
+    onWritingWidth: () => {},
     settings: defaults,
     onSettings: () => {},
   }
   const key = doc.id + ':' + generation
   return (
-    <div className="workspace">
+    <div
+      className="workspace"
+      ref={layout}
+      style={
+        {
+          '--library-width': libraryWidth + 'px',
+          '--studio-width': studioWidth + 'px',
+        } as CSSProperties
+      }
+    >
       <header className="topbar">
         <div className="identity">
           <img width="25" height="25" src="/gt-logo.svg" alt="" />
@@ -479,6 +523,15 @@ export default function Workspace() {
               </aside>
             </>
           )
+        )}
+        {(studio || left) && (
+          <SidebarHandle
+            key={studio ? 'studio' : 'library'}
+            panel={studio ? 'studio' : 'library'}
+            width={studio ? studioWidth : libraryWidth}
+            layout={layout}
+            onResize={studio ? resizeStudio : resizeLibrary}
+          />
         )}
         {/* Keep the real editor mounted behind a preview so discarding a change
             preserves the cursor, scroll position and undo stack. */}

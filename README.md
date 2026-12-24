@@ -21,6 +21,7 @@ For the optional **Ask Claude** panel, sign in to Claude Code on this computer a
 
 ## Try it
 
+- Drag the inside edge of **Library**, **Customize**, or **Writing** to resize it. The browser remembers each width separately. Double-click an edge to restore its automatic width. With the divider focused, use the arrow keys to resize or Enter to reset.
 - Open **The shape of language**. Click a highlighted phrase or a suggestion in **Writing**. Use **Manage rules** to switch reading targets, toggle individual checks or add a phrase with a suggested replacement.
 - Click **New document**, type a title and press Enter. Use the formatting toolbar or standard bold, italic, underline and undo shortcuts. Search titles and text with ⌘K or Ctrl+K.
 - Use **Version history** to save up to 25 manual snapshots per document. Restoring a snapshot first saves your current draft. **Export → gt.page (.json)** makes a backup you can import as a new document. Markdown (.md), HTML and plain text are available for sharing. Markdown exports embed images at the end of the file. Some viewers block embedded images or HTML underlining.

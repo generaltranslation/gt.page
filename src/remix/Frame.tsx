@@ -54,7 +54,8 @@ function shell(origin: string) {
               send('edit', update)
             },
             onSettings(settings) { merge({settings}); send('settings', settings) },
-            onPanel(panel) { merge({panel}); send('panel', panel) }
+            onPanel(panel) { merge({panel}); send('panel', panel) },
+            onWritingWidth(width) { send('writingWidth', width) }
           })
         }
         createRoot(document.getElementById('root'), {onUncaughtError:fail}).render(React.createElement(Editor))
@@ -116,6 +117,7 @@ export default function Frame(props: Props) {
     const patch: Partial<Props> = {}
     if (prev.theme !== next.theme) patch.theme = next.theme
     if (prev.panel !== next.panel) patch.panel = next.panel
+    if (prev.writingWidth !== next.writingWidth) patch.writingWidth = next.writingWidth
     if (prev.settings !== next.settings) patch.settings = next.settings
     if (prev.jump !== next.jump) patch.jump = next.jump
     if (Object.keys(patch).length) port.current?.postMessage(patch)
@@ -155,6 +157,7 @@ export default function Frame(props: Props) {
               theme,
               settings,
               panel,
+              writingWidth: host.writingWidth,
               jump,
               doc: {
                 id: doc.id,
@@ -178,6 +181,9 @@ export default function Frame(props: Props) {
             break
           case 'panel':
             if (typeof data.value === 'boolean') host.onPanel(data.value)
+            break
+          case 'writingWidth':
+            if (data.value === null || Number.isFinite(data.value)) host.onWritingWidth(data.value)
             break
           case 'error':
             if (typeof data.value === 'string') host.onError(data.value.slice(0, 1000))

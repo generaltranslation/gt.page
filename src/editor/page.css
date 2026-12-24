@@ -412,8 +412,41 @@ select {
   margin-left: auto;
   font-size: 12px;
 }
+.sidebar-handle {
+  --hit: 10px;
+  position: absolute;
+  inset-block: 0;
+  z-index: 9;
+  width: var(--hit);
+  touch-action: none;
+  user-select: none;
+  cursor: col-resize;
+}
+.sidebar-handle[data-panel='library'] {
+  left: calc(var(--library-width) - var(--hit) / 2);
+}
+.sidebar-handle[data-panel='studio'] {
+  left: calc(var(--studio-width) - var(--hit) / 2);
+}
+.sidebar-handle[data-panel='writing'] {
+  z-index: 7;
+  right: calc(var(--writing-width) - var(--hit) / 2);
+}
+.sidebar-handle:is(:hover, :active, :focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--blue);
+}
+@media (pointer: coarse) {
+  .sidebar-handle {
+    --hit: 24px;
+  }
+}
 .writing {
-  width: min(300px, 92%);
+  width: var(--writing-width);
   flex: none;
   border-left: 1px solid var(--line);
   background: var(--bg);

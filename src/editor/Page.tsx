@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { SidebarHandle } from './SidebarHandle'
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { EditorView } from 'prosemirror-view'
 import { EditorState, TextSelection } from 'prosemirror-state'
 import { keymap } from 'prosemirror-keymap'
@@ -13,6 +14,8 @@ import { schema } from './schema'
 
 export type PageProps = {
   doc: { id: string; title: string; content: Record<string, any> }
+  writingWidth: number
+  onWritingWidth: (width: number | null) => void
   panel: boolean
   onPanel: (show: boolean) => void
   onChange: (update: { title?: string; content?: Record<string, any> }) => void
@@ -40,6 +43,7 @@ const blank: Report = { words: 0, letters: 0, issues: [], sentences: 0, score: 0
 
 export default function Page(props: PageProps) {
   const { doc, settings, panel, onPanel, jump } = props
+  const layout = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<EditorView>()
   const [report, setReport] = useState(blank)
@@ -146,7 +150,11 @@ export default function Page(props: PageProps) {
     view.focus()
   }
   return (
-    <div className="page-workspace">
+    <div
+      className="page-workspace"
+      ref={layout}
+      style={{ '--writing-width': props.writingWidth + 'px' } as CSSProperties}
+    >
       <main className="editor-area">
         {view ? <Toolbar view={view} /> : <div className="toolbar-frame" />}
         <div className="scroll-page">
@@ -165,6 +173,14 @@ export default function Page(props: PageProps) {
           </button>
         </footer>
       </main>
+      {panel && (
+        <SidebarHandle
+          panel="writing"
+          layout={layout}
+          width={props.writingWidth}
+          onResize={props.onWritingWidth}
+        />
+      )}
       {panel && (
         <Writing
           {...props}

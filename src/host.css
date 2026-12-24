@@ -11,7 +11,6 @@ body {
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  --library-width: clamp(216px, 17.5vw, 272px);
 }
 .topbar {
   display: flex;
@@ -351,7 +350,7 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   flex: none;
-  width: clamp(315px, 29vw, 470px);
+  width: var(--studio-width);
   border-right: 1px solid var(--line);
   gap: 16px;
   font-size: 13.5px;
@@ -451,7 +450,6 @@ dialog::backdrop {
     left: 0;
     top: 0;
     bottom: 0;
-    width: 260px;
     z-index: 9;
   }
   .library-toggle {
@@ -492,6 +490,9 @@ dialog::backdrop {
   .actions .export {
     padding: 7px;
     border: none;
+  }
+  .sidebar-handle[data-panel='studio'] {
+    display: none;
   }
   .body:has(.studio) {
     flex-direction: column;
