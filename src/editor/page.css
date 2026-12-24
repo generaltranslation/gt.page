@@ -413,7 +413,7 @@ select {
   font-size: 12px;
 }
 .writing {
-  width: clamp(260px, 24cqw, 310px);
+  width: min(300px, 92%);
   flex: none;
   border-left: 1px solid var(--line);
   background: var(--bg);
@@ -631,7 +631,6 @@ select {
     bottom: 0;
     z-index: 6;
     box-shadow: -10px 0 24px #00000008;
-    width: min(300px, 92%);
   }
 }
 @container (max-width:690px) {
