@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@heroicons/react": "2.2.0",
+    "@icons-pack/react-simple-icons": "13.13.0",
     "@tanstack/react-router": "1.172.1",
     "@tanstack/react-start": "1.170.3",
     "gt-grader": "workspace:*",

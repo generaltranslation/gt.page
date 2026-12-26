@@ -21,6 +21,8 @@ Run `pnpm dev:docs` from the root to build the grader and start the TanStack Sta
 
 Edit Markdown in [apps/docs/content](apps/docs/content). Start each guide with a title and a short paragraph, then use second-level headings for the table of contents. Add new guides to [the navigation](apps/docs/src/navigation.ts). Search and related links stay within the selected product. Both products open on their Quickstart and share the same Get Started, Guides and Reference sections. Record each guide’s last update date alongside its slug.
 
+**Copy page** copies the guide’s Markdown source. Append `.md` to a guide URL to read the same text. Both products share [the guide index](http://127.0.0.1:3012/llms.txt) and [the full Markdown export](http://127.0.0.1:3012/llms-full.txt).
+
 Run `pnpm build:docs` and `pnpm preview:docs` to check the [production build](http://127.0.0.1:3013/). The docs app expects its own origin, with `/page` and `/grader` at the root.
 
 ## Workspace

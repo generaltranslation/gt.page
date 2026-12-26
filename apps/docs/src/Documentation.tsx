@@ -1,12 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-import {
-  AlignLeft,
-  ArrowUpRight,
-  ChevronDown,
-  Menu,
-  Search,
-} from 'lucide-react';
+import { AlignLeft, ChevronDown, Menu, Search } from 'lucide-react';
 import {
   ChatBubbleLeftRightIcon,
   ArrowTopRightOnSquareIcon,
@@ -35,22 +29,11 @@ function Logo({ close }: { close?: () => void }) {
   );
 }
 
-function Sidebar({
-  guide,
-  openSearch,
-  close,
-}: {
-  guide: Guide;
-  openSearch: () => void;
-  close?: () => void;
-}) {
+function Sidebar({ guide, close }: { guide: Guide; close?: () => void }) {
   return (
     <div className='sidebar'>
       <Logo close={close} />
-      <button type='button' className='search' onClick={openSearch}>
-        <Search size={15} />
-        Search docs<kbd>⌘ K</kbd>
-      </button>
+      <ProductSwitcher product={guide.product} onNavigate={close} />
       <nav
         className='tree'
         aria-label={products[guide.product].name + ' documentation'}
@@ -84,12 +67,14 @@ function Sidebar({
         <a href={editorUrl} target='_blank' rel='noreferrer'>
           <ArrowTopRightOnSquareIcon />
           Open gt.page
-          <ArrowUpRight />
+        </a>
+        <a href={repository} target='_blank' rel='noreferrer'>
+          <GitHubMark />
+          GitHub
         </a>
         <a href={repository + '/issues/new'} target='_blank' rel='noreferrer'>
           <ChatBubbleLeftRightIcon />
           Report an issue
-          <ArrowUpRight />
         </a>
       </footer>
     </div>
@@ -99,18 +84,23 @@ function Sidebar({
 function Contents({ guide }: { guide: Guide }) {
   const [active, setActive] = useState(guide.sections[0]?.id);
   const details = useRef<HTMLDetailsElement>(null);
+  const progress = useRef<SVGCircleElement>(null);
   useEffect(() => {
     const headings = guide.sections.map((section) =>
       document.getElementById(section.id)!
     );
     function update() {
-      const last =
-        window.scrollY + window.innerHeight >=
-        document.documentElement.scrollHeight - 2;
+      const height = document.documentElement.scrollHeight - window.innerHeight;
+      const last = window.scrollY >= height - 2;
+      if (progress.current) {
+        const ratio =
+          height > 0 ? Math.max(0, Math.min(1, window.scrollY / height)) : 1;
+        progress.current.style.strokeDashoffset = String(1 - ratio);
+      }
       const current =
         last && window.scrollY > 0
           ? headings.at(-1)
-          : headings.findLast((h) => h.getBoundingClientRect().top <= 120);
+          : headings.findLast((h) => h.getBoundingClientRect().top <= 141);
       setActive((current ?? headings[0])?.id);
     }
     update();
@@ -146,7 +136,28 @@ function Contents({ guide }: { guide: Guide }) {
       </nav>
       <details ref={details} className='mobile-toc'>
         <summary>
-          {label}
+          <svg
+            width='16'
+            height='16'
+            viewBox='0 0 16 16'
+            fill='none'
+            stroke='currentColor'
+            strokeWidth='1.35'
+            aria-hidden='true'
+          >
+            <circle cx='8' cy='8' r='7' opacity='.24' />
+            <circle
+              ref={progress}
+              cx='8'
+              cy='8'
+              r='7'
+              pathLength='1'
+              strokeDasharray='1'
+              strokeDashoffset='1'
+              transform='rotate(-90 8 8)'
+            />
+          </svg>
+          On this page
           <ChevronDown size={14} />
         </summary>
         <nav>{toc}</nav>
@@ -176,7 +187,7 @@ export function Documentation({ guide }: { guide: Guide }) {
       </a>
       <div className='layout'>
         <aside>
-          <Sidebar guide={guide} openSearch={search} />
+          <Sidebar guide={guide} />
         </aside>
         <header className='controls'>
           <button
@@ -187,10 +198,12 @@ export function Documentation({ guide }: { guide: Guide }) {
           >
             <Menu size={19} />
           </button>
-          <Logo />
+          <ProductSwitcher product={guide.product} />
           <div className='tools'>
             <button
-              className='icon mobile'
+              className='icon'
+              title='Search docs (⌘ K)'
+              aria-keyshortcuts='Meta+k Control+k'
               type='button'
               onClick={search}
               aria-label='Search docs'
@@ -207,7 +220,14 @@ export function Documentation({ guide }: { guide: Guide }) {
               <GitHubMark />
               GitHub
             </a>
-            <ProductSwitcher product={guide.product} />
+            <a
+              className='editor-link'
+              href={editorUrl}
+              target='_blank'
+              rel='noreferrer'
+            >
+              Open gt.page
+            </a>
           </div>
         </header>
         <Contents key={'contents-' + guide.path} guide={guide} />
@@ -216,7 +236,7 @@ export function Documentation({ guide }: { guide: Guide }) {
         </main>
         {overlay === 'drawer' && (
           <Modal label='Site navigation' close={close} drawer>
-            <Sidebar guide={guide} openSearch={search} close={close} />
+            <Sidebar guide={guide} close={close} />
           </Modal>
         )}
       </div>

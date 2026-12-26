@@ -23,16 +23,17 @@
 :root {
   color-scheme: light;
   --bg: #fff;
-  --fg: #111114;
-  --muted: #67676f;
-  --line: #e6e6e9;
-  --soft: #f9f9fa;
-  --hover: #f3f3f5;
-  --blue: #265fd3;
+  --popover: #fff;
+  --fg: #171717;
+  --muted: #666;
+  --line: #eaeaea;
+  --soft: #fafafa;
+  --hover: #f2f2f2;
+  --blue: hsl(224 74% 53%);
   --active: #edf3ff;
   --signal: #0078ff;
   --rail: 286px;
-  --toc: clamp(260px, 23vw, 360px);
+  --toc: 360px;
   --mono: KatagamiMono, ui-monospace, monospace;
   font:
     16px/1.7 Katagami,
@@ -44,13 +45,14 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0a0a0c;
-  --fg: #f5f5f6;
-  --muted: #a6a6b0;
-  --line: #29292d;
-  --soft: #141417;
-  --hover: #1b1b20;
-  --blue: #86b4ff;
+  --bg: #0a0a0a;
+  --popover: #121212;
+  --fg: #ededed;
+  --muted: #a1a1a1;
+  --line: #2e2e2e;
+  --soft: #141414;
+  --hover: #1f1f1f;
+  --blue: hsl(224 100% 76%);
   --active: #131f35;
   --signal: #60a5fa;
 }
@@ -141,13 +143,16 @@ aside {
   align-items: center;
   gap: 8px;
   white-space: nowrap;
-  font-size: 20px;
-  font-weight: 560;
+  font-size: 18px;
+  font-weight: 450;
+  font-feature-settings: 'cv05';
   line-height: 1;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.0496em;
 }
 .sidebar .brand {
-  padding: 20px 19px 22px;
+  height: 30px;
+  margin: 20px 18px 21px;
+  flex: none;
 }
 .brand .mark {
   width: 25px;
@@ -166,37 +171,15 @@ aside {
   font-size: 17px;
   color: var(--muted);
 }
-.search {
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  margin: 0 17px;
-  padding: 0 10px;
-  height: 38px;
-  flex: none;
-  justify-content: flex-start;
-  gap: 9px;
-  color: var(--muted);
-}
-kbd {
-  margin-left: auto;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 1px 5px;
-  font:
-    12px/16px Katagami,
-    system-ui;
-}
 .tree {
-  padding: 24px 16px 30px 18px;
+  padding: 4px 16px 30px;
   min-height: 0;
   overflow: auto;
   flex: 1;
   scrollbar-width: thin;
 }
 .tree section + section {
-  margin-top: 21px;
+  margin-top: 18px;
 }
 .tree h2 {
   font-weight: 610;
@@ -237,24 +220,19 @@ kbd {
 }
 .sidebar footer {
   border-top: 1px solid var(--line);
-  padding: 10px 12px 13px;
+  padding: 8px;
 }
 .sidebar footer a {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 9px;
+  padding: 6px 8px;
   color: var(--muted);
   border-radius: 5px;
 }
 .sidebar footer svg {
   width: 15px;
   height: 15px;
-}
-.sidebar footer svg:last-child {
-  width: 13px;
-  margin-left: auto;
-  opacity: 0.65;
 }
 .controls {
   position: fixed;
@@ -265,10 +243,11 @@ kbd {
   display: flex;
   align-items: center;
   backdrop-filter: blur(20px) saturate(150%);
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
   border-radius: 8px;
 }
 .tools,
+.editor-link,
 .github,
 .icon,
 .trigger {
@@ -283,7 +262,7 @@ kbd {
   font-weight: 500;
   line-height: 1.4;
 }
-.controls .brand,
+.controls > .switcher,
 .mobile,
 .dark-icon,
 [data-theme='dark'] .light-icon,
@@ -306,71 +285,120 @@ kbd {
   border-radius: 6px;
   height: 32px;
 }
+.tools {
+  gap: 6px;
+}
+.github,
+.editor-link {
+  padding: 0 12px;
+  height: 32px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
 .github {
-  padding: 0 11px;
+  gap: 8px;
+}
+.editor-link {
+  background: var(--fg);
+  color: var(--bg);
+}
+.editor-link:hover {
+  opacity: 0.85;
 }
 .dropdown {
   position: relative;
 }
+.sidebar .switcher {
+  margin: 0 16px 16px;
+  flex: none;
+}
 .switcher .trigger {
-  border-color: color-mix(in srgb, var(--signal) 45%, transparent);
-  color: var(--blue);
-  background: color-mix(in srgb, var(--signal) 7%, var(--bg));
-  box-shadow: 0 0 6px color-mix(in srgb, var(--signal) 25%, transparent);
   position: relative;
-  isolation: isolate;
+  width: 100%;
+  height: 54px;
+  padding: 8px 10px;
+  gap: 10px;
   overflow: hidden;
-  height: 34px;
-  padding: 0 10px;
-  min-width: 132px;
-  justify-content: flex-start;
+  text-align: left;
+  color: var(--fg);
+  background: color-mix(in oklab, var(--signal) 7%, var(--bg));
+  border-color: color-mix(in oklab, var(--signal) 45%, transparent);
+  box-shadow: 0 0 6px color-mix(in oklab, var(--signal) 30%, transparent);
+}
+.switcher .trigger:is(:hover, [aria-expanded='true']) {
+  background: color-mix(in oklab, var(--signal) 10%, var(--bg));
+  box-shadow: 0 0 8px color-mix(in oklab, var(--signal) 50%, transparent);
+}
+.ripple {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  align-self: stretch;
+  margin: -8px -10px -8px -10px;
+  padding-right: 10px;
+  color: var(--blue);
+}
+.ripple canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--signal);
+  image-rendering: pixelated;
+  pointer-events: none;
+  opacity: 0.8;
+}
+.switcher .trigger:hover canvas {
+  opacity: 1;
+}
+.product-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  color: var(--blue);
+  background: color-mix(in oklab, currentColor 6%, transparent);
+  border: 1px solid color-mix(in oklab, currentColor 35%, transparent);
+}
+.product-label {
+  min-width: 0;
+}
+.product-label strong,
+.product-label small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+.product-label strong {
+  font-size: 13px;
   font-weight: 600;
 }
-.switcher .trigger::before {
-  content: '';
-  position: absolute;
-  inset: -30px -12px -30px 28%;
-  z-index: -1;
-  background: radial-gradient(circle, var(--signal) 0.75px, transparent 0.95px)
-    0 0 / 3px 3px;
-  mask-image:
-    repeating-radial-gradient(
-      circle at 30% 130%,
-      black 0,
-      transparent 6px,
-      black 10px
-    ),
-    linear-gradient(90deg, transparent 5%, black 70%, transparent 95%);
-  mask-composite: intersect;
-  opacity: 0.42;
-}
-.switcher .trigger svg:last-child {
-  margin-left: auto;
-}
-.switcher .trigger:hover,
-.switcher .trigger[aria-expanded='true'] {
-  background: color-mix(in srgb, var(--signal) 11%, var(--bg));
-  box-shadow: 0 0 8px color-mix(in srgb, var(--signal) 38%, transparent);
+.product-label small {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
 }
 .panel {
   position: absolute;
   top: calc(100% + 6px);
-  right: 0;
   z-index: 8;
-  width: 260px;
-  max-width: calc(100vw - 28px);
-  padding: 5px;
   display: grid;
-  gap: 3px;
+  gap: 2px;
+  padding: 6px;
   border: 1px solid var(--line);
-  background: var(--bg);
-  border-radius: 7px;
-  box-shadow: 0 8px 24px -12px #0005;
-  transform-origin: top right;
+  border-radius: 6px;
+  background: var(--popover);
   color: var(--fg);
-  font:
-    13px/1.4 Katagami,
-    system-ui;
+  box-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.25);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .panel[inert] {
   opacity: 0;
@@ -381,51 +409,93 @@ kbd {
 .panel button {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 9px;
-  border-radius: 5px;
   justify-content: flex-start;
   text-align: left;
+  border-radius: 6px;
 }
-.panel svg:last-child:not(:only-child) {
+.switcher .panel {
+  left: 0;
+  width: 100%;
+  max-height: min(60dvh, 22rem);
+  transform-origin: top left;
+  padding: 4px;
+}
+.switcher .panel a {
+  padding: 6px;
+  gap: 10px;
+}
+.switcher .panel a > svg {
   margin-left: auto;
 }
-.panel small,
 .results small {
   display: block;
   color: var(--muted);
   font-size: 12px;
-  margin-top: 2px;
-}
-.product-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 5px;
-  border: 1px solid color-mix(in srgb, var(--signal) 23%, transparent);
-  color: var(--blue);
-  background: color-mix(in srgb, var(--signal) 6%, transparent);
-  display: grid;
-  place-items: center;
-}
-.actions .panel {
-  width: 210px;
 }
 .actions .trigger {
   width: 32px;
   height: 100%;
-  border: 0;
+  border: none;
   border-left: 1px solid var(--line);
   border-radius: 0 5px 5px 0;
 }
+.actions .trigger[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.actions .panel {
+  top: calc(100% + 8px);
+  right: -1px;
+  width: min(19.5rem, calc(100vw - 36px));
+  max-height: min(72dvh, calc(100dvh - 24px));
+  gap: 0;
+  transform-origin: top right;
+}
+.actions .panel > * {
+  padding: 8px 10px;
+  gap: 12px;
+  color: var(--muted);
+}
+.actions .panel > :is(button, a):hover {
+  background: color-mix(in srgb, var(--hover) 60%, transparent);
+}
+.action-label {
+  flex: 1;
+  min-width: 0;
+}
+.action-label strong {
+  display: block;
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.action-label small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.375;
+  margin-top: 2px;
+  font-weight: 400;
+}
+.action-icon {
+  display: flex;
+  --ink: currentColor;
+}
+.action-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.split button:is(:hover, :focus-visible) {
+  color: var(--fg);
+}
+.copied {
+  color: var(--blue);
+}
 .icon:hover,
-.copy:hover,
-.actions .trigger:hover,
-.panel :is(a, button):not([aria-current]):hover,
+.code .copy:hover,
+.switcher .panel a:not([aria-current]):hover,
 .tree a:not([aria-current]):hover,
-.search:hover,
 .sidebar footer a:hover,
-.github:hover,
-.related a:hover {
+.github:hover {
   color: var(--fg);
   background: var(--hover);
 }
@@ -434,12 +504,12 @@ kbd {
   top: 80px;
   grid-column: 2;
   grid-row: 1;
-  padding: 0 28px 0 17px;
+  padding: 0 32px 0 16px;
   max-height: calc(100dvh - 100px);
   overflow: auto;
   color: var(--muted);
   font:
-    14px/1.45 Katagami,
+    13px/1.45 Katagami,
     sans-serif;
 }
 .toc div,
@@ -486,7 +556,7 @@ main {
   width: 100%;
   max-width: 840px;
   margin: 0 auto;
-  padding: 80px 30px 68px;
+  padding: 80px 24px 68px;
   outline: none;
 }
 h1 {
@@ -511,6 +581,8 @@ h1 {
 }
 .meta {
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 24px;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--line);
 }
@@ -520,11 +592,13 @@ h1 {
   font-weight: 400;
 }
 .split {
+  margin-left: auto;
   align-items: stretch;
 }
-.copy {
+.split > .copy {
+  gap: 8px;
   border-radius: 5px 0 0 5px;
-  padding: 0 11px;
+  padding: 0 12px;
 }
 .prose {
   overflow-wrap: anywhere;
@@ -581,8 +655,7 @@ h1 {
   vertical-align: -1px;
   margin-left: 1px;
 }
-.prose strong,
-.panel strong {
+.prose strong {
   font-weight: 600;
 }
 .prose ul,
@@ -716,14 +789,35 @@ td {
 }
 .related a {
   border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 14px;
-  gap: 10px;
+  border-radius: 6px;
+  padding: 14px 16px;
+  align-items: flex-start;
   justify-content: space-between;
-  font-weight: 500;
+  gap: 12px;
+}
+.related a strong {
+  font-weight: 600;
+}
+.related a small {
+  display: block;
+  font-size: 13px;
+  margin-top: 4px;
+  line-height: 1.625;
+  color: var(--muted);
 }
 .related a svg {
   color: var(--muted);
+  opacity: 0;
+  translate: -4px;
+  margin-top: 3px;
+}
+.related a:is(:hover, :focus-visible) {
+  background: var(--soft);
+  border-color: color-mix(in srgb, var(--muted) 24%, var(--line));
+}
+.related a:is(:hover, :focus-visible) svg {
+  opacity: 1;
+  translate: 0;
 }
 .example {
   box-shadow: 0 2px 4px #00000005;
@@ -943,6 +1037,50 @@ dialog::backdrop {
   .panel[inert] {
     transition-delay: 0s, 0s, 0.1s;
   }
+  .split button,
+  .actions .panel a,
+  .sidebar footer a,
+  .icon {
+    transition:
+      color 150ms,
+      background-color 150ms;
+  }
+  .split > button:active {
+    transform: scale(0.98);
+  }
+  .actions .trigger svg {
+    transition: transform 0.15s ease-out;
+  }
+  .copied {
+    animation: pop 0.16s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .copying {
+    animation: spin 1s linear infinite;
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.5);
+    }
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  .related a {
+    transition:
+      background-color 150ms,
+      border-color 150ms;
+  }
+  .related a svg {
+    transition:
+      opacity 150ms ease-out,
+      translate 150ms ease-out;
+  }
+  .ripple canvas {
+    transition: opacity 0.3s ease;
+  }
   .switcher .trigger {
     transition:
       box-shadow 0.3s ease,
@@ -961,31 +1099,44 @@ dialog::backdrop {
     }
   }
 }
-@media (max-width: 1160px) {
+@media (max-width: 1279.98px) {
   :root {
-    --rail: 255px;
     --toc: 0px;
+    --bar: 80px;
+  }
+  .layout {
+    grid-template-rows: auto 1fr;
+    padding-top: var(--bar);
+  }
+  .layout::before {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto var(--rail);
+    height: var(--bar);
+    background: var(--bg);
+    z-index: 2;
   }
   .toc {
     display: none;
   }
   .mobile-toc {
     display: block;
+    position: sticky;
+    top: var(--bar);
+    z-index: 2;
     grid-column: 1;
     grid-row: 1;
     color: var(--muted);
-    margin: 18px auto 0;
-    padding: 0 30px;
-    font:
-      13px/1.45 Katagami,
-      sans-serif;
-    width: 100%;
-    max-width: 840px;
+    font-size: 13px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    padding: 0 24px;
   }
   .mobile-toc summary {
     cursor: pointer;
-    height: 34px;
+    height: 40px;
     width: fit-content;
+    margin: 0;
     list-style: none;
   }
   .mobile-toc summary::-webkit-details-marker {
@@ -995,70 +1146,80 @@ dialog::backdrop {
     transform: rotate(180deg);
   }
   .mobile-toc nav {
-    padding: 5px 0 12px 7px;
+    padding: 6px 0 16px 7px;
+    max-height: 35dvh;
+    overflow: auto;
   }
   main {
     grid-row: 2;
-    padding-top: 20px;
+    padding-top: 19px;
+    max-width: none;
+  }
+  .prose > h2 {
+    scroll-margin-top: calc(var(--bar) + 60px);
   }
 }
-@media (max-width: 840px) {
+@media (max-width: 767.98px) {
   :root {
     --rail: 0px;
+    --bar: 57px;
   }
   aside,
-  .github {
+  .github,
+  .editor-link {
     display: none;
   }
-  .controls .brand,
+  .controls > .switcher,
   .mobile {
     display: flex;
   }
   .controls {
     inset: 0 0 auto;
+    height: var(--bar);
     padding: 10px 14px;
-    gap: 7px;
+    gap: 8px;
     border-bottom: 1px solid var(--line);
     border-radius: 0;
+  }
+  .controls > .switcher {
+    width: min(182px, 50vw);
+  }
+  .controls .switcher .trigger {
+    padding: 0 10px;
+    height: 36px;
+    gap: 7px;
+  }
+  .controls .trigger .product-icon {
+    background: none;
+    border: none;
+    width: auto;
+    height: auto;
+  }
+  .controls .trigger .product-label small {
+    display: none;
+  }
+  .controls .switcher .panel {
+    width: min(255px, calc(100vw - 72px));
   }
   .tools {
     margin-left: auto;
     gap: 4px;
   }
-  .mobile-toc {
-    margin-top: 66px;
-  }
-  main {
-    padding-top: 11px;
-  }
   .mobile-toc,
   main {
     padding-inline: 22px;
   }
-  .switcher .trigger {
-    min-width: 120px;
+  .mobile-toc {
+    backdrop-filter: blur(4px);
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
+  }
+  .drawer .switcher {
+    margin-bottom: 16px;
   }
 }
-@media (max-width: 570px) {
+@media (max-width: 639.98px) {
   .controls {
     padding: 10px 12px;
-    gap: 4px;
-  }
-  .controls .brand .slash,
-  .controls .brand span:last-child {
-    display: none;
-  }
-  .controls .brand {
-    font-size: 17px;
-    gap: 6px;
-  }
-  .controls .mark {
-    width: 20px;
-    height: 20px;
-  }
-  .switcher .trigger {
-    min-width: 100px;
-    padding: 0 8px;
     gap: 5px;
   }
   .tools {
@@ -1073,6 +1234,9 @@ dialog::backdrop {
   main,
   .mobile-toc {
     padding-inline: 18px;
+  }
+  .meta {
+    column-gap: 8px;
   }
   .meta time {
     font-size: 11.5px;
@@ -1091,9 +1255,6 @@ dialog::backdrop {
   }
 }
 @media (max-width: 360px) {
-  .controls .mark {
-    display: none;
-  }
   .controls {
     padding-inline: 6px;
   }

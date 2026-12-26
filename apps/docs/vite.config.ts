@@ -5,6 +5,8 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import { compileGuide } from './markdown.ts';
 
 export default defineConfig({
+  // Bundle just the Claude icon so the server doesn't load the whole icon set.
+  ssr: { noExternal: ['@icons-pack/react-simple-icons'] },
   plugins: [
     {
       name: 'guide-markdown',

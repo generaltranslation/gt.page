@@ -22,17 +22,34 @@ for (const [path, name] of [
     assert.ok(sidebar, 'Missing docs sidebar');
     assert.match(
       sidebar,
-      /Search docs.*Get Started.*Quickstart.*Guides.*Reference/s
+      /Switch documentation.*Get Started.*Quickstart.*Guides.*Reference/s
     );
     for (const label of ['On this page', 'Copy page', 'Next steps']) {
       assert.ok(html.includes(`aria-label="${label}"`), `Missing ${label}`);
     }
 
+    assert.ok(html.includes('aria-label="More ways to use this page"'));
+    assert.ok(html.includes(`href="${path}.md"`));
+    const markdown = encodeURIComponent('https://docs.example' + path + '.md');
+    for (const url of ['https://claude.ai/new', 'https://chatgpt.com/']) {
+      const prompt = html.split(`href="${url}?q=`)[1]?.split('"')[0];
+      assert.ok(prompt?.endsWith(markdown), `Missing guide URL for ${url}`);
+    }
+    for (const item of [
+      'View as Markdown',
+      'LLMs.txt',
+      'LLMs full',
+      'Open in Claude',
+      'Open in ChatGPT',
+    ]) {
+      assert.ok(html.includes(item), item);
+    }
     const header = html.match(/<header\b[^>]*>(.*?)<\/header>/s)?.[1];
     assert.ok(header, 'Missing docs header');
-    assert.ok(header.includes(`aria-label="Switch documentation, ${name}"`));
+    assert.ok(header.includes('aria-label="Search docs"'));
+    assert.ok(sidebar.includes(`aria-label="Switch documentation, ${name}"`));
     assert.match(
-      header,
+      sidebar,
       /href="\/page".*gt\.page.*href="\/grader".*gt-grader/s
     );
   });

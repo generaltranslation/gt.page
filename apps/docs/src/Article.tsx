@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { ArrowRight, ArrowUpRight, Link2 } from 'lucide-react';
+import { ChevronRight, ArrowUpRight, Link2 } from 'lucide-react';
 import type { RootContent } from 'mdast';
 import type { ReactNode } from 'react';
 import { byPath, editorUrl, guides, type Guide } from './guides';
@@ -98,7 +98,7 @@ function render(nodes: RootContent[]): ReactNode {
                 : node.lang === 'js'
                   ? 'JavaScript'
                   : 'Terminal'}
-              <CopyButton value={node.value} label='Copy code' compact />
+              <CopyButton value={node.value} />
             </figcaption>
             <pre>
               {typeof html === 'string' ? (
@@ -143,8 +143,11 @@ export function Article({ guide }: { guide: Guide }) {
         <h2>Next steps</h2>
         {related.map((item) => (
           <Link key={item.path} to='/$' params={{ _splat: item.path }}>
-            {item.label}
-            <ArrowRight size={15} />
+            <span>
+              <strong>{item.title}</strong>
+              <small>{item.description}</small>
+            </span>
+            <ChevronRight size={16} />
           </Link>
         ))}
       </nav>

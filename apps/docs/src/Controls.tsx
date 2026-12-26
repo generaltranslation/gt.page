@@ -1,15 +1,21 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useRouter } from '@tanstack/react-router';
 import {
   Check,
   ChevronDown,
   ChevronsUpDown,
   Copy,
-  Download,
   ExternalLink,
-  Link2,
-  Pencil,
+  Loader2,
   X,
 } from 'lucide-react';
+import {
+  ListBulletIcon,
+  BookOpenIcon,
+  DocumentTextIcon as MarkdownIcon,
+} from '@heroicons/react/24/solid';
+import { SiClaude } from '@icons-pack/react-simple-icons';
+import { ChatGPTMark } from '../../page/src/workspace/BrandMarks';
+import { SwitcherRipple } from './SwitcherRipple';
 import { CodeBracketIcon, DocumentTextIcon } from '@heroicons/react/16/solid';
 import {
   useEffect,
@@ -19,7 +25,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { products, productIds, repository, type Product } from './navigation';
+import { products, productIds, type Product } from './navigation';
 import type { Guide } from './guides';
 
 export function Modal({
@@ -101,6 +107,7 @@ function Dropdown({
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (open && event.key === 'Escape') {
       event.preventDefault();
+      event.stopPropagation();
       setOpen(false);
       button.current?.focus();
       return;
@@ -132,6 +139,7 @@ function Dropdown({
         className='trigger'
         ref={button}
         aria-label={label}
+        aria-haspopup={type === 'actions' ? 'menu' : undefined}
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(!open)}
@@ -140,6 +148,8 @@ function Dropdown({
       </button>
       <div
         className='panel'
+        role={type === 'actions' ? 'menu' : undefined}
+        aria-label={type === 'actions' ? label : undefined}
         ref={panel}
         id={id}
         inert={!open}
@@ -156,21 +166,39 @@ function Dropdown({
   );
 }
 
-function ProductIcon({ product }: { product: Product }) {
+function ProductLabel({ product }: { product: Product }) {
   const Icon = product === 'page' ? DocumentTextIcon : CodeBracketIcon;
-  return <Icon width={17} height={17} aria-hidden='true' />;
+  return (
+    <>
+      <span className='product-icon'>
+        <Icon width={18} height={18} aria-hidden='true' />
+      </span>
+      <span className='product-label'>
+        <strong>{products[product].name}</strong>
+        <small>{products[product].description}</small>
+      </span>
+    </>
+  );
 }
-export function ProductSwitcher({ product }: { product: Product }) {
-  const active = products[product];
+
+export function ProductSwitcher({
+  product,
+  onNavigate,
+}: {
+  product: Product;
+  onNavigate?: () => void;
+}) {
   return (
     <Dropdown
       type='switcher'
-      label={'Switch documentation, ' + active.name}
+      label={'Switch documentation, ' + products[product].name}
       trigger={
         <>
-          <ProductIcon product={product} />
-          {active.name}
-          <ChevronsUpDown size={14} />
+          <ProductLabel product={product} />
+          <span className='ripple'>
+            <SwitcherRipple />
+            <ChevronsUpDown size={16} />
+          </span>
         </>
       }
     >
@@ -179,16 +207,11 @@ export function ProductSwitcher({ product }: { product: Product }) {
           key={key}
           to='/$'
           params={{ _splat: key }}
+          onClick={onNavigate}
           aria-current={product === key ? 'true' : undefined}
         >
-          <span className='product-icon'>
-            <ProductIcon product={key} />
-          </span>
-          <span>
-            <strong>{products[key].name}</strong>
-            <small>{products[key].description}</small>
-          </span>
-          {product === key && <Check size={15} />}
+          <ProductLabel product={key} />
+          {product === key && <Check size={14} />}
         </Link>
       ))}
     </Dropdown>
@@ -222,86 +245,164 @@ export function ThemeToggle() {
   );
 }
 
-function useCopy() {
-  const [message, setMessage] = useState('');
+function useCopy(value: string) {
+  const [status, setStatus] = useState<
+    'idle' | 'pending' | 'copied' | 'failed'
+  >('idle');
   const timer = useRef<number | undefined>(undefined);
+  const busy = useRef(false);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  async function copy(value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setMessage('Copied');
-    } catch {
-      setMessage('Copy failed');
-    }
+
+  async function copy() {
+    if (busy.current) return;
+    busy.current = true;
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setMessage(''), 1800);
+    setStatus('pending');
+    try {
+      // The build already includes the same Markdown served at <path>.md.
+      // Write directly in the click gesture, including in Safari.
+      await navigator.clipboard.writeText(value);
+      setStatus('copied');
+    } catch {
+      setStatus('failed');
+    } finally {
+      busy.current = false;
+      timer.current = window.setTimeout(() => setStatus('idle'), 2000);
+    }
   }
-  return { message, copy };
+
+  const message =
+    status === 'copied' ? 'Copied' : status === 'failed' ? 'Copy failed' : '';
+  const icon =
+    status === 'copied' ? (
+      <Check className='copied' size={14} />
+    ) : status === 'pending' ? (
+      <Loader2 className='copying' size={14} />
+    ) : (
+      <Copy size={14} />
+    );
+  return { message, icon, copy, pending: status === 'pending' };
 }
-export function CopyButton({
-  value,
-  label,
-  compact = false,
-}: {
-  value: string;
-  label: string;
-  compact?: boolean;
-}) {
-  const { message, copy } = useCopy();
+
+export function CopyButton({ value }: { value: string }) {
+  const { message, icon, copy, pending } = useCopy(value);
+  const label = message || 'Copy code';
   return (
     <button
       type='button'
-      onClick={() => void copy(value)}
+      onClick={copy}
       className='copy'
-      title={message || label}
-      aria-label={message || label}
+      title={label}
+      aria-label={label}
+      aria-busy={pending}
     >
-      {message === 'Copied' ? <Check size={14} /> : <Copy size={14} />}
-      <span className={compact ? 'sr-only' : ''} aria-live='polite'>
-        {message || label}
+      {icon}
+      <span className='sr-only' aria-live='polite'>
+        {label}
       </span>
     </button>
   );
 }
 
+function Action({
+  icon,
+  title,
+  description,
+  href,
+  onSelect,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  href?: string;
+  onSelect?: () => void;
+}) {
+  const body = (
+    <>
+      <span className='action-icon' aria-hidden='true'>
+        {icon}
+      </span>
+      <span className='action-label'>
+        <strong>{title}</strong>
+        <small>{description}</small>
+      </span>
+      {href && <ExternalLink size={16} />}
+    </>
+  );
+  return href ? (
+    <a role='menuitem' href={href} target='_blank' rel='noopener noreferrer'>
+      {body}
+    </a>
+  ) : (
+    <button type='button' role='menuitem' onClick={onSelect}>
+      {body}
+    </button>
+  );
+}
+
 export function PageActions({ guide }: { guide: Guide }) {
-  const { message, copy } = useCopy();
+  const { message, icon, copy, pending } = useCopy(guide.markdown);
+  const path = '/' + guide.path + '.md';
+  const label = message || 'Copy page';
+  const origin = useRouter().origin;
+  const prompt = encodeURIComponent(
+    'Read this documentation page and answer my questions about it: ' +
+      origin +
+      path
+  );
   return (
     <div className='split'>
-      <CopyButton label={message || 'Copy page'} value={guide.markdown} />
+      <button
+        type='button'
+        className='copy'
+        onClick={copy}
+        aria-label={label}
+        aria-busy={pending}
+      >
+        {icon}
+        <span aria-live='polite'>{label}</span>
+      </button>
       <Dropdown
         type='actions'
-        label='More page actions'
+        label='More ways to use this page'
         trigger={<ChevronDown size={14} />}
       >
-        <button
-          type='button'
-          onClick={() => {
-            void copy(window.location.href);
-          }}
-        >
-          <Link2 size={16} />
-          Copy page link
-        </button>
-        <a
-          download={guide.path.replace('/', '-') + '.md'}
-          href={
-            'data:text/markdown;charset=utf-8,' +
-            encodeURIComponent(guide.markdown)
-          }
-        >
-          <Download size={16} />
-          Download Markdown
-        </a>
-        <a
-          href={repository + '/edit/main/apps/docs/content/' + guide.file}
-          target='_blank'
-          rel='noreferrer'
-        >
-          <Pencil size={16} />
-          Edit on GitHub
-          <ExternalLink size={13} />
-        </a>
+        <Action
+          icon={<Copy />}
+          title='Copy page'
+          description='Copy this page as markdown for agents'
+          onSelect={copy}
+        />
+        <Action
+          icon={<MarkdownIcon />}
+          title='View as Markdown'
+          description='View this page as plain text'
+          href={path}
+        />
+        <Action
+          icon={<ListBulletIcon />}
+          title='LLMs.txt'
+          description='The documentation index for agents'
+          href='/llms.txt'
+        />
+        <Action
+          icon={<BookOpenIcon />}
+          title='LLMs full'
+          description='See the entire documentation site as markdown for agents'
+          href='/llms-full.txt'
+        />
+        <Action
+          icon={<SiClaude />}
+          title='Open in Claude'
+          description='Ask Claude about this page'
+          href={'https://claude.ai/new?q=' + prompt}
+        />
+        <Action
+          icon={<ChatGPTMark />}
+          title='Open in ChatGPT'
+          description='Ask ChatGPT about this page'
+          href={'https://chatgpt.com/?q=' + prompt}
+        />
       </Dropdown>
     </div>
   );
