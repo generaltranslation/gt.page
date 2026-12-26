@@ -1,0 +1,170 @@
+# gt-grader
+
+`Grader` estimates reading difficulty and finds writing issues. The default grader uses US English and all 11 built-in checks. It runs synchronously and locally with no runtime dependencies or network calls.
+
+Use the pinned Node.js and pnpm versions, then run `pnpm install --frozen-lockfile` and `pnpm build`. The package entry point is the minified ES module `dist/index.js` with types in `dist/index.d.ts`.
+
+To use the standalone TypeScript module, copy `dist/grade.ts` into your project and import from `'./grade'`.
+
+```ts
+import { Grader } from 'gt-grader';
+
+const grader = new Grader();
+const text = 'The report was quickly reviewed by the committee.';
+const result = grader.grade(text);
+// {
+//   score: 6, letters: 41, words: 8, sentences: 1,
+//   issues: [
+//     { type: 'passive', start: 11, end: 31 },
+//     { type: 'adverb', start: 15, end: 22 }
+//   ]
+// }
+
+const { start, end } = result.issues[0];
+text.slice(start, end); // 'was quickly reviewed'
+```
+
+Reuse a grader across documents, or import `grade` from `'gt-grader'` for a single call. `grade(text, options)` accepts the same options as `new Grader(options).grade(text)`.
+
+## Choosing a segmenter
+
+By default, English uses [`@gt-grader/en`](packages/en) and other languages use `Intl.Segmenter`. Both builds bundle the English splitter. Set `segmenter: 'intl'` to use native sentence and word boundaries for English too. The grader creates both native segmenters once per instance.
+
+```ts
+import { Grader, grade } from 'gt-grader';
+
+const native = new Grader({ segmenter: 'intl' });
+native.grade('The co-op opened.').words; // 4
+grade('The co-op opened.').words; // 3 with the English default
+```
+
+To supply another algorithm, pass a synchronous function. This example treats each line of a transcript as one sentence and counts runs of letters and numbers as words.
+
+```ts
+import { grade, type Segmenter } from 'gt-grader';
+
+const transcript: Segmenter = function* (text) {
+  for (const line of text.matchAll(/\S[^\r\n]*/gu)) {
+    const start = line.index;
+    const end = start + line[0].trimEnd().length;
+    const words = Array.from(
+      line[0].matchAll(/[\p{L}\p{M}\p{N}]+/gu),
+      (match) => {
+        const from = start + match.index;
+        return { start: from, end: from + match[0].length };
+      }
+    );
+    yield { start, end, words };
+  }
+};
+
+grade('Wait. Stay.\nGo!', { segmenter: transcript }).sentences; // 2
+```
+
+The function receives the original text and canonical locale once per document, including empty input. Return an array or other synchronous iterable of `SentenceSpan` objects. Each sentence supplies an iterable of `WordSpan` objects. The `segment` function from `@gt-grader/en` also works directly as a callback.
+
+- Use nonempty, ordered, nonoverlapping ranges at each level. Both sentence and word offsets are absolute UTF-16 indices into the document, with an exclusive end. Words must fit inside their sentence. Invalid ranges and split surrogate pairs throw.
+- The callback controls line breaks and sentence trimming. The grader skips sentences without words. It derives each word's lowercase, NFC-normalized form from its range unless you supply a nonblank `form` for scoring and matching.
+- Changing boundaries can change counts, scores and issue ranges. The locale still controls vocabulary and usage checks. The letter count always covers the original document.
+
+## Choosing detectors
+
+`builtIns` controls the built-in checks. Custom functions in `detectors` always run in addition to the selected checks.
+
+| `builtIns`                         | Checks that run                     |
+| ---------------------------------- | ----------------------------------- |
+| Omitted or `true`                  | All checks available for the locale |
+| `{ adverb: false, filler: false }` | All except adverbs and fillers      |
+| `['passive', 'hard', 'veryHard']`  | Only those three                    |
+| `false` or `[]`                    | No built-ins                        |
+
+Selecting a subset leaves the score and counts unchanged. A disabled check cannot cause another check to take its place. For example, disabling `veryHard` leaves very hard sentences unmarked by `hard`.
+
+### Adding a detector
+
+A detector receives the original string and a read-only context with `locale`, `target`, `score`, `letters`, `words` and `sentences`. This example adds a check for one cliché and disables the built-in adverb check.
+
+```ts
+import { Grader, type Detector } from 'gt-grader';
+
+const cliche: Detector<'cliche'> = function* (text) {
+  for (const match of text.matchAll(/\blow-hanging fruit\b/giu)) {
+    const start = match.index;
+    yield { type: 'cliche', start, end: start + match[0].length };
+  }
+};
+
+const grader = new Grader({
+  locale: 'en-US',
+  builtIns: { adverb: false },
+  detectors: [cliche],
+});
+
+grader.grade('Pick the low-hanging fruit.').issues;
+// [{ type: 'cliche', start: 9, end: 26 }]
+```
+
+Each function runs once per document, even on empty input. Return a single issue, an array or other synchronous iterable, or `null` or `undefined` for no matches. Custom issue types can be any nonblank string. Each result keeps only `type`, `start` and `end`. Invalid ranges, unknown built-in names and detector errors throw. Exact ties preserve built-in order followed by registration order. The constructor copies the detector list.
+
+## Languages
+
+Set `locale` to a language tag accepted by `Intl.getCanonicalLocales`, such as `'es-MX'`, `'ar'` or `'ja'`. It defaults to `'en-US'`. The caller chooses the language. The grader does not infer it from the text.
+
+- English locales share the same vocabulary and nine usage checks. Only `en-US` has a [development corpus](evals/README.md).
+- For other locales, the score uses word length, numeric tokens and sentence length, omitting English vowel, vocabulary and clause rules. This is a rough structural estimate. Scores across languages are not directly comparable.
+- With native segmentation, a missing ICU locale falls back to US English boundaries. Results can vary by runtime and ICU version.
+- The `hard` and `veryHard` checks apply in every language. Add language-specific checks through `detectors`. Each sees the canonical locale, even if ICU uses fallback boundaries.
+
+## Contract
+
+- `score` is a whole-number estimate on a 1–18 scale. Zero means there are no words. A higher score means harder prose. The weights are hand-set and have not been calibrated against US school grades or reader comprehension.
+- `letters` counts Unicode letter code points after NFC normalization. `words` counts tokens, including numbers. With the default English splitter, contractions, hyphenated compounds, decimals, email addresses and recognized URLs count as single tokens. Emoji and punctuation alone contribute no words.
+- `sentences` counts segments with at least one word. With either built-in segmenter, each line starts fresh, including CRLF and Unicode line separators. Within a line, [the default English splitter](packages/en/src/index.ts) uses surrounding words and punctuation to handle initials, abbreviations, lists, quotes and dialogue attribution. It normalizes tokens for matching while keeping offsets in the original string.
+- `issues` contains only `{ type, start, end }`. Ranges are sorted by start, then longest first. They can overlap. Offsets are inclusive at the start and exclusive at the end, in UTF-16 units just like `String.prototype.slice`.
+
+Invalid locale tags and unknown reading targets throw `RangeError`.
+
+```ts
+import { grade } from 'gt-grader';
+
+grade('The book was published.', { locale: 'en-US', target: 'ACCESSIBLE' });
+```
+
+The optional `target` controls sentence-level findings. It leaves the score, counts and usage checks unchanged. With both checks enabled, a difficult sentence gets one finding covering its trimmed range, including terminal punctuation.
+
+| Target             | `hard` | `veryHard` |
+| ------------------ | -----: | ---------: |
+| `ACCESSIBLE`       |   8–11 |        12+ |
+| `NORMAL` (default) |  10–13 |        14+ |
+| `TECHNICAL`        |  14–17 |         18 |
+
+[Usage rules](src/usage.ts) identify `passive`, `adverb`, `intensifier`, `qualifier`, `filler`, `complex`, `weakVerbUse`, `hiddenAction` and `negativeOrIndirect`. They use local phrase and verb context. For example, “has written” and “has been written” differ, as do “a weekly report” and “it arrives weekly.” Editorial suggestions can be wrong, especially for participles that double as adjectives.
+
+## How English scoring works
+
+[The formula](src/grade.ts) combines word complexity, subject knowledge, sentence length and signs of embedded clauses. The issue count has no direct effect on the grade.
+
+1. For each word, count letters and runs of vowels including `y` after removing accents. Apply a silent-ending adjustment for common final `e` and `ed` patterns. A word contributes `0.18` per letter beyond four (up to seven extra letters) and `0.52` per adjusted vowel run beyond one (up to four extra runs). Numeric tokens contribute `0.25`. Email addresses and common web prefixes have a fixed cost of `1`.
+2. [Check for specialist usage](src/terminology.ts). A technical term has a minimum word cost of `2.5`. If any term qualifies, set `prerequisite` to two for that sentence. Otherwise it is zero.
+3. Compute the mean and root mean square (RMS) of those costs, including two extra costs of `0.3` to stabilize short samples. RMS gives extra weight to difficult words surrounded by easy ones.
+4. Count up to four clause cues. These include subordinators, a new subject after “that,” selected punctuation and comma-plus-conjunction pairs. A nested subject with its own verb can add two cues even when the relative pronoun is missing, as in “the map the guide drew showed the path.” Ignore cues too close to either end and suppress adjacent repeats.
+
+```text
+n = number of real words in the sentence
+load = max(0, n - 3)
+length = 0.31 × min(load, 24) + 0.15 × max(0, load - 24)
+grade = min(18, 1 + 4 × mean + 1.5 × RMS + length + clauseCues + prerequisite)
+score = round(sum(n × grade) / totalWords)
+```
+
+Use the unrounded sentence grade in the document average. Round each sentence grade separately for the target thresholds. Short specialist expressions can still score as easy even when the reader needs domain knowledge.
+
+### When a word needs specialist knowledge
+
+[The vocabulary](src/fields.ts) groups terms by subject. Two agents drafted and reviewed the vocabulary independently of the examples and scores. Integration added shared visual media cues, restored terms with multiple readings and refined which words supply context. Topic cues supply context and carry no penalty on their own. A term that has an ordinary reading needs a distinct clue from the same field within six tokens of the same sentence. Two ambiguous words can support each other when adjacent or joined by a conjunction. Repeating a word gives no extra evidence. Unambiguous terms and certain scientific word parts can stand alone.
+
+This estimates how much background knowledge a general reader might need. A familiar word can have an unfamiliar sense and nearby topic words can be coincidental. The vocabulary has finite coverage. It does not measure a specific reader’s familiarity with a topic.
+
+## Development
+
+Run `pnpm lint` for Oxlint and Oxfmt, `pnpm typecheck` for the full project, `pnpm test` for contract and parity tests, `pnpm size` for minified and gzip bytes, and `pnpm eval` to measure the [development corpus](evals/README.md). Build artifacts and reports stay local. See [the agent workflow](AGENTS.md) for separate implementation, challenge-author and independent evaluation rounds.

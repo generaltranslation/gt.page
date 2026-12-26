@@ -1,0 +1,20 @@
+{"id":"review-split-present","locale":"en-US","group":"review-split","text":"“Who’s there?” Mary asks.","sentences":1,"segments":["“Who’s there?” Mary asks."]}
+{"id":"review-split-past","locale":"en-US","group":"review-split","text":"“Who’s there?” Mary asked.","sentences":1,"segments":["“Who’s there?” Mary asked."]}
+{"id":"review-split-inquiry","locale":"en-US","group":"review-split","text":"“Where did you go?” Ruth inquired.","sentences":1,"segments":["“Where did you go?” Ruth inquired."]}
+{"id":"review-split-cab","locale":"en-US","group":"review-split","text":"“It’s over.” I called a cab.","sentences":2,"segments":["“It’s over.”","I called a cab."]}
+{"id":"review-split-hesitation","locale":"en-US","group":"review-split","text":"“I… I don’t know,” she said.","sentences":1,"segments":["“I… I don’t know,” she said."],"note":"The repeated pronoun signals a hesitation within a single utterance."}
+{"id":"review-split-cutoff","locale":"en-US","group":"review-split","text":"“I was only trying to—” She stopped herself.","sentences":2,"segments":["“I was only trying to—”","She stopped herself."],"note":"Interrupted dialogue and a separate action."}
+{"id":"review-split-aside","locale":"en-US","group":"review-split","text":"The cabin was warm (too warm!) for us.","sentences":1,"segments":["The cabin was warm (too warm!) for us."]}
+{"id":"review-split-memory","locale":"en-US","group":"review-split","text":"My uncle (remember him?) is coming to dinner.","sentences":1,"segments":["My uncle (remember him?) is coming to dinner."]}
+{"id":"review-split-title","locale":"en-US","group":"review-split","text":"We saw Oklahoma! last night.","sentences":1,"segments":["We saw Oklahoma! last night."],"note":"The exclamation point is part of the musical title."}
+{"id":"review-split-band","locale":"en-US","group":"review-split","text":"I saw Panic! at the Disco in Denver.","sentences":1,"segments":["I saw Panic! at the Disco in Denver."]}
+{"id":"review-split-local-time","locale":"en-US","group":"review-split","text":"The tour begins at 9 a.m. New York time.","sentences":1,"segments":["The tour begins at 9 a.m. New York time."]}
+{"id":"review-split-mark","locale":"en-US","group":"review-split","text":"I got an A. Mom was thrilled.","sentences":2,"segments":["I got an A.","Mom was thrilled."]}
+{"id":"review-split-sign","locale":"en-US","group":"review-split","text":"MEET AT 5 P.M. IN THE LOBBY.","sentences":1,"segments":["MEET AT 5 P.M. IN THE LOBBY."]}
+{"id":"review-split-ordinary","locale":"en-US","group":"review-split","text":"Meet at 5 p.m. in the lobby.","sentences":1,"segments":["Meet at 5 p.m. in the lobby."]}
+{"id":"review-split-compound","locale":"en-US","group":"review-split","text":"She carved a jack-o’-lantern.","sentences":1,"segments":["She carved a jack-o’-lantern."],"words":4}
+{"id":"review-split-fraction","locale":"en-US","group":"review-split","text":"Add ½ cup of milk.","sentences":1,"segments":["Add ½ cup of milk."],"words":5}
+{"id":"review-split-fraction-digits","locale":"en-US","group":"review-split","text":"Add 1/2 cup of milk.","sentences":1,"segments":["Add 1/2 cup of milk."],"words":5}
+{"id":"review-split-artist","locale":"en-US","group":"review-split","text":"I saw P!nk in concert.","sentences":1,"segments":["I saw P!nk in concert."],"words":5}
+{"id":"review-split-country","locale":"en-US","group":"review-split","text":"We toured the U.S. Canada was next.","sentences":2,"segments":["We toured the U.S.","Canada was next."]}
+{"id":"review-split-navy","locale":"en-US","group":"review-split","text":"The U.S. Navy arrived.","sentences":1,"segments":["The U.S. Navy arrived."]}
