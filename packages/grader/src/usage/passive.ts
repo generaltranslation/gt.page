@@ -11,6 +11,12 @@ import type { UsageDetector } from './run.js';
 const usageHave = usageTerms(
   "have has had having haven't hasn't hadn't i've you've we've they've he'd she'd i'd we'd they'd you'd"
 );
+const usageAuxiliaries = new Set([
+  ...usageModal,
+  ...usageHave,
+  ...usageBe,
+  ...usageGet,
+]);
 const usageObjects = usageTerms('me him her us them you it');
 const usageIntervening = usageTerms(
   'not yet ever just now also even again once twice well only first last long here there very quite too all both each'
@@ -136,7 +142,10 @@ export const passive: UsageDetector = (
   { text, words, forms, first },
   report
 ) => {
-  for (let i = 0; i < forms.length; i++) {
+  for (let i = 0; i + 1 < forms.length; i++) {
+    const form = forms[i];
+    // Contracted auxiliaries can follow a subject outside the word lists.
+    if (!usageAuxiliaries.has(form) && !form.includes("'")) continue;
     const end = usagePassiveEnd(forms, i);
     if (end < 0) continue;
     const word = words[first + end];

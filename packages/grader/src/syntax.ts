@@ -50,9 +50,10 @@ function embeddedSubject(text: string, words: Word[], i: number): boolean {
 export function clauseLoad(text: string, words: Word[]): number {
   let clauses = 0;
   let lastCue = -2;
-  for (const [i, word] of words.entries()) {
+  for (let i = 2; i + 2 < words.length && clauses < 4; i++) {
     // Allow two words on either side and count adjacent cues just once.
-    if (i < 2 || i + 2 >= words.length || i === lastCue + 1) continue;
+    if (i === lastCue + 1) continue;
+    const word = words[i];
     const gap = text.slice(words[i - 1].end, word.start);
     if (subjectStarters.has(word.form) && embeddedSubject(text, words, i)) {
       // The reader must hold the outer subject until the inner clause ends.

@@ -95,6 +95,8 @@ function segmentLine(
   for (let i = 1; i < words.length; i++) {
     const previous = words[i - 1];
     const next = words[i];
+    if (next.start === previous.end + 1 && line[previous.end - offset] === ' ')
+      continue;
     const gap = line.slice(previous.end - offset, next.start - offset);
     const stop = segmentStop.exec(gap);
     if (!stop) {
@@ -166,7 +168,7 @@ function segmentLine(
   sentences.push({
     start,
     end: offset + line.trimEnd().length,
-    words: words.slice(first),
+    words: first ? words.slice(first) : words,
   });
 }
 

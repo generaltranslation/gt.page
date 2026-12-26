@@ -48,6 +48,14 @@ const segmentToken = new RegExp(
   'giu'
 );
 
+// Avoid probing for mailboxes and domains at every word of ordinary prose.
+const segmentSpecial =
+  /\.\S|:\/\/|⁄|[,:/\u00a0\u2009\u202f]\p{Nd}|[⁺⁻]|[eE][+−]\p{Nd}/u;
+const segmentPlainToken = new RegExp(
+  segmentCompound(segmentPlain.source),
+  'gu'
+);
+
 function segmentWebEnd(value: string): number {
   let end = value.length;
   // A parenthesized URL may itself contain parentheses, as in a wiki link.
@@ -65,18 +73,24 @@ function segmentWebEnd(value: string): number {
 export function segmentWords(line: string, offset: number): Word[] {
   // These substitutions preserve UTF-16 length. Case conversion and NFC may
   // change it, so apply those only after locating each span.
-  const source = line
-    .replace(/[‘’ʼ＇]/gu, "'")
-    .replace(/[‐‑]/gu, '-')
-    // A superscript immediately after a stop is a note marker. Keep
-    // superscript digits in powers and typeset fractions elsewhere.
-    .replace(/\d\ufe0f?\u20e3|(?<=[.!?])[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?=\s|$)/gu, (mark) =>
-      ' '.repeat(mark.length)
-    );
+  const ascii = !/[^\p{ASCII}]/u.test(line);
+  const source = ascii
+    ? line
+    : line
+        .replace(/[‘’ʼ＇]/gu, "'")
+        .replace(/[‐‑]/gu, '-')
+        // A superscript immediately after a stop is a note marker. Keep
+        // superscript digits in powers and typeset fractions elsewhere.
+        .replace(/\d\ufe0f?\u20e3|(?<=[.!?])[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?=\s|$)/gu, (mark) =>
+          ' '.repeat(mark.length)
+        );
+  const pattern = segmentSpecial.test(source)
+    ? segmentToken
+    : segmentPlainToken;
   const hasLayout = /[\u00ad\u2060]/u.test(line);
   const words: Word[] = [];
   // Keep the global expression's cursor local to this line.
-  const scan = new RegExp(segmentToken);
+  const scan = new RegExp(pattern);
   let match;
   while ((match = scan.exec(source))) {
     const raw = match[0];
@@ -84,7 +98,7 @@ export function segmentWords(line: string, offset: number): Word[] {
     const start = offset + match.index;
     let form = token.toLowerCase();
     if (hasLayout) form = form.replace(/[\u00ad\u2060]/gu, '');
-    form = form.normalize('NFC');
+    if (!ascii) form = form.normalize('NFC');
     // A stylized name can substitute ! for a letter after its capital initial.
     // Allow mixed case or an all-caps spelling, never a following sentence in title case.
     if (

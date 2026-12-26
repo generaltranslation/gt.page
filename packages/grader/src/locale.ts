@@ -1,6 +1,19 @@
+import { errors } from './messages/en-US.js';
 import { validRange } from './range.js';
 import { segment, type Sentence, type Word } from './segment.js';
 import type { GraderOptions, Segmenter } from './types.js';
+
+export const defaultLocale = 'en-US';
+
+export function canonicalLocale(locale: string): string {
+  if (locale === defaultLocale) return locale;
+  if (typeof locale !== 'string') throw new RangeError(errors.invalidLocale);
+  try {
+    return Intl.getCanonicalLocales(locale)[0];
+  } catch (cause) {
+    throw new RangeError(errors.invalidLocale, { cause });
+  }
+}
 
 /** The caller passes the canonical locale, including any region or extensions. */
 export function isEnglishLocale(locale: string): boolean {
@@ -15,7 +28,7 @@ export function localeSegmenter(
   if (strategy === undefined || strategy === 'intl')
     return intlSegmenter(locale);
   if (typeof strategy !== 'function')
-    throw new TypeError("Expected 'intl' or a segmenter function");
+    throw new TypeError(errors.invalidSegmenter);
   return (text) => customSegments(text, locale, strategy);
 }
 
@@ -33,7 +46,7 @@ function wordForm(token: string, locale: string): string {
 
 function requireSpans<T>(value: Iterable<T>): Iterable<T> {
   if (!value || typeof value !== 'object' || !(Symbol.iterator in value))
-    throw new TypeError('Expected a synchronous iterable of spans');
+    throw new TypeError(errors.invalidSpans);
   return value;
 }
 
@@ -48,18 +61,18 @@ function customSegments(
     split(text, locale)
   )) {
     if (!validRange(text, start, end, previousEnd))
-      throw new RangeError('Invalid UTF-16 sentence range or order');
+      throw new RangeError(errors.invalidSentence);
     previousEnd = end;
 
     const words: Word[] = [];
     let cursor = start;
     for (const { start: from, end: to, form } of requireSpans(tokens)) {
       if (!validRange(text, from, to, cursor, end))
-        throw new RangeError('Invalid UTF-16 word range or order');
+        throw new RangeError(errors.invalidWord);
       const value =
         form === undefined ? wordForm(text.slice(from, to), locale) : form;
       if (typeof value !== 'string' || !value.trim())
-        throw new TypeError('Expected a nonempty word form');
+        throw new TypeError(errors.invalidForm);
       words.push({ start: from, end: to, form: value });
       cursor = to;
     }
@@ -71,7 +84,7 @@ function customSegments(
 function intlSegmenter(locale: string): (text: string) => Sentence[] {
   // Specify a fallback so missing ICU language data cannot make boundaries
   // depend on the machine's default locale.
-  const locales = [locale, 'en-US'];
+  const locales = [locale, defaultLocale];
   const sentenceBreaks = new Intl.Segmenter(locales, {
     localeMatcher: 'lookup',
     granularity: 'sentence',

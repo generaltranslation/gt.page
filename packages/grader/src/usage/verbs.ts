@@ -171,7 +171,7 @@ function usageActionEnd(forms: string[], i: number): number {
 }
 
 export const hiddenAction: UsageDetector = ({ forms }, report) => {
-  for (let i = 0; i < forms.length; i++) {
+  for (let i = 0; i < forms.length - 1; i++) {
     const end = usageActionEnd(forms, i);
     if (end >= 0) report(i, end);
   }

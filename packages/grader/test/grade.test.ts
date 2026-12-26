@@ -2,6 +2,22 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { grade } from '../dist/index.js';
 
+test('plain and accented words count the same vowel runs and silent endings', () => {
+  for (const text of [
+    'Cafe resume.',
+    'Café résumé.',
+    'Cafe\u0301 re\u0301sume\u0301.',
+  ]) {
+    const { letters, words, score } = grade(text);
+    assert.deepEqual(
+      { letters, words, score },
+      { letters: 10, words: 2, score: 3 }
+    );
+  }
+  assert.equal(grade('An eagle landed beside a quiet lake.').score, 4);
+  assert.equal(grade('Reevaluate the idea.').score, 5);
+});
+
 test('familiar readings of ambiguous words remain easy for general readers', () => {
   for (const text of [
     'She tied a bow in her hair.',

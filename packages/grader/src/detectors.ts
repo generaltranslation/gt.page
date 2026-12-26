@@ -1,3 +1,4 @@
+import { errors } from './messages/en-US.js';
 import { validRange } from './range.js';
 import type {
   BuiltIns,
@@ -32,27 +33,38 @@ export function selectDifficulty(
   };
 }
 
-const allChecks = { hard: true, veryHard: true, ...usageDetectors };
+export const defaultChecks: ReadonlySet<IssueType> = new Set<IssueType>([
+  'hard',
+  'veryHard',
+  ...(Object.keys(usageDetectors) as IssueType[]),
+]);
 
-function checkName(name: string): asserts name is IssueType {
-  if (typeof name !== 'string' || !Object.hasOwn(allChecks, name))
-    throw new RangeError('Unknown built-in detector: ' + name);
+// A replacement callback keeps names containing '$&' or '$`' literal.
+function withName(message: string, name: string): string {
+  return message.replace('{name}', () => name);
 }
 
-export function selectBuiltIns(settings: BuiltIns = true): Set<IssueType> {
+function checkName(name: string): asserts name is IssueType {
+  if (!defaultChecks.has(name as IssueType))
+    throw new RangeError(withName(errors.unknownBuiltIn, name));
+}
+
+export function selectBuiltIns(
+  settings: BuiltIns = true
+): ReadonlySet<IssueType> {
+  if (settings === true) return defaultChecks;
   if (settings === false) return new Set();
   if (Array.isArray(settings)) {
     for (const name of settings) checkName(name);
     return new Set(settings);
   }
-  const enabled = new Set(Object.keys(allChecks) as IssueType[]);
-  if (settings === true) return enabled;
   if (!settings || typeof settings !== 'object')
-    throw new TypeError('Invalid builtIns setting');
+    throw new TypeError(errors.invalidBuiltIns);
+  const enabled = new Set(defaultChecks);
   for (const [name, active] of Object.entries(settings)) {
     checkName(name);
     if (typeof active !== 'boolean')
-      throw new TypeError('Expected a boolean for ' + name);
+      throw new TypeError(withName(errors.invalidFlag, name));
     if (!active) enabled.delete(name);
   }
   return enabled;
@@ -63,9 +75,9 @@ function checkIssue<Kind extends string>(
   { type, start, end }: Issue<Kind>
 ): Issue<Kind> {
   if (typeof type !== 'string' || !type.trim())
-    throw new TypeError('Expected a nonempty issue type');
+    throw new TypeError(errors.invalidIssueType);
   if (!validRange(text, start, end))
-    throw new RangeError('Invalid UTF-16 range for ' + type);
+    throw new RangeError(withName(errors.invalidRange, type));
   return { type, start, end };
 }
 
@@ -79,8 +91,7 @@ export function runDetectors<Kind extends string>(
   for (const detect of detectors) {
     const result = detect(text, context);
     if (result == null) continue;
-    if (typeof result !== 'object')
-      throw new TypeError('Expected an issue or iterable of issues');
+    if (typeof result !== 'object') throw new TypeError(errors.invalidResult);
     if (Symbol.iterator in result) {
       for (const finding of result) issues.push(checkIssue(text, finding));
     } else {

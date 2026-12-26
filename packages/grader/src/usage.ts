@@ -35,10 +35,9 @@ export function selectUsage(enabled: ReadonlySet<IssueType>) {
     for (let i = 0; i < words.length; ) {
       const first = i;
       const forms = [words[i++].form];
-      while (
-        i < words.length &&
-        /^\s*$/.test(text.slice(words[i - 1].end, words[i].start))
-      ) {
+      while (i < words.length) {
+        const gap = text.slice(words[i - 1].end, words[i].start);
+        if (gap !== ' ' && /\S/.test(gap)) break;
         forms.push(words[i++].form);
       }
       const run: UsageRun = { text, words, first, forms };

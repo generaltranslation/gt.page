@@ -1,0 +1,10 @@
+{
+  "$schema": "https://assets.gtx.dev/config-schema.json",
+  "defaultLocale": "en-US",
+  "locales": [],
+  "files": {
+    "ts": {
+      "include": ["src/messages/[locale].ts"]
+    }
+  }
+}

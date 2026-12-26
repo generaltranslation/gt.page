@@ -7,7 +7,7 @@ Install a published release with `npm install gt-grader`. The package exports a 
 For the standalone TypeScript module, copy the file exported as `gt-grader/grade.ts` into your project and import from `'./grade'`.
 
 ```ts
-import { Grader } from 'gt-grader';
+import { Grader, issueLabels } from 'gt-grader';
 
 const grader = new Grader();
 const text = 'The report was quickly reviewed by the committee.';
@@ -20,7 +20,8 @@ const result = grader.grade(text);
 //   ]
 // }
 
-const { start, end } = result.issues[0];
+const { type, start, end } = result.issues[0];
+issueLabels[type]; // 'Passive voice'
 text.slice(start, end); // 'was quickly reviewed'
 ```
 
@@ -107,6 +108,14 @@ grader.grade('Pick the low-hanging fruit.').issues;
 Each function runs once per document, even on empty input. Return a single issue, an array or other synchronous iterable, or `null` or `undefined` for no matches. Custom issue types can be any nonblank string. Each result keeps only `type`, `start` and `end`. Invalid ranges, unknown built-in names and detector errors throw. Exact ties preserve built-in order followed by registration order. The constructor copies the detector list.
 
 ## Languages
+
+### Display language
+
+`en-US` is the only display language. Both builds export `issueLabels`, a read-only lookup for the 11 built-in issue types. Use the stable `type` code in application logic and supply your own labels for custom detectors.
+
+[General Translation](https://generaltranslation.com/en-US/docs/cli/v12/reference/formats/ts-js-files) reads the [TypeScript catalog](src/messages/en-US.ts) for labels and validation messages. The [configuration](gt.config.json) sets `en-US` as the source with no translation targets. Keep the keys and `{name}` placeholders intact when editing messages. Both builds include the catalog locally. Grading requires no credentials and sends no text to a translation service.
+
+### Input language
 
 Set `locale` to a language tag accepted by `Intl.getCanonicalLocales`, such as `'es-MX'`, `'ar'` or `'ja'`. It defaults to `'en-US'`. The caller chooses the language. The grader does not infer it from the text.
 

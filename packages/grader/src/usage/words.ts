@@ -35,7 +35,8 @@ export function usageAdverb(form: string): boolean {
   return (
     usageOtherAdverbs.has(form) ||
     (form.length >= 5 &&
-      /^[\p{L}\p{M}]+ly$/u.test(form) &&
+      form.endsWith('ly') &&
+      /^[\p{L}\p{M}]+$/u.test(form) &&
       !usageNotAdverbs.has(form))
   );
 }

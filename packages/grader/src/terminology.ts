@@ -22,10 +22,10 @@ for (const [field, vocabulary] of fields.entries()) {
 
 function termLemma(form: string) {
   if (
-    termIndex.has(form) ||
     form.length < 4 ||
     !form.endsWith('s') ||
-    form.endsWith('ss')
+    form.endsWith('ss') ||
+    termIndex.has(form)
   )
     return form;
   if (form.endsWith('ies') && termIndex.has(form.slice(0, -3) + 'y'))

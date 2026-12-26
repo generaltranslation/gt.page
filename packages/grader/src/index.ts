@@ -1,11 +1,18 @@
 import {
+  defaultChecks,
   runDetectors,
   selectBuiltIns,
   selectDifficulty,
   targets,
 } from './detectors.js';
-import { sentenceGrade } from './grade.js';
-import { isEnglishLocale, localeSegmenter } from './locale.js';
+import { countLetters, sentenceGrade } from './grade.js';
+import {
+  canonicalLocale,
+  defaultLocale,
+  isEnglishLocale,
+  localeSegmenter,
+} from './locale.js';
+import { errors, labels } from './messages/en-US.js';
 import type {
   Detector,
   GraderOptions,
@@ -31,6 +38,14 @@ export type {
   WordSpan,
 } from './types.js';
 
+/** Display text for built-in issue types. */
+export const issueLabels: Readonly<Record<IssueType, string>> =
+  Object.freeze(labels);
+
+// The default checks hold no document state and can be shared by callers
+// specifying only a locale, target or custom detectors.
+const defaultUsage = selectUsage(defaultChecks);
+
 /** Reusable grader. All per-document state is local to grade(). */
 export class Grader<Custom extends string = never> {
   readonly #locale: string;
@@ -42,29 +57,29 @@ export class Grader<Custom extends string = never> {
   readonly #detectors: readonly Detector<Custom>[];
 
   constructor({
-    locale = 'en-US',
+    locale = defaultLocale,
     target = 'NORMAL',
     segmenter,
     builtIns,
     detectors = [],
   }: GraderOptions<Custom> = {}) {
-    if (typeof locale !== 'string') throw new RangeError('Invalid locale');
+    this.#locale = canonicalLocale(locale);
     if (typeof target !== 'string' || !Object.hasOwn(targets, target))
-      throw new RangeError('Unknown reading target');
-    if (!Array.isArray(detectors))
-      throw new TypeError('Expected an array of detector functions');
+      throw new RangeError(errors.unknownTarget);
+    if (!Array.isArray(detectors)) throw new TypeError(errors.invalidDetectors);
     for (const detect of detectors) {
       if (typeof detect !== 'function')
-        throw new TypeError('Expected a detector function');
+        throw new TypeError(errors.invalidDetector);
     }
 
     const enabled = selectBuiltIns(builtIns);
-    this.#locale = Intl.getCanonicalLocales(locale)[0];
     this.#target = target;
     this.#english = isEnglishLocale(this.#locale);
     this.#segment = localeSegmenter(this.#locale, segmenter);
     this.#difficulty = selectDifficulty(enabled, target);
-    this.#usage = this.#english ? selectUsage(enabled) : undefined;
+    if (this.#english)
+      this.#usage =
+        enabled === defaultChecks ? defaultUsage : selectUsage(enabled);
     this.#detectors = [...detectors];
   }
 
@@ -82,7 +97,7 @@ export class Grader<Custom extends string = never> {
       this.#usage?.(text, sentence, issues);
     }
     // Normalize only for counting. Every returned offset addresses the original text.
-    const letters = text.normalize('NFC').match(/\p{L}/gu)?.length ?? 0;
+    const letters = countLetters(text.normalize('NFC'));
     const score = words ? Math.round(total / words) : 0;
     if (this.#detectors.length) {
       runDetectors(
