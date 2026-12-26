@@ -104,7 +104,9 @@ function compare(path: string, results: Outcome[]) {
 }
 
 function qualify(path: string, pin: string) {
-  const external = relative(realpathSync('.'), realpathSync(path));
+  // Blind inputs must stay outside the entire checkout, including the editor.
+  const workspace = realpathSync(new URL('../../../', import.meta.url));
+  const external = relative(workspace, realpathSync(path));
   if (!external.startsWith('..' + sep) && !isAbsolute(external)) {
     throw new Error('Expected an external corpus');
   }
