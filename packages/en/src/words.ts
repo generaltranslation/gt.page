@@ -7,15 +7,27 @@ export interface Word {
 
 // Leave the final period available for sentence detection except inside
 // compounds such as U.S.-based. Degree abbreviations can have longer parts.
+const segmentDegree = /(?:ph|ed|psy|pharm)\.d|[bm]\.(?:sc|ed|eng)|[md]\.phil/u;
+export const segmentDegreeWord = new RegExp(
+  '^(?:' + segmentDegree.source + ')$',
+  'u'
+);
+const segmentDotted = /(?:\p{L}\p{M}*\.)+\p{L}\p{M}*/u;
+const segmentInitialEnd = /(?![\p{L}\p{M}\p{N}])(?:\.(?=[-']))?/u;
 const segmentInitialism =
-  /(?:(?:\p{L}\p{M}*\.)+\p{L}\p{M}*|(?:ph|ed|psy|pharm)\.d|[bm]\.(?:sc|ed|eng)|[md]\.phil)(?![\p{L}\p{M}\p{N}])(?:\.(?=[-']))?/u;
+  '(?:' +
+  segmentDotted.source +
+  '|' +
+  segmentDegree.source +
+  ')' +
+  segmentInitialEnd.source;
 
 // Decimal groups, times, versions, fractions and scientific notation.
 // Unicode numbers also include superscripts, Roman numerals and glyphs like ½.
 const segmentNumber =
-  /(?:v?\p{Nd}+(?:[,\u00a0\u2009\u202f]\p{Nd}{3}(?!\p{Nd})|[.:/]\p{Nd}+)+|(?<![\p{L}\p{Nd}.])\.\p{Nd}+|\p{Nd}+(?=e[+−-]\p{Nd})|\p{N}+⁄\p{N}+)(?:e[+−-]?\p{Nd}+)?[\p{L}\p{M}\p{N}]*/u;
+  /(?:v?\p{Nd}+(?:[,\u00a0\u2009\u202f]\p{Nd}{3}(?!\p{Nd})|[.:/]\p{Nd}+)+|(?<![\p{L}\p{Nd}.])\.\p{Nd}+|\p{Nd}+(?=e[+−-]\p{Nd}|[⁺⁻])|\p{N}+⁄\p{N}+)(?:e[+−-]?\p{Nd}+|[⁺⁻][⁰¹²³⁴⁵⁶⁷⁸⁹]+)?[\p{L}\p{M}\p{N}]*/u;
 const segmentPlain = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/u;
-const segmentStem = `(?:${segmentInitialism.source}|${segmentNumber.source}|${segmentPlain.source})`;
+const segmentStem = `(?:${segmentInitialism}|${segmentNumber.source}|${segmentPlain.source})`;
 
 // A hyphen can sit next to an elision mark on either side. Keep layout
 // hints inside the span, but remove them from the form used by the grader.
@@ -26,10 +38,10 @@ function segmentCompound(stem: string): string {
 
 // Bound speculative scans for email users and bare hostnames on dotted lists.
 const segmentMailbox =
-  /[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd}._%+&'-]{0,63}@(?:[\p{L}\p{M}\p{Nd}-]+\.)+(?:\p{L}\p{M}*){2,}/u;
+  /[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd}._%+&!='-]{0,63}@(?:[\p{L}\p{M}\p{Nd}-]+\.)+(?:\p{L}\p{M}*){2,}/u;
 const segmentDomain =
   /(?:[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd}-]{0,62}\.){1,5}(?:com|org|net|edu|gov|mil|int|io|co|uk|us|ca|au|ai|dev|app|info|biz|me)\b(?::\d{1,5})?/u;
-const segmentUrlChar = /(?:[^\s<>"'“”–—]|'(?=[\p{L}\p{N}]))/u;
+const segmentUrlChar = /(?:[^\s<>"'“”—]|'(?=[\p{L}\p{N}]))/u;
 const segmentWeb = `(?:(?:https?://|ftp://|www\\.)${segmentUrlChar.source}+|${segmentDomain.source}(?:[/?#]${segmentUrlChar.source}*|'s\\b)?)`;
 const segmentToken = new RegExp(
   `${segmentMailbox.source}|(${segmentWeb})|${segmentCompound(segmentStem)}`,
@@ -56,7 +68,11 @@ export function segmentWords(line: string, offset: number): Word[] {
   const source = line
     .replace(/[‘’ʼ＇]/gu, "'")
     .replace(/[‐‑]/gu, '-')
-    .replace(/\d\ufe0f?\u20e3/gu, (keycap) => ' '.repeat(keycap.length));
+    // A superscript immediately after a stop is a note marker. Keep
+    // superscript digits in powers and typeset fractions elsewhere.
+    .replace(/\d\ufe0f?\u20e3|(?<=[.!?])[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?=\s|$)/gu, (mark) =>
+      ' '.repeat(mark.length)
+    );
   const words: Word[] = [];
   for (const match of source.matchAll(segmentToken)) {
     const raw = match[0];
@@ -67,8 +83,11 @@ export function segmentWords(line: string, offset: number): Word[] {
       .replace(/[\u00ad\u2060]/gu, '')
       .normalize('NFC');
     // A stylized name can substitute ! for a letter after its capital initial.
-    // Require a lowercase continuation with no whitespace on either side.
-    if (source[match.index - 1] === '!' && /^\p{Ll}/u.test(token)) {
+    // Allow mixed case or an all-caps spelling, never a following sentence in title case.
+    if (
+      source[match.index - 1] === '!' &&
+      /^(?:\p{Ll}|\p{Lu}{2,}$)/u.test(token)
+    ) {
       const last = words.at(-1);
       if (
         last &&

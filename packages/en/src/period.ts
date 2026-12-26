@@ -1,4 +1,4 @@
-import type { Word } from './words.js';
+import { segmentDegreeWord, type Word } from './words.js';
 
 export const segmentPrefixes = new Set(
   'mr mrs ms mx dr prof rev hon pres gov sen rep gen lt col capt sgt maj cmdr fr mt messrs mme mlle e.g i.e vs cf'.split(
@@ -22,12 +22,12 @@ export const segmentStarters = new Set(
 );
 const segmentLocation =
   /^(?:in|at|by|from|to|near|on|onto|off|along|down|past|across|around|through|throughout|outside|inside|towards?)$/u;
-export const segmentCapital = /^[\p{Lu}\p{Lt}]/u;
+export const segmentCapital = /^(?:[\p{Lu}\p{Lt}]|\p{Ll}\p{Lu})/u;
 const segmentWeekday = /^(?:mon|tues|wednes|thurs|fri|satur|sun)day$/u;
 const segmentPredicate =
-  /^(?:\p{Ll}{2,}(?:s|ed)|is|was|were|will|can|would|could|should|might|had|did|went|came|left|said|began|became|felt|took|chose|saw)$/u;
+  /^(?:\p{Ll}{2,}ed|is|was|were|will|can|would|could|should|might|has|had|did|went|came|left|said|began|became|felt|took|chose|saw|bought|got|made|won|wrote|looks|seems|starts|ends|comes|goes|says|sells)$/u;
 
-function segmentHasPredicate(
+export function segmentHasPredicate(
   word: Word | undefined,
   line: string,
   offset: number
@@ -70,6 +70,7 @@ function segmentTimeBreak(
     return segmentHasPredicate(words[i + (part ? 2 : 1)], line, offset);
   }
   // Keep a following zone or placename ending in "time" with the clock.
+  if (segmentStarters.has(next)) return true;
   const zone = line.slice(
     words[i].start - offset,
     words[i].start - offset + 64
@@ -87,10 +88,10 @@ export function segmentPeriodBreak(
   line: string,
   offset: number
 ): boolean {
-  const previous = words[i - 1]!.form;
-  const next = words[i]!.form;
+  const previous = words[i - 1].form;
+  const next = words[i].form;
   const before = i - 2 >= first ? words[i - 2] : undefined;
-  const earlier = i - 3 >= first ? words[i - 3]!.form : '';
+  const earlier = i - 3 >= first ? words[i - 3].form : '';
   // A list marker belongs to the same sentence as the item on its line.
   if (
     i - 1 === first &&
@@ -148,24 +149,14 @@ export function segmentPeriodBreak(
     return capitalized && segmentTimeBreak(words, i, first, line, offset);
   if (
     /^[js]r$/u.test(previous) &&
+    !segmentHasPredicate(words[i + 1], line, offset) &&
     /^(?:memorial|park|school|library|center|museum|avenue|blvd|boulevard|drive|way|street|day|highway)$/u.test(
       next
     )
   )
     return false;
-  if (
-    segmentAbbreviations.has(previous) ||
-    /^(?:(?:ed|ph|psy|pharm)\.d|[bm]\.(?:sc|ed|eng)|[md]\.phil)$/u.test(
-      previous
-    )
-  )
-    return (
-      capitalized ||
-      (/^\p{Ll}\p{Lu}/u.test(
-        line.slice(words[i].start - offset, words[i].end - offset)
-      ) &&
-        segmentHasPredicate(words[i + 1], line, offset))
-    );
+  if (segmentAbbreviations.has(previous) || segmentDegreeWord.test(previous))
+    return capitalized;
   if (/^(?:\p{L}\p{M}*\.)*\p{L}\p{M}*$/u.test(previous)) {
     if (!capitalized) return false;
     if (
@@ -175,14 +166,15 @@ export function segmentPeriodBreak(
     )
       return true;
     if (
-      line.charAt(words[i]!.end - offset) === '.' &&
+      line.charAt(words[i].end - offset) === '.' &&
       /^\p{L}\p{M}*$/u.test(next)
     )
       return false;
     if (segmentStarters.has(next.split("'", 1)[0]!)) return true;
     if (
       previous.length === 1 &&
-      /^(?:an?|and|or)$/u.test(before?.form ?? '') &&
+      (/^an?$/u.test(before?.form ?? '') ||
+        (/^(?:and|or)$/u.test(before?.form ?? '') && earlier.length === 1)) &&
       segmentHasPredicate(words[i + 1], line, offset)
     )
       return true;
@@ -192,6 +184,7 @@ export function segmentPeriodBreak(
     return (
       previous.includes('.') &&
       (segmentLocation.test(location ?? '') ||
+        (before && line[before.end - offset] === ',') ||
         /^(?:(?:visit|tour|reach|cross)(?:s|ed|ing)?|explored?|entered|left|leave)$/u.test(
           location ?? ''
         )) &&

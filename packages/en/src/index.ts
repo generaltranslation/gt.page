@@ -1,6 +1,7 @@
 import { segmentWords, type Word } from './words.js';
 import {
   segmentCapital,
+  segmentHasPredicate,
   segmentPeriodBreak,
   segmentPrefixes,
   segmentStarters,
@@ -47,7 +48,9 @@ function segmentAttribution(
       if (after) return !/^[,:]\s*["“'‘]/u.test(after);
       if (object.form === 'nothing') return false;
       // A direct object changes the reading of "added" or "called".
-      if (/^(?:(?:add|call)(?:s|ed)?|write|writes|wrote)$/u.test(word.form)) {
+      if (
+        /^(?:(?:add|call|repeat)(?:s|ed)?|write|writes|wrote)$/u.test(word.form)
+      ) {
         return (
           /^(?:to|from|with|in|after|back|out|again|as|and|for|over|through|on)$/u.test(
             object.form
@@ -63,6 +66,7 @@ function segmentAttribution(
         line.slice(word.start - offset, word.end - offset)
       ) &&
       !/^(?:de|del|la|van|von|der|du|da|di)$/u.test(word.form) &&
+      !last.form.endsWith("'s") &&
       !word.form.endsWith('ly')
     )
       return false;
@@ -73,7 +77,7 @@ function segmentAttribution(
 // Capture a run of marks followed by closers and any outer punctuation.
 // An em dash can terminate cut-off dialogue just before the closing quote.
 const segmentStop =
-  /([.!?…‽。！？؟।॥]+(?:\s+[.!?…‽。！？؟।॥]+)*|—(?=["'”’»›]))(["'”’»›」』）】)\]}.!?。！？]*)/u;
+  /([.!?…‽。！？؟।॥]+(?:\s+[.!?…‽。！？؟।॥]+)*|—(?=["'”’»›]))(["'”’»›」』）】)\]}.!?。！？]*)(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?=\s|$))?/u;
 
 function segmentLine(
   line: string,
@@ -84,12 +88,21 @@ function segmentLine(
   if (!words.length) return;
   let start = offset + line.search(/\S/u);
   let first = 0;
+  // A parenthesis or dash between words can open an aside. At the
+  // beginning of a sentence it can instead enclose the whole sentence.
+  let insideAside = false;
+  let insideDash = false;
   for (let i = 1; i < words.length; i++) {
     const previous = words[i - 1];
     const next = words[i];
     const gap = line.slice(previous.end - offset, next.start - offset);
     const stop = segmentStop.exec(gap);
-    if (!stop) continue;
+    if (!stop) {
+      if (/[([（【]/u.test(gap)) insideAside = true;
+      if (/[)\]）】]/u.test(gap)) insideAside = false;
+      if (gap.includes('—')) insideDash = !insideDash;
+      continue;
+    }
 
     const marks = stop[1];
     const closers = stop[2];
@@ -99,14 +112,16 @@ function segmentLine(
     if (/[,;:]/u.test(tail)) continue;
 
     // A mark can close an aside or be part of a proper name or title.
-    if (
-      /^\p{Ll}/u.test(nextText) &&
-      !tail.trim() &&
-      /[)\]}）】]$/u.test(closers)
-    )
+    if (insideAside && /[)\]）】]/u.test(closers)) {
+      insideAside = false;
+      if (/[)\]）】]$/u.test(closers) && !tail.trim()) continue;
+    }
+    if (insideDash && tail.startsWith('—')) {
+      insideDash = false;
       continue;
-    if (!capitalized && tail.startsWith('—')) continue;
+    }
     if (
+      !capitalized &&
       !closers &&
       /^[!?]$/u.test(marks) &&
       /^\p{Ll}/u.test(nextText) &&
@@ -114,7 +129,8 @@ function segmentLine(
         line.slice(previous.start - offset, previous.end - offset)
       ) &&
       (i - 1 > first ||
-        /^(?:is|was|has|had|at|in|on|by|with|from)$/u.test(next.form))
+        segmentHasPredicate(next, line, offset) ||
+        /^(?:at|in|on|by|with|from)$/u.test(next.form))
     )
       continue;
 
@@ -144,6 +160,8 @@ function segmentLine(
     sentences.push({ start, end, words: words.slice(first, i) });
     start = next.start - tail.trimStart().length;
     first = i;
+    insideAside = false;
+    insideDash = false;
   }
   sentences.push({
     start,
