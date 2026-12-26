@@ -11,19 +11,22 @@
   },
   "scripts": {
     "dev": "pnpm --filter gt-grader build && pnpm --filter gt-page dev",
-    "build": "pnpm --filter gt-grader build && pnpm --filter gt-page build",
+    "build": "pnpm --filter gt-grader build && pnpm --filter gt-page build && pnpm --filter gt-page-docs build",
     "preview": "pnpm --filter gt-page preview",
-    "lint": "pnpm --filter gt-grader lint && pnpm --filter gt-page lint",
+    "lint": "pnpm --filter gt-grader lint && pnpm --filter gt-page lint && pnpm --filter gt-page-docs lint",
     "lint:fix": "pnpm -r lint:fix",
     "format": "pnpm -r format",
     "format:fix": "pnpm -r format:fix",
     "check:i18n": "pnpm --filter gt-page check:i18n",
-    "typecheck": "pnpm --filter gt-grader typecheck && pnpm --filter gt-page typecheck",
-    "test": "pnpm --filter gt-grader test && pnpm --filter gt-page test",
+    "typecheck": "pnpm --filter gt-grader typecheck && pnpm --filter gt-page typecheck && pnpm --filter gt-page-docs typecheck",
+    "test": "pnpm --filter gt-grader test && pnpm --filter gt-page test && pnpm --filter gt-page-docs test",
     "size": "pnpm --filter gt-grader size",
     "eval": "pnpm --filter gt-grader eval",
     "qualify": "pnpm --filter gt-grader qualify",
-    "check": "pnpm --filter gt-grader check && pnpm --filter gt-page check",
-    "check:package": "pnpm --filter gt-grader check:package"
+    "check": "pnpm --filter gt-grader check && pnpm --filter gt-page check && pnpm --filter gt-page-docs check",
+    "check:package": "pnpm --filter gt-grader check:package",
+    "dev:docs": "pnpm --filter gt-grader build && pnpm --filter gt-page-docs dev",
+    "build:docs": "pnpm --filter gt-grader build && pnpm --filter gt-page-docs build",
+    "preview:docs": "pnpm --filter gt-page-docs preview"
   }
 }

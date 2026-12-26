@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "jsx-a11y"],
+  "env": { "browser": true, "node": true },
+  "ignorePatterns": [
+    "dist/",
+    "node_modules/",
+    ".tanstack/",
+    "src/routeTree.gen.ts"
+  ],
+  "rules": {
+    "no-console": "warn",
+    "no-var": "error",
+    "prefer-const": "warn",
+    "typescript/no-explicit-any": "error",
+    "react/rules-of-hooks": "error"
+  }
+}

@@ -15,11 +15,20 @@ Open [gt.page locally](http://127.0.0.1:3010/). The startup command builds the E
 
 See the [editor guide](apps/page/README.md) for local documents, custom rules and editor changes. For Google Docs, follow the [setup guide](apps/page/GOOGLE.md) and use `apps/page/.env.local`.
 
+## Start the docs
+
+Run `pnpm dev:docs` from the root to build the grader and start the TanStack Start docs app. Open the [gt.page guides](http://127.0.0.1:3012/page) or the [gt-grader guides](http://127.0.0.1:3012/grader). To follow editor links during development, run `pnpm dev` in another terminal.
+
+Edit Markdown in [apps/docs/content](apps/docs/content). Start each guide with a title and a short paragraph, then use second-level headings for the table of contents. Add new guides to [the navigation](apps/docs/src/navigation.ts). Search and related links stay within the selected product. For the library docs, record each guide’s last update date alongside its slug.
+
+Run `pnpm build:docs` and `pnpm preview:docs` to check the [production build](http://127.0.0.1:3013/). The docs app expects its own origin, with `/page` and `/grader` at the root.
+
 ## Workspace
 
 | Directory                          | Purpose                                                                                                                   |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | [apps/page](apps/page)             | The editor, document library, Google Docs integration and customizable preview                                            |
+| [apps/docs](apps/docs)             | The TanStack Start documentation site for the editor and grader                                                           |
 | [packages/grader](packages/grader) | The independently versioned `gt-grader` npm package, tests and [readability evaluations](packages/grader/evals/README.md) |
 | [packages/en](packages/en)         | The English sentence and word splitter, bundled into both grader builds                                                   |
 
@@ -27,9 +36,9 @@ The editor imports `gt-grader` for live checks and reads `gt-grader/grade.ts` as
 
 ## Verify changes
 
-Run `pnpm check` for lint, formatting, types, tests, grading evaluations and the production build. Run `pnpm check:package` to install the packed grader offline in a temporary project and check the JavaScript, declarations and standalone TypeScript. CI runs both commands.
+Run `pnpm check` for lint, formatting, types, tests, grading evaluations and both production builds. Run `pnpm check:package` to install the packed grader offline in a temporary project and check the JavaScript, declarations and standalone TypeScript. CI runs both commands.
 
-Use `pnpm build` and `pnpm preview` to serve the production build on [port 3011](http://127.0.0.1:3011/). For grader work alone, use `pnpm --filter gt-grader check`. The public report is written to `packages/grader/reports/dev.json`.
+Use `pnpm build` and `pnpm preview` to serve the editor build on [port 3011](http://127.0.0.1:3011/). For grader work alone, use `pnpm --filter gt-grader check`. The public report is written to `packages/grader/reports/dev.json`.
 
 ## Release gt-grader
 
