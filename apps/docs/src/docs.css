@@ -301,6 +301,7 @@ aside {
 .editor-link {
   background: var(--fg);
   color: var(--bg);
+  font-weight: 560;
 }
 .editor-link:hover {
   opacity: 0.85;

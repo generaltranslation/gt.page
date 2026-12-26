@@ -226,7 +226,7 @@ export function Documentation({ guide }: { guide: Guide }) {
               target='_blank'
               rel='noreferrer'
             >
-              Open gt.page
+              gt.page
             </a>
           </div>
         </header>
