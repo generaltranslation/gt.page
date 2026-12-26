@@ -12,6 +12,24 @@ body {
   flex-direction: column;
   height: 100dvh;
 }
+/* Match the live layout before the browser has opened the document store. */
+.workspace.opening {
+  --library-width: clamp(
+    200px,
+    var(--saved-library-width, clamp(216px, round(17.5vw, 1px), 272px)),
+    420px
+  );
+}
+[data-library-hidden] .opening .library,
+[data-custom-editor] .opening:not([data-safe]) .toolbar-frame {
+  display: none;
+}
+@media (min-width: 900px) {
+  :root:not([data-writing-hidden]) .opening .writing-toggle {
+    background: var(--active);
+    color: var(--blue);
+  }
+}
 .topbar {
   display: flex;
   flex: none;
@@ -39,11 +57,16 @@ body {
 .identity:hover {
   background: none;
 }
-/* GT's SVG uses the embedding element's color scheme. */
-.identity img {
+/* Keep the cached logo painted as the live controls replace the opening UI. */
+.identity::before {
+  content: '';
+  width: 25px;
+  height: 25px;
+  flex: none;
+  background: url('/gt-logo.svg') center / contain no-repeat;
   color-scheme: light;
 }
-[data-theme='dark'] .identity img {
+[data-theme='dark'] .identity::before {
   color-scheme: dark;
 }
 .library-toggle {
@@ -327,6 +350,10 @@ body {
   font-size: 15px;
   line-height: 1;
 }
+:root:not([data-theme='dark']) .theme-toggle .dark-icon,
+[data-theme='dark'] .theme-toggle .light-icon {
+  display: none;
+}
 @media (prefers-reduced-motion: no-preference) {
   .theme-toggle {
     transition:
@@ -442,6 +469,9 @@ dialog::backdrop {
   display: none;
 }
 @media (max-width: 1079px) {
+  .opening .library {
+    display: none;
+  }
   .library {
     position: absolute;
     left: 0;
@@ -475,7 +505,7 @@ dialog::backdrop {
     font-size: 18px;
     gap: 5px;
   }
-  .identity img {
+  .identity::before {
     width: 21px;
     height: 21px;
   }

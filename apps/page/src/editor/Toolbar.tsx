@@ -50,7 +50,8 @@ const sizeHint = formatMessage(toolbar.fontSizeRange, {
   max: maxFontSize,
 });
 
-function active(state: EditorState, name: MarkName | NodeName) {
+function active(state: EditorState | undefined, name: MarkName | NodeName) {
+  if (!state) return false;
   const { from, to, empty, $from } = state.selection;
   const mark = schema.marks[name];
   if (mark)
@@ -72,7 +73,6 @@ export function Toolbar({
   linked?: boolean;
 }) {
   const { state } = view;
-  const size = selectedFontSize(view);
   const [editLink, setEditLink] = useState(false);
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
@@ -90,10 +90,6 @@ export function Toolbar({
     setUrl(link?.href ?? '');
     setEditLink(true);
   };
-  function run(cmd: Command) {
-    view.focus();
-    cmd(view.state, view.dispatch, view);
-  }
   function closeLink() {
     setEditLink(false);
     view.focus();
@@ -154,163 +150,33 @@ export function Toolbar({
     };
     reader.readAsDataURL(file);
   }
-  function button(
-    title: string,
-    Icon: typeof Bold,
-    command: Command | Exclude<MarkName, 'link' | 'font_size'>,
-    isActive?: boolean,
-    disabled?: boolean
-  ) {
-    return (
-      <button
-        type='button'
-        key={title}
-        aria-label={title}
-        title={title}
-        disabled={disabled}
-        aria-pressed={isActive}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() =>
-          typeof command === 'string'
-            ? run(toggleMark(schema.marks[command]))
-            : run(command)
-        }
-      >
-        <Icon size={16} />
-      </button>
-    );
-  }
-  function list(name: 'bullet_list' | 'ordered_list') {
-    return active(state, name)
-      ? liftListItem(schema.nodes.list_item)
-      : wrapInList(schema.nodes[name]);
-  }
   return (
     <div className='toolbar-frame'>
-      <div className='toolbar' role='toolbar' aria-label={toolbar.formatting}>
-        {button(toolbar.undo, Undo2, undo, undefined, !undo(state))}
-        {button(toolbar.redo, Redo2, redo, undefined, !redo(state))}
-        <i />
-        <Picker
-          className='block-picker'
-          aria-label={toolbar.textStyle}
-          {...textStylePicker(view, linked)}
-        />
-        <i />
-        {button(
-          toolbar.decreaseFontSize,
-          Minus,
-          changeFontSize('decrease'),
-          undefined,
-          size === undefined || size === minFontSize
-        )}
-        <Picker
-          editable
-          className='size-picker'
-          aria-label={toolbar.fontSize}
-          disabled={size === undefined}
-          value={size ?? ''}
-          options={sizes}
-          validate={isFontSize}
-          hint={sizeHint}
-          onChange={(pt) => changeFontSize(pt)(view.state, view.dispatch, view)}
-          onDismiss={() => view.focus()}
-        />
-        {button(
-          toolbar.increaseFontSize,
-          Plus,
-          changeFontSize('increase'),
-          undefined,
-          size === undefined || size === maxFontSize
-        )}
-        <i />
-        {button(toolbar.bold, Bold, 'strong', active(state, 'strong'))}
-        {button(toolbar.italic, Italic, 'em', active(state, 'em'))}
-        {button(
-          toolbar.underline,
-          Underline,
-          'underline',
-          active(state, 'underline')
-        )}
-        {button(
-          toolbar.strike,
-          Strikethrough,
-          'strike',
-          active(state, 'strike')
-        )}
-        <i />
-        {button(
-          toolbar.link,
-          Link2,
-          () => {
-            open();
-            return true;
+      <ToolbarControls
+        editor={{
+          view,
+          linked,
+          openLink: open,
+          chooseImage: () => {
+            view.focus();
+            image.current?.click();
           },
-          active(state, 'link')
-        )}
-        {!linked && (
-          <>
-            <button
-              type='button'
-              aria-label={toolbar.insertImage}
-              title={toolbar.insertImage}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                view.focus();
-                image.current?.click();
-              }}
-            >
-              <ImagePlus size={16} />
-            </button>
-            <input
-              hidden
-              ref={image}
-              aria-label={toolbar.chooseImage}
-              type='file'
-              accept='image/png,image/jpeg,image/webp,image/gif'
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) insertImage(file);
-                e.target.value = '';
-              }}
-            />
-          </>
-        )}
-        <i />
-        {button(
-          toolbar.bulletList,
-          List,
-          list('bullet_list'),
-          active(state, 'bullet_list')
-        )}
-        {button(
-          toolbar.numberedList,
-          ListOrdered,
-          list('ordered_list'),
-          active(state, 'ordered_list')
-        )}
-        {!linked && (
-          <>
-            {button(
-              toolbar.blockQuote,
-              TextQuote,
-              active(state, 'blockquote')
-                ? lift
-                : wrapIn(schema.nodes.blockquote),
-              active(state, 'blockquote')
-            )}
-            {button(toolbar.inlineCode, CodeXml, 'code', active(state, 'code'))}
-            {button(toolbar.divider, Minus, () => {
-              view.dispatch(
-                view.state.tr
-                  .replaceSelectionWith(schema.nodes.horizontal_rule.create())
-                  .scrollIntoView()
-              );
-              return true;
-            })}
-          </>
-        )}
-      </div>
+        }}
+      />
+      {!linked && (
+        <input
+          hidden
+          ref={image}
+          aria-label={toolbar.chooseImage}
+          type='file'
+          accept='image/png,image/jpeg,image/webp,image/gif'
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) insertImage(file);
+            e.target.value = '';
+          }}
+        />
+      )}
       <EditorMenu
         view={view}
         onIssue={onIssue}
@@ -367,6 +233,165 @@ export function Toolbar({
         >
           {error} ×
         </button>
+      )}
+    </div>
+  );
+}
+
+// The initial HTML uses the same controls before a document is available.
+export function ToolbarControls({
+  editor,
+}: {
+  editor?: {
+    view: EditorView;
+    linked?: boolean;
+    openLink: () => void;
+    chooseImage: () => void;
+  };
+}) {
+  const view = editor?.view;
+  const linked = editor?.linked;
+  const state = view?.state;
+  const size = view ? selectedFontSize(view) : '';
+  function run(cmd: Command) {
+    if (!view) return;
+    view.focus();
+    cmd(view.state, view.dispatch, view);
+  }
+  function button(
+    title: string,
+    Icon: typeof Bold,
+    command: Command | Exclude<MarkName, 'link' | 'font_size'>,
+    isActive?: boolean,
+    disabled?: boolean
+  ) {
+    return (
+      <button
+        type='button'
+        key={title}
+        aria-label={title}
+        title={title}
+        disabled={disabled}
+        aria-pressed={isActive}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() =>
+          typeof command === 'string'
+            ? run(toggleMark(schema.marks[command]))
+            : run(command)
+        }
+      >
+        <Icon size={16} />
+      </button>
+    );
+  }
+  function list(name: 'bullet_list' | 'ordered_list') {
+    return active(state, name)
+      ? liftListItem(schema.nodes.list_item)
+      : wrapInList(schema.nodes[name]);
+  }
+  return (
+    <div className='toolbar' role='toolbar' aria-label={toolbar.formatting}>
+      {button(toolbar.undo, Undo2, undo, undefined, !state || !undo(state))}
+      {button(toolbar.redo, Redo2, redo, undefined, !state || !redo(state))}
+      <i />
+      <Picker
+        className='block-picker'
+        aria-label={toolbar.textStyle}
+        {...(view ? textStylePicker(view, linked) : { options: [] })}
+      />
+      <i />
+      {button(
+        toolbar.decreaseFontSize,
+        Minus,
+        changeFontSize('decrease'),
+        undefined,
+        size === undefined || size === minFontSize
+      )}
+      <Picker
+        editable
+        className='size-picker'
+        aria-label={toolbar.fontSize}
+        disabled={size === undefined}
+        value={size ?? ''}
+        options={sizes}
+        validate={isFontSize}
+        hint={sizeHint}
+        onChange={(pt) => {
+          if (view) changeFontSize(pt)(view.state, view.dispatch, view);
+        }}
+        onDismiss={() => view?.focus()}
+      />
+      {button(
+        toolbar.increaseFontSize,
+        Plus,
+        changeFontSize('increase'),
+        undefined,
+        size === undefined || size === maxFontSize
+      )}
+      <i />
+      {button(toolbar.bold, Bold, 'strong', active(state, 'strong'))}
+      {button(toolbar.italic, Italic, 'em', active(state, 'em'))}
+      {button(
+        toolbar.underline,
+        Underline,
+        'underline',
+        active(state, 'underline')
+      )}
+      {button(toolbar.strike, Strikethrough, 'strike', active(state, 'strike'))}
+      <i />
+      {button(
+        toolbar.link,
+        Link2,
+        () => {
+          editor?.openLink();
+          return true;
+        },
+        active(state, 'link')
+      )}
+      {!linked && (
+        <button
+          type='button'
+          aria-label={toolbar.insertImage}
+          title={toolbar.insertImage}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={editor?.chooseImage}
+        >
+          <ImagePlus size={16} />
+        </button>
+      )}
+      <i />
+      {button(
+        toolbar.bulletList,
+        List,
+        list('bullet_list'),
+        active(state, 'bullet_list')
+      )}
+      {button(
+        toolbar.numberedList,
+        ListOrdered,
+        list('ordered_list'),
+        active(state, 'ordered_list')
+      )}
+      {!linked && (
+        <>
+          {button(
+            toolbar.blockQuote,
+            TextQuote,
+            active(state, 'blockquote')
+              ? lift
+              : wrapIn(schema.nodes.blockquote),
+            active(state, 'blockquote')
+          )}
+          {button(toolbar.inlineCode, CodeXml, 'code', active(state, 'code'))}
+          {button(toolbar.divider, Minus, (state, dispatch) => {
+            dispatch?.(
+              state.tr
+                .replaceSelectionWith(schema.nodes.horizontal_rule.create())
+                .scrollIntoView()
+            );
+            return true;
+          })}
+        </>
       )}
     </div>
   );

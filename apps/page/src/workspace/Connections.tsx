@@ -6,11 +6,11 @@ import { ChatGPTMark, GoogleDocsMark } from './BrandMarks';
 import { drive, workspace, chatgpt as t } from './messages.en-US';
 
 type Props = {
-  google: Pick<
+  google?: Pick<
     GoogleControls,
     'busy' | 'saving' | 'connected' | 'open' | 'disconnect' | 'prepare'
   >;
-  desktop: DesktopLink;
+  desktop?: DesktopLink;
   safe: boolean;
 };
 
@@ -20,15 +20,15 @@ export function Connections({ google, desktop, safe }: Props) {
       <div className='google-open'>
         <button
           type='button'
-          disabled={google.busy}
-          onPointerEnter={google.prepare}
-          onFocus={google.prepare}
-          onClick={google.open}
+          disabled={google?.busy}
+          onPointerEnter={google?.prepare}
+          onFocus={google?.prepare}
+          onClick={google?.open}
         >
           <GoogleDocsMark />
-          {google.busy && !google.saving ? drive.loading : drive.connect}
+          {google?.busy && !google.saving ? drive.loading : drive.connect}
         </button>
-        {google.connected && (
+        {google?.connected && (
           <button
             type='button'
             title={drive.disconnect}
@@ -45,7 +45,11 @@ export function Connections({ google, desktop, safe }: Props) {
   );
 }
 
-function ChatGPTConnection({ connection, connect, disconnect }: DesktopLink) {
+function ChatGPTConnection({
+  connection,
+  connect,
+  disconnect,
+}: Partial<DesktopLink>) {
   const [feedback, setFeedback] = useState('');
   const status = connection?.status;
 
@@ -53,7 +57,7 @@ function ChatGPTConnection({ connection, connect, disconnect }: DesktopLink) {
     setFeedback('');
     if (connection?.status === 'waiting')
       location.assign(connection.launch.href);
-    else connect(t.chatPrompt);
+    else connect?.(t.chatPrompt);
   }
 
   async function copyPrompt() {

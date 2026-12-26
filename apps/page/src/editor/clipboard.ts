@@ -4,6 +4,23 @@ import { AllSelection, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { schema } from './schema.ts';
 
+export function openCopiedParagraph(
+  slice: Slice,
+  view: Pick<EditorView, 'state'>
+) {
+  // Select All includes the paragraph boundaries. Copy a lone paragraph as
+  // if its text had been selected directly so it pastes inline.
+  const block = slice.content.firstChild;
+  if (
+    view.state.selection instanceof AllSelection &&
+    slice.content.childCount === 1 &&
+    block?.type === schema.nodes.paragraph &&
+    block.content.size
+  )
+    return Slice.maxOpen(slice.content);
+  return slice;
+}
+
 export function pasteIntoTitle(
   view: Pick<EditorView, 'state' | 'dispatch'>,
   { content }: Slice

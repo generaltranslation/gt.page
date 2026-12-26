@@ -73,7 +73,7 @@ The tools expose virtual source, status and compiler feedback. They have no docu
 
 ## Architecture
 
-- TanStack Start and Vite serve a small HTML shell. The editor route uses client rendering so the browser can choose its saved version before mounting. React handles the surrounding controls and ProseMirror owns the editable DOM.
+- TanStack Start serves the header, library controls and default formatting toolbar in the initial HTML. These controls stay inert while the browser opens IndexedDB. Saved custom editors supply their own toolbar. Document titles, content, save status and grades come from the browser. React handles the controls and ProseMirror owns the editable DOM.
 - The default editor starts without loading the source editor or compiler. A worker runs the `gt-grader` workspace package after edits. `src/grading/document.ts` maps UTF-16 positions across marks and blocks. Late results are discarded.
 - The first source request loads the editor, grader integration, and the standalone TypeScript scorer from `gt-grader/grade.ts`. The first preview loads Sucrase in parallel with the sandbox libraries. Later previews reuse compiled code for unchanged files. The sandbox gets prebuilt React, ProseMirror, and the icons the default editor uses. The compiled result is cached locally for the next visit. User edits never modify the checkout.
 - The host keeps the document library, persistence and recovery controls. Custom editor code must preserve the `PageProps` contract and save documents compatible with the host schema. It runs in a sandboxed iframe with a private message port. Only keep code you trust. A kept editor can see and edit the document you open. A broken variant can still hang a tab.

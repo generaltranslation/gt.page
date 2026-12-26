@@ -15,15 +15,12 @@ import {
 } from 'react';
 import { ExclamationTriangleIcon } from '@heroicons/react/16/solid';
 import {
-  PanelLeft,
-  MessageSquareText,
   Check,
   Clock,
   ChevronDown,
   History,
   Copy,
   Trash2,
-  Plus,
   Upload,
   PenLine,
 } from 'lucide-react';
@@ -38,11 +35,11 @@ import {
   sampleTitle,
 } from '../library/documents';
 import Page, { type PageProps } from '../editor/Page';
-import { Dropdown, Sidebar, useSidebarEntrance } from '../editor/Surfaces';
+import { Dropdown, useSidebarEntrance } from '../editor/Surfaces';
 import { readSettings, type Settings } from '../grading/document';
 import { useRevisions } from '../remix/useRevisions';
 import { useDesktop } from '../remix/useDesktop';
-import { editor, panels } from '../editor/messages.en-US';
+import { editor } from '../editor/messages.en-US';
 import { formatMessage } from '../editor/locale';
 import {
   workspace,
@@ -51,7 +48,7 @@ import {
   rulePreview,
 } from './messages.en-US';
 import type { Mode } from './Dialog';
-import { GitHubMark } from './BrandMarks';
+import { Library, OpeningWorkspace, Topbar } from './WorkspaceShell';
 import { DocumentList } from './DocumentList';
 import { scheduleSaveStatus, type SaveStatus } from './saveStatus';
 import { Connections } from './Connections';
@@ -298,8 +295,9 @@ export function Workspace() {
     [active]
   );
   useEffect(() => {
+    if (visibleDoc?.title === undefined) return;
     document.title = formatMessage(workspace.pageTitle, {
-      title: visibleDoc?.title || editor.untitled,
+      title: visibleDoc.title || editor.untitled,
     });
   }, [visibleDoc?.title]);
   function setStatus(id: string, status: SaveStatus, write?: SaveState) {
@@ -380,7 +378,7 @@ export function Workspace() {
     [visibleBody]
   );
   if (!doc) {
-    if (!error) return null;
+    if (!error) return <OpeningWorkspace safe={tools.safe} />;
     return (
       <div className='startup-error' role='alert'>
         {error}
@@ -442,32 +440,55 @@ export function Workspace() {
         } as CSSProperties
       }
     >
-      <header className='topbar'>
-        <button
-          type='button'
-          className='identity'
-          aria-label={workspace.refresh}
-          onClick={() => {
-            if (saves.size === 0 || window.confirm(workspace.confirmRefresh)) {
-              window.location.reload();
-            }
-          }}
-        >
-          <img width='25' height='25' src='/gt-logo.svg' alt='' />
-          gt.page
-        </button>
-        <button
-          className='library-toggle'
-          aria-label={workspace.toggleLibrary}
-          title={workspace.toggleLibrary}
-          onClick={() => {
-            setLeft(!left);
-            if (!narrow()) remember('library', !left);
-          }}
-        >
-          <PanelLeft size={16} />
-        </button>
-        <div className='header-line' />
+      <Topbar
+        onRefresh={() => {
+          if (saves.size === 0 || window.confirm(workspace.confirmRefresh)) {
+            window.location.reload();
+          }
+        }}
+        onLibrary={() => {
+          setLeft(!left);
+          if (!narrow()) remember('library', !left);
+        }}
+        onHistory={() => setDialog({ mode: 'history', id: doc.id })}
+        onWriting={() => togglePanel(google.comments || !panel)}
+        writing={panel && !google.comments}
+        previewing={previewing}
+        statsRef={setStatsSlot}
+        actions={
+          draft ? (
+            <>
+              <button type='button' onClick={() => void finishRule(false)}>
+                {rulePreview.discard}
+              </button>
+              <button
+                type='button'
+                className='dark-button'
+                onClick={() => void finishRule(true)}
+              >
+                {rulePreview.keep}
+              </button>
+            </>
+          ) : preview ? (
+            <>
+              <button type='button' onClick={tools.discard}>
+                {workspace.discardPreview}
+              </button>
+              <button
+                type='button'
+                className='dark-button'
+                title={workspace.keepNotice}
+                disabled={!ready || !!previewError}
+                onClick={() => keep(preview)}
+              >
+                {workspace.keepPreview}
+              </button>
+            </>
+          ) : file ? (
+            <GoogleActions google={google} />
+          ) : null
+        }
+      >
         {file && !previewing ? (
           <GoogleMenu google={google} />
         ) : !previewing ? (
@@ -547,63 +568,7 @@ export function Workspace() {
             {draft ? rulePreview.label : workspace.preview}
           </span>
         )}
-        <div className='actions'>
-          <div className='stats-slot' ref={setStatsSlot} />
-          {draft ? (
-            <>
-              <button type='button' onClick={() => void finishRule(false)}>
-                {rulePreview.discard}
-              </button>
-              <button
-                type='button'
-                className='dark-button'
-                onClick={() => void finishRule(true)}
-              >
-                {rulePreview.keep}
-              </button>
-            </>
-          ) : preview ? (
-            <>
-              <button type='button' onClick={tools.discard}>
-                {workspace.discardPreview}
-              </button>
-              <button
-                type='button'
-                className='dark-button'
-                title={workspace.keepNotice}
-                disabled={!ready || !!previewError}
-                onClick={() => keep(preview)}
-              >
-                {workspace.keepPreview}
-              </button>
-            </>
-          ) : file ? (
-            <GoogleActions google={google} />
-          ) : (
-            <button
-              className='history-toggle'
-              onClick={() => setDialog({ mode: 'history', id: doc.id })}
-              title={dialogTitles.history}
-              aria-label={dialogTitles.history}
-            >
-              <History size={16} />
-            </button>
-          )}
-          {!previewing && (
-            <>
-              <div className='header-line' />
-              <button
-                aria-pressed={panel && !google.comments}
-                aria-label={workspace.toggleWriting}
-                title={workspace.toggleWriting}
-                onClick={() => togglePanel(google.comments || !panel)}
-              >
-                <MessageSquareText size={16} />
-              </button>
-            </>
-          )}
-        </div>
-      </header>
+      </Topbar>
       {!previewing && <GoogleFeedback google={google} />}
       <div className='body'>
         {left && (
@@ -613,75 +578,46 @@ export function Workspace() {
               className='scrim'
               onClick={() => setLeft(false)}
             />
-            <Sidebar
-              side='left'
-              className='library'
-              label={panels.library}
+            <Library
               enter={enterLibrary}
+              onNew={() => add(makeDocument())}
+              theme={theme}
+              onTheme={toggleTheme}
             >
-              <button className='new-doc' onClick={() => add(makeDocument())}>
-                <Plus size={16} />
-                {workspace.newDocument}
-              </button>
-              <div className='nav-scroll'>
-                <Connections
-                  google={google}
-                  desktop={chatgpt}
-                  safe={tools.safe}
-                />
-                <GoogleTabs google={google} />
-                <DocumentList
-                  docs={docs}
-                  active={file ? '' : active}
-                  open={openLocal}
-                  requestDelete={requestDelete}
-                  reorder={reorder}
-                />
-                {headings.length > 0 && (
-                  <nav className='outline'>
-                    <h2>{workspace.outline}</h2>
-                    {headings.map(({ title: label, level }, i) => (
-                      <button
-                        className={jump?.index === i ? 'selected' : ''}
-                        style={{
-                          paddingLeft: 13 + Math.max(0, level - 2) * 10,
-                        }}
-                        key={i}
-                        onClick={() => {
-                          setJump({ index: i });
-                          if (narrow()) setLeft(false);
-                        }}
-                      >
-                        <span className='ellipsis'>{label}</span>
-                      </button>
-                    ))}
-                  </nav>
-                )}
-              </div>
-              <div className='library-footer'>
-                <div>
-                  <a
-                    href='https://github.com/gt-workshop/gt.page'
-                    aria-label={workspace.github}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                  >
-                    <GitHubMark />
-                  </a>
-                  <button
-                    type='button'
-                    className='theme-toggle'
-                    onClick={toggleTheme}
-                    aria-label={workspace.toggleTheme}
-                    title={theme === 'light' ? workspace.dark : workspace.light}
-                  >
-                    <span aria-hidden='true'>
-                      {theme === 'light' ? '◐' : '◑'}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            </Sidebar>
+              <Connections
+                google={google}
+                desktop={chatgpt}
+                safe={tools.safe}
+              />
+              <GoogleTabs google={google} />
+              <DocumentList
+                docs={docs}
+                active={file ? '' : active}
+                open={openLocal}
+                requestDelete={requestDelete}
+                reorder={reorder}
+              />
+              {headings.length > 0 && (
+                <nav className='outline'>
+                  <h2>{workspace.outline}</h2>
+                  {headings.map(({ title: label, level }, i) => (
+                    <button
+                      className={jump?.index === i ? 'selected' : ''}
+                      style={{
+                        paddingLeft: 13 + Math.max(0, level - 2) * 10,
+                      }}
+                      key={i}
+                      onClick={() => {
+                        setJump({ index: i });
+                        if (narrow()) setLeft(false);
+                      }}
+                    >
+                      <span className='ellipsis'>{label}</span>
+                    </button>
+                  ))}
+                </nav>
+              )}
+            </Library>
           </>
         )}
         {left && (

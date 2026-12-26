@@ -18,7 +18,7 @@ import {
   replaceAllText,
   selectedImages,
 } from './pageDocument';
-import { pasteIntoTitle } from './clipboard';
+import { openCopiedParagraph, pasteIntoTitle } from './clipboard';
 import {
   baseKeymap,
   chainCommands,
@@ -159,6 +159,7 @@ export default function Page(props: PageProps) {
         'aria-multiline': 'true',
         spellcheck: 'true',
       }),
+      transformCopied: openCopiedParagraph,
       handlePaste: (view, _, slice) => pasteIntoTitle(view, slice),
       handleDOMEvents: {
         copy: restrictCopy,

@@ -1,11 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { history, undo } from 'prosemirror-history';
-import { Fragment, Slice } from 'prosemirror-model';
+import { Fragment, Slice, type Node } from 'prosemirror-model';
 import { AllSelection, EditorState, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
-import { clipboardAction, pasteIntoTitle } from '../src/editor/clipboard.ts';
+import {
+  clipboardAction,
+  openCopiedParagraph,
+  pasteIntoTitle,
+} from '../src/editor/clipboard.ts';
 import { schema } from '../src/editor/schema.ts';
+
+function copyAll(doc: Node) {
+  const selection = new AllSelection(doc);
+  const state = EditorState.create({ doc, selection });
+  return openCopiedParagraph(selection.content(), { state });
+}
 
 function applyPaste(state: EditorState, slice: Slice) {
   let pasted = state;
@@ -15,6 +25,45 @@ function applyPaste(state: EditorState, slice: Slice) {
   );
   return handled ? pasted : state.apply(state.tr.replaceSelection(slice));
 }
+
+test('Select All copies a single paragraph inline without adding a space or a break', () => {
+  const words = [
+    schema.text('Hello, '),
+    schema.text('world', [schema.mark('strong')]),
+  ];
+  const doc = schema.node('doc', null, schema.node('paragraph', null, words));
+  const state = EditorState.create({
+    doc,
+    selection: TextSelection.atEnd(doc),
+  });
+  const pasted = applyPaste(state, copyAll(doc));
+  assert.ok(
+    pasted.doc.eq(
+      schema.node(
+        'doc',
+        null,
+        schema.node('paragraph', null, [...words, ...words])
+      )
+    )
+  );
+  assert.ok(pasted.selection.eq(TextSelection.atEnd(pasted.doc)));
+});
+
+test('Select All preserves empty paragraphs, multiple blocks and headings', () => {
+  const empty = schema.node('paragraph');
+  const text = schema.text('Hello, world');
+  const paragraph = schema.node('paragraph', null, text);
+  const heading = schema.node('heading', null, text);
+  for (const blocks of [
+    [empty],
+    [paragraph, empty],
+    [paragraph, paragraph],
+    [heading],
+  ]) {
+    const doc = schema.node('doc', null, blocks);
+    assert.ok(copyAll(doc).eq(new AllSelection(doc).content()));
+  }
+});
 
 test('pasting a copied paragraph keeps the title style, marks and caret anywhere in the document', () => {
   const body = schema.node('paragraph', null, schema.text('Keep this body.'));
