@@ -31,7 +31,7 @@ Add one UTF-8 JSON object per line to a `.jsonl` file directly in [dev/](dev). A
 
 ## Data register
 
-Except for seven examples supplied by a reviewer, agents wrote the cases for this repository without inspecting scorer predictions. The labels are provisional and have no independent human validation. These are public development fixtures for contributors with repository access.
+Of the original 255 cases, seven came from a reviewer and agents wrote the rest without inspecting scorer predictions. The later segmentation cases include known regressions and new source-informed challenges. The labels are provisional and have no independent human validation. These are public development fixtures for contributors with repository access.
 
 | File                                                         | Origin and coverage                                                                                                                                      |
 | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
