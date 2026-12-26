@@ -26,6 +26,11 @@ text.slice(start, end); // 'was quickly reviewed'
 
 Reuse a grader across documents, or import `grade` from `'gt-grader'` for a single call. `grade(text, options)` accepts the same options as `new Grader(options).grade(text)`.
 
+## English segmentation
+
+Use [`@gt-grader/en`](packages/en) to get sentence and word spans directly.
+The grader bundles this workspace package in both builds.
+
 ## Choosing detectors
 
 `builtIns` controls the built-in checks. Custom functions in `detectors` always run in addition to the selected checks.
@@ -77,7 +82,7 @@ Set `locale` to a language tag accepted by `Intl.getCanonicalLocales`, such as `
 
 - `score` is a whole-number estimate on a 1–18 scale. Zero means there are no words. A higher score means harder prose. The weights are hand-set and have not been calibrated against US school grades or reader comprehension.
 - `letters` counts Unicode letter code points after NFC normalization. `words` counts tokens, including numbers. In English, contractions, hyphenated compounds, decimals, email addresses and recognized URLs count as single tokens. Emoji and punctuation alone contribute no words.
-- `sentences` counts segments with at least one word. Each line starts fresh, including CRLF and Unicode line separators. Within an English line, [the splitter](src/segment.ts) uses surrounding words and punctuation to handle initials, abbreviations, lists, quotes and dialogue attribution. It normalizes tokens for matching while keeping offsets in the original string.
+- `sentences` counts segments with at least one word. Each line starts fresh, including CRLF and Unicode line separators. Within an English line, [the splitter](packages/en/src/index.ts) uses surrounding words and punctuation to handle initials, abbreviations, lists, quotes and dialogue attribution. It normalizes tokens for matching while keeping offsets in the original string.
 - `issues` contains only `{ type, start, end }`. Ranges are sorted by start, then longest first. They can overlap. Offsets are inclusive at the start and exclusive at the end, in UTF-16 units just like `String.prototype.slice`.
 
 Invalid locale tags and unknown reading targets throw `RangeError`.

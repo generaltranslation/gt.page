@@ -16,7 +16,7 @@
     }
   },
   "scripts": {
-    "build": "tsc --noEmit && tsdown && node scripts/standalone.mjs",
+    "build": "pnpm --filter @gt-grader/en build && tsc --noEmit && tsdown && node scripts/standalone.mjs",
     "typecheck": "pnpm build && tsc -p test",
     "lint": "oxlint . && oxfmt --check .",
     "lint:fix": "oxlint . --fix && oxfmt .",
@@ -37,6 +37,7 @@
     }
   },
   "devDependencies": {
+    "@gt-grader/en": "workspace:*",
     "@types/node": "26.6.12",
     "oxfmt": "0.47.0",
     "oxlint": "1.74.0",

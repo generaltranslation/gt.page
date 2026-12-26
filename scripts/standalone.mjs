@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import ts from 'typescript';
 
-const root = resolve('src') + sep;
+const roots = ['src', 'packages/en/src'].map((dir) => resolve(dir) + sep);
 const entry = resolve('src/index.ts');
 const seen = new Set();
 const sections = [];
@@ -18,11 +18,18 @@ function collect(path) {
     if (ts.isImportDeclaration(statement)) {
       const name = statement.moduleSpecifier.text;
       const dependency = resolve(dirname(path), name.replace(/\.js$/, '.ts'));
-      if (!/^\.\.?\//.test(name) || !dependency.startsWith(root)) {
+      if (
+        !/^\.\.?\//.test(name) ||
+        !roots.some((root) => dependency.startsWith(root))
+      ) {
         throw new Error(`External import: ${name}`);
       }
       collect(dependency);
     } else if (ts.isExportDeclaration(statement)) {
+      // Include the same source used to build the English workspace package.
+      if (statement.moduleSpecifier?.text === '@gt-grader/en') {
+        collect(resolve('packages/en/src/index.ts'));
+      }
       // The entry re-exports types defined by the local modules above.
       if (path === entry && statement.isTypeOnly && statement.exportClause) {
         body.push(
