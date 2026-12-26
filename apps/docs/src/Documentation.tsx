@@ -9,22 +9,20 @@ import {
 } from 'lucide-react';
 import {
   ChatBubbleLeftRightIcon,
-  BookOpenIcon,
   ArrowTopRightOnSquareIcon,
 } from '@heroicons/react/16/solid';
 import { GitHubMark } from '../../page/src/workspace/BrandMarks';
-import { libraryGroups, repository } from './navigation';
+import { groups, products, repository } from './navigation';
 import { guides, editorUrl, type Guide } from './guides';
 import { Modal, ProductSwitcher, ThemeToggle } from './Controls';
 import { SearchBox } from './Search';
 import { Article } from './Article';
-import { HelpCenter } from './HelpCenter';
 
 function Logo({ close }: { close?: () => void }) {
   return (
     <Link
       to='/$'
-      params={{ _splat: 'grader' }}
+      params={{ _splat: 'page' }}
       activeOptions={{ exact: true }}
       onClick={close}
       className='brand'
@@ -53,8 +51,11 @@ function Sidebar({
         <Search size={15} />
         Search docs<kbd>⌘ K</kbd>
       </button>
-      <nav className='tree' aria-label='gt-grader documentation'>
-        {libraryGroups.map((group) => (
+      <nav
+        className='tree'
+        aria-label={products[guide.product].name + ' documentation'}
+      >
+        {groups[guide.product].map((group) => (
           <section key={group.title}>
             <h2>{group.title}</h2>
             <div>
@@ -90,10 +91,6 @@ function Sidebar({
           Report an issue
           <ArrowUpRight />
         </a>
-        <Link to='/$' params={{ _splat: 'page' }} onClick={close}>
-          <BookOpenIcon />
-          gt.page Help Center
-        </Link>
       </footer>
     </div>
   );
@@ -158,7 +155,7 @@ function Contents({ guide }: { guide: Guide }) {
   );
 }
 
-export function Documentation({ guide }: { guide?: Guide }) {
+export function Documentation({ guide }: { guide: Guide }) {
   const [overlay, setOverlay] = useState<'search' | 'drawer' | null>(null);
   const close = () => setOverlay(null);
   const search = () => setOverlay('search');
@@ -166,72 +163,64 @@ export function Documentation({ guide }: { guide?: Guide }) {
     function handle(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        if (!guide) {
-          document.querySelector<HTMLInputElement>('.help-home input')?.focus();
-          return;
-        }
         setOverlay((value) => (value === 'search' ? null : 'search'));
       }
     }
     window.addEventListener('keydown', handle);
     return () => window.removeEventListener('keydown', handle);
-  }, [guide]);
+  }, []);
   return (
     <>
       <a className='skip' href='#content'>
         Skip to content
       </a>
-      {guide?.product !== 'grader' ? (
-        <HelpCenter key={guide?.path ?? 'page'} guide={guide} search={search} />
-      ) : (
-        <div className='layout'>
-          <aside>
-            <Sidebar guide={guide} openSearch={search} />
-          </aside>
-          <header className='controls'>
+      <div className='layout'>
+        <aside>
+          <Sidebar guide={guide} openSearch={search} />
+        </aside>
+        <header className='controls'>
+          <button
+            className='icon mobile'
+            type='button'
+            onClick={() => setOverlay('drawer')}
+            aria-label='Open navigation'
+          >
+            <Menu size={19} />
+          </button>
+          <Logo />
+          <div className='tools'>
             <button
               className='icon mobile'
               type='button'
-              onClick={() => setOverlay('drawer')}
-              aria-label='Open navigation'
+              onClick={search}
+              aria-label='Search docs'
             >
-              <Menu size={19} />
+              <Search size={16} />
             </button>
-            <Logo />
-            <div className='tools'>
-              <button
-                className='icon mobile'
-                type='button'
-                onClick={search}
-                aria-label='Search docs'
-              >
-                <Search size={16} />
-              </button>
-              <ThemeToggle />
-              <a
-                className='github'
-                href={repository}
-                target='_blank'
-                rel='noreferrer'
-              >
-                <GitHubMark />
-                GitHub
-              </a>
-              <ProductSwitcher product={guide.product} />
-            </div>
-          </header>
-          <Contents key={'contents-' + guide.path} guide={guide} />
-          <main key={guide.path} id='content' tabIndex={-1}>
-            <Article guide={guide} />
-          </main>
-          {overlay === 'drawer' && (
-            <Modal label='Site navigation' close={close} drawer>
-              <Sidebar guide={guide} openSearch={search} close={close} />
-            </Modal>
-          )}
-        </div>
-      )}
-      {overlay === 'search' && guide && (
+            <ThemeToggle />
+            <a
+              className='github'
+              href={repository}
+              target='_blank'
+              rel='noreferrer'
+            >
+              <GitHubMark />
+              GitHub
+            </a>
+            <ProductSwitcher product={guide.product} />
+          </div>
+        </header>
+        <Contents key={'contents-' + guide.path} guide={guide} />
+        <main key={guide.path} id='content' tabIndex={-1}>
+          <Article guide={guide} />
+        </main>
+        {overlay === 'drawer' && (
+          <Modal label='Site navigation' close={close} drawer>
+            <Sidebar guide={guide} openSearch={search} close={close} />
+          </Modal>
+        )}
+      </div>
+      {overlay === 'search' && (
         <Modal label='Search documentation' close={close}>
           <SearchBox product={guide.product} close={close} />
         </Modal>

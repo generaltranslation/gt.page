@@ -1,4 +1,4 @@
-# Work with Google Docs
+# Editing Google Docs
 
 Open a file from Drive and decide whether to edit the original or make a local copy.
 
@@ -10,7 +10,7 @@ Open a file from Drive and decide whether to edit the original or make a local c
 
 With edit access, your changes save to the original Google Doc. To try changes privately, open the document menu and choose **Make a local copy** before editing. This option depends on your Drive permissions.
 
-## What if changes won’t save?
+## Recover unsaved edits
 
 Wait for **Saved to Google** before closing the tab. If you see **Unsaved edits**, keep the tab open and copy your changes somewhere safe. Choose **Reconnect Google** if your session expired.
 

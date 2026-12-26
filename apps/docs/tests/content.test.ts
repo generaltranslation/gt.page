@@ -5,12 +5,7 @@ import type { RootContent } from 'mdast';
 import { grade } from 'gt-grader';
 import { searchGuides } from '../src/query.ts';
 import { compileGuide } from '../markdown.ts';
-import {
-  paths,
-  productIds,
-  products,
-  libraryGroups,
-} from '../src/navigation.ts';
+import { paths, productIds, products, groups } from '../src/navigation.ts';
 
 const guides = new Map(
   paths.map(({ path, file }) => [
@@ -29,11 +24,19 @@ test('each guide has one route and the switcher lists gt.page before gt-grader',
     productIds.map((key) => products[key].name),
     ['gt.page', 'gt-grader']
   );
-  assert.deepEqual(
-    libraryGroups.map((group) => group.title),
-    ['Get Started', 'Guides', 'Reference']
-  );
-  assert.equal(paths.find((item) => item.product === 'grader')?.path, 'grader');
+  for (const product of productIds) {
+    assert.deepEqual(
+      groups[product].map((group) => group.title),
+      ['Get Started', 'Guides', 'Reference']
+    );
+    const first = paths.find((item) => item.product === product);
+    assert.equal(first?.path, product);
+    assert.equal(first.slug, 'index');
+    assert.equal(
+      guides.get(product)?.title,
+      products[product].name + ' Quickstart'
+    );
+  }
 });
 
 test('every guide has a title, description and matching table of contents anchors', () => {

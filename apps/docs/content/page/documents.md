@@ -1,8 +1,8 @@
-# Find or restore a draft
+# Managing drafts
 
 Recover a saved document in your Library or go back to an earlier version.
 
-## Where are my documents saved?
+## Find a saved draft
 
 Local drafts save automatically in the browser where you created them. If your Library looks empty, check that you’re on the same device and using the same browser and profile. For a file in Drive, [connect Google Docs](/page/google-docs).
 

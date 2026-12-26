@@ -117,7 +117,6 @@ function render(nodes: RootContent[]): ReactNode {
 }
 
 export function Article({ guide }: { guide: Guide }) {
-  const library = guide.product === 'grader';
   const related = guides.filter(
     (item) => item.product === guide.product && item !== guide
   );
@@ -126,29 +125,22 @@ export function Article({ guide }: { guide: Guide }) {
       <header className='article-header'>
         <h1>{guide.title}</h1>
         <p>{guide.description}</p>
-        {library && (
-          <div className='meta'>
-            {guide.updated && (
-              <time dateTime={guide.updated}>
-                Last updated{' '}
-                {new Date(guide.updated).toLocaleDateString('en-US', {
-                  timeZone: 'UTC',
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric',
-                })}
-              </time>
-            )}
-            <PageActions guide={guide} />
-          </div>
-        )}
+        <div className='meta'>
+          <time dateTime={guide.updated}>
+            Last updated{' '}
+            {new Date(guide.updated).toLocaleDateString('en-US', {
+              timeZone: 'UTC',
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+            })}
+          </time>
+          <PageActions guide={guide} />
+        </div>
       </header>
       <div className='prose'>{render(guide.body)}</div>
-      <nav
-        className='related'
-        aria-label={library ? 'Next steps' : 'Related articles'}
-      >
-        <h2>{library ? 'Next steps' : 'Related articles'}</h2>
+      <nav className='related' aria-label='Next steps'>
+        <h2>Next steps</h2>
         {related.map((item) => (
           <Link key={item.path} to='/$' params={{ _splat: item.path }}>
             {item.label}
