@@ -1,95 +1,55 @@
-export const studio = {
-  title: 'Customize gt.page',
-  discardAndClose: 'Discard and close',
-  close: 'Close customization',
-  source: 'Source',
-  chat: 'Chat',
-  sourceFile: 'Source file',
-  editorSource: 'Editor source',
-  compiling: 'Building preview…',
-  changed: 'Edited files',
-  previewNote:
-    'Try the changes on the sample. Only keep code you trust. It will have access to documents you open.',
-  discard: 'Discard',
-  keep: 'Keep changes',
-  preview: 'Preview changes',
-  restore: 'Restore default editor',
-} as const
+export const changeErrors = {
+  clipboard: 'Clipboard unavailable. Download the code instead.',
+  unreadable: 'Could not read changes. Try importing a JSON file.',
+  tooLarge: 'Choose a changes file under 512 KB.',
+  unchanged: 'These edits leave the code unchanged.',
+  invalidJSON:
+    'Copy just the JSON changes from your AI or import its changes.json file.',
+  invalidCount: 'Expected a changes file with 1 to 64 edits.',
+  invalidEdit:
+    'Each edit needs a valid source filename and before and after text.',
+  missingFile: 'Missing source file {file}.',
+  unmatched:
+    'Could not match the edit in {file} exactly once. Share the latest code and try again.',
+} as const;
 
-export const chat = {
-  tool: 'AI tool',
-  claude: 'Claude',
-  other: 'Other AI tools',
-  apiTitle: 'Chat with Claude here',
-  apiNote:
-    'Use an Anthropic workspace API key. Anthropic bills API use separately from your Claude subscription.',
-  key: 'API key',
-  optionalKey: 'API key (optional)',
-  apiConnect: 'Connect Claude',
-  getKey: 'Get a key',
-  modelLabel: 'Model',
-  ask: 'Send message',
-  claudeTitle: 'Use your Claude account',
-  claudeInfo:
-    'Ask Claude Code for changes on this computer. Review its suggestions here before you keep them.',
-  claudeConnect: 'Connect Claude Code',
-  mcpTitle: 'Connect a chat app',
-  mcpInfo:
-    'Choose a local chat app that supports MCP over HTTP. Add the server URL and bearer token to its settings.',
-  mcpConnect: 'Start MCP connection',
-  customTitle: 'Use a compatible API',
-  customNote:
-    'Choose an OpenAI-compatible Chat Completions service that allows browser requests. Only use an endpoint you trust.',
-  endpoint: 'API base URL',
-  modelId: 'Model ID',
-  customConnect: 'Use this service',
-  ephemeral: 'Keys stay in memory until you disconnect, switch tools or close Customize.',
-  shared:
-    'The connected app can read editor code and propose changes. Documents stay in this browser.',
-  commandHelp:
-    'Run this command in Terminal to start Claude Code. Sign in there if prompted, then describe your changes.',
-  command: 'Copy command',
-  setup: 'Connection details',
-  copyUrl: 'Copy server URL',
-  copyToken: 'Copy bearer token',
-  copyError: 'Clipboard unavailable. Select and copy the text below.',
-  copied: 'Copied',
-  linkInfo:
-    'Keep Customize open. These details grant access for up to 30 minutes. Share them only with your chosen app.',
-  waitingForTool: 'Waiting for the first request',
-  activeTool: 'Connected',
-  proposal: 'Proposed changes',
-  decline: 'Decline',
-  preview: 'Preview changes',
-  changed: 'Editor source changed. Reconnect to share the new version.',
-  question: 'What would you change?',
-  intro:
-    'Rewrite the editor, add a toolbar button or teach gt-grader a new rule. Try each change on a sample before you keep it.',
-  connect: 'Continue with ChatGPT',
-  connecting: 'Checking connection…',
-  waiting: 'Finish signing in',
-  waitNote: 'Approve access in the ChatGPT tab, then come back here.',
-  planNote: 'Eligible requests use your ChatGPT plan or available credits.',
-  privacy:
-    'The selected service receives your prompts, recent chat, editor code and compiler errors. Your documents stay in this browser.',
-  prompt: 'Describe a change to gt.page…',
-  example: 'Try “Flag vague words like ‘things’ and ‘stuff’ and explain why.”',
-  thinking: 'Working on your request…',
-  send: 'Send to ChatGPT',
-  stop: 'Stop',
-  model: 'ChatGPT model',
-  conversation: 'Customization chat',
-  you: 'You',
-  plan: 'Using ChatGPT plan',
-  welcome: 'You’re using your ChatGPT plan',
-  gotIt: 'Got it',
-  usage: 'Manage usage',
-  signOut: 'Disconnect',
-  cancel: 'Cancel sign-in',
-  retry: 'Try again',
-  account: 'ChatGPT account',
-  another: 'Use another account',
-  unavailable: 'Could not reach the AI service. Try again.',
-  noModels: 'No models are available for this account.',
-  popup: 'Allow the sign-in tab for gt.page, then try again.',
-} as const
+export const compilerErrors = {
+  load: 'Could not load {path}. Try reloading the editor.',
+  missingEntry: 'Missing Page.tsx',
+  missingExport: 'Page.tsx needs a default export',
+  unavailablePackage: '{file}: unavailable package {name}',
+  missingModule: '{file}: cannot find {name}',
+} as const;
+
+export const previewFrame = {
+  title: 'Custom editor',
+  loadError: 'Editor failed to load.',
+  invalidTitle: 'Invalid document title.',
+  invalidDocument: 'Expected a document.',
+  emptyEdit: 'Empty document update.',
+  invalidSettings: 'Invalid writing settings.',
+  invalidMessage: 'Invalid editor message.',
+} as const;
+
+export const ruleErrors = {
+  syntax: 'Write a valid TypeScript function named detect.',
+  failed: 'The rule failed. Check detect and its return value.',
+  range:
+    'Use whole-character spans with integer UTF-16 offsets inside a single paragraph.',
+  limit: 'The rule exceeded the time, memory or match limit.',
+  unavailable: 'Could not open the rule sandbox.',
+  input: 'The rule or text exceeds the size limit.',
+} as const;
+
+export const ruleStorageErrors = {
+  invalid: 'Expected a writing rule.',
+  id: 'Use 1–48 lowercase letters, digits or hyphens for the rule ID, starting with a letter.',
+  name: 'Give the rule a name of up to {limit} characters.',
+  description: 'Describe the rule in up to {limit} characters.',
+  color: 'Use a six-digit hex color such as #8055cc.',
+  source: 'Provide rule code of up to {limit} characters.',
+  changed: 'This rule changed in another tab. Reload before trying again.',
+  limit: 'You can save up to {limit} custom rules in this browser.',
+  access: 'Could not access custom rules. Check site storage in your browser.',
+  quota: 'Could not save the rule. Free some browser storage and try again.',
+} as const;

@@ -1,51 +1,104 @@
 import type { Node } from 'prosemirror-model';
-import { Selection, TextSelection, type Command } from 'prosemirror-state';
-import { schema } from './schema.ts';
+import { AllSelection, type EditorState } from 'prosemirror-state';
+import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
+import { schema, type DocumentContent } from './schema.ts';
 
-// The editing surface has one selection and one undo history. Storage, export
-// and the frame still receive a plain title and an ordinary body document.
-export function createPage(doc: { title: string; content: unknown }) {
-  const body = schema.nodeFromJSON(doc.content);
-  const title = schema.nodes.title.create(
-    null,
-    doc.title ? schema.text(doc.title) : null
+export function isBlankPage(doc: DocumentContent) {
+  const first = doc.content?.[0];
+  return (
+    doc.content?.length === 1 &&
+    first?.type === 'paragraph' &&
+    !first.content?.length
   );
-  return schema.nodes.page.createChecked(null, body.content.addToStart(title));
 }
 
-export function pageFields(page: Node) {
-  const content = page.content.cut(page.child(0).nodeSize);
-  return {
-    title: page.child(0).textContent,
-    content: schema.nodes.doc.create(null, content).toJSON(),
+// Browsers can leave images unpainted in a text range. ProseMirror already
+// outlines direct node selections, which hide the browser selection.
+export function selectedImages({ doc, selection }: EditorState) {
+  if (selection.empty || !selection.visible) return DecorationSet.empty;
+  const images: Decoration[] = [];
+  doc.nodesBetween(selection.from, selection.to, (node, pos) => {
+    if (
+      node.type === schema.nodes.image ||
+      node.type === schema.nodes.google_image
+    )
+      images.push(
+        Decoration.node(pos, pos + node.nodeSize, {
+          class: 'image-in-selection',
+        })
+      );
+  });
+  return DecorationSet.create(doc, images);
+}
+
+export const selectAllEvent = 'gt.page:select-all';
+
+// ProseMirror handles Select All inside the document. Catch the shortcut when
+// focus is elsewhere in the workspace, leaving other editors and fields alone.
+export function bindSelectAll(element: HTMLElement, select: () => void) {
+  const doc = element.ownerDocument;
+  function run(event: Event) {
+    // Preview keeps the original draft mounted behind the sample.
+    if (element.closest('[hidden]')) return;
+    event.preventDefault();
+    select();
+  }
+  function keydown(event: KeyboardEvent) {
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.metaKey === event.ctrlKey ||
+      event.altKey ||
+      event.shiftKey ||
+      event.key.toLowerCase() !== 'a' ||
+      doc.activeElement?.closest(
+        'input:not([type=checkbox], [type=radio]), textarea, select[multiple], [contenteditable], dialog'
+      )
+    )
+      return;
+    run(event);
+  }
+  doc.addEventListener('keydown', keydown);
+  // The host forwards the command over the sandbox's private port.
+  doc.addEventListener(selectAllEvent, run);
+  return () => {
+    doc.removeEventListener('keydown', keydown);
+    doc.removeEventListener(selectAllEvent, run);
   };
 }
 
-export function bodyStart(page: Node) {
-  const start = page.resolve(page.child(0).nodeSize);
-  return Selection.findFrom(start, 1, true) ?? Selection.near(start);
+// Text input without a keypress can inherit the first block's style in the DOM.
+// Use the same replacement as a keystroke after Select All.
+export function replaceAllText(
+  view: Pick<EditorView, 'state' | 'dispatch'>,
+  event: InputEvent
+) {
+  if (
+    !(view.state.selection instanceof AllSelection) ||
+    event.inputType !== 'insertText' ||
+    !event.data ||
+    event.isComposing ||
+    !event.cancelable
+  )
+    return false;
+  event.preventDefault();
+  view.dispatch(view.state.tr.insertText(event.data).scrollIntoView());
+  return true;
 }
 
-export const enterBody: Command = ({ doc, selection, tr }, dispatch) => {
-  if (
-    selection.$from.parent.type !== schema.nodes.title ||
-    !selection.$from.sameParent(selection.$to)
-  )
-    return false;
-  dispatch?.(tr.setSelection(bodyStart(doc)).scrollIntoView());
-  return true;
-};
-
-export const backToTitle: Command = ({ doc, selection, tr }, dispatch) => {
-  const end = doc.child(0).nodeSize;
-  if (
-    !selection.empty ||
-    selection.from !== end + 1 ||
-    !selection.$from.parent.isTextblock
-  )
-    return false;
-  dispatch?.(
-    tr.setSelection(TextSelection.create(doc, end - 1)).scrollIntoView()
-  );
-  return true;
-};
+// ProseMirror reuses immutable nodes for unchanged blocks. A weak cache per
+// editor mount shares their JSON without keeping discarded blocks alive.
+export function createPageFields() {
+  const blocks = new WeakMap<Node, DocumentContent>();
+  return (page: Node) => {
+    const content = page.children.map((block) => {
+      let json = blocks.get(block);
+      if (!json) {
+        json = block.toJSON() as DocumentContent;
+        blocks.set(block, json);
+      }
+      return json;
+    });
+    return { content: { type: page.type.name, content } };
+  };
+}

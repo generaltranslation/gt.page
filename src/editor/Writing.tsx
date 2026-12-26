@@ -1,310 +1,285 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react';
 import {
   X,
-  SlidersHorizontal,
   ArrowLeft,
-  ChevronDown,
   ChevronRight,
-  ChevronLeft,
-  Plus,
-  Trash2,
+  ChevronDown,
   Check,
   Settings2,
-  Pencil,
-} from 'lucide-react'
-import { checks } from './checks'
-import type { PageProps } from './Page'
-import type { Report, Rule, Settings } from '../grading/index.ts'
+} from 'lucide-react';
+import {
+  builtInChecks,
+  markStyle,
+  readingTargets,
+  writingChecks,
+  type WritingCheck,
+} from './checks';
+import { countMessage, formatMessage, formatNumber } from './locale.ts';
+import { editor, writing } from './messages.en-US.ts';
+import { Picker, Popover } from './Surfaces';
+import type { PageProps } from './Page';
+import type { Report, Settings } from '../grading/document.ts';
 
-type Props = PageProps & {
-  report: Report
-  selected?: number
-  select: (i: number) => void
-  clear: () => void
-  replace: () => void
+type Props = Pick<PageProps, 'settings' | 'onSettings'> & {
+  report: Report | undefined;
+  select: (i: number) => void;
+};
+
+function focusTarget(target: HTMLElement | null) {
+  target?.focus();
 }
 
-export default function Writing({
-  report,
-  settings,
-  onSettings,
-  selected,
-  select,
-  clear,
-  replace,
-  onPanel,
-}: Props) {
-  const [mode, setMode] = useState<'main' | 'rules'>('main')
-  const [draft, setDraft] = useState<Rule>()
-  const { target, disabled, rules } = settings
-  const { issues, score } = report
-  const active = selected === undefined ? undefined : issues[selected]
-  const labels = Object.keys(checks)
+function readability(score: number) {
+  if (!score) return { color: 'var(--subtle)', level: '' };
+  if (score >= 14) return { color: '#e7674d', level: writing.difficult };
+  if (score >= 10) return { color: '#eaa23c', level: writing.moderate };
+  return {
+    color: '#2c946f',
+    level: score < 6 ? writing.veryEasy : writing.easy,
+  };
+}
+
+export function Writing({ report, settings, onSettings, select }: Props) {
+  const id = useId();
+  const popup = useRef<HTMLElement>(null);
+  const [mode, setMode] = useState<'main' | 'rules'>('main');
+  const [expanded, setExpanded] = useState<string>();
+  const { target, disabled, rules } = settings;
+  const score = report?.score ?? 0;
+  const failures = report?.ruleErrors?.length ?? 0;
+  const issues = report?.issues;
   const groups = useMemo(() => {
-    const matches = new Map<string, number[]>()
+    if (!issues) return [];
+    const matches = new Map<string, [number, ...number[]]>();
     issues.forEach(({ type }, i) => {
-      if (!matches.has(type)) matches.set(type, [])
-      matches.get(type)!.push(i)
-    })
-    return Object.keys(checks)
-      .filter((type) => matches.has(type))
-      .map((type) => ({ type, indices: matches.get(type)! }))
-  }, [issues])
-  useEffect(() => {
-    if (selected !== undefined) setMode('main')
-  }, [selected])
+      const indices = matches.get(type);
+      if (indices) indices.push(i);
+      else matches.set(type, [i]);
+    });
+    return writingChecks(rules).flatMap((check) => {
+      const indices = matches.get(check.id);
+      return indices ? [{ check, indices }] : [];
+    });
+  }, [issues, rules]);
   function set(patch: Partial<Settings>) {
-    onSettings({ ...settings, ...patch })
+    onSettings({ ...settings, ...patch });
   }
   function toggle(type: string) {
     set({
-      disabled: disabled.includes(type) ? disabled.filter((d) => d !== type) : [...disabled, type],
-    })
+      disabled: disabled.includes(type)
+        ? disabled.filter((d) => d !== type)
+        : [...disabled, type],
+    });
   }
-  const gradeColor = score >= 14 ? '#e7674d' : score >= 10 ? '#eaa23c' : '#2c946f'
+  function toggleRow({ id: type, name, description, color }: WritingCheck) {
+    const enabled = !disabled.includes(type);
+    const failed = enabled && report?.ruleErrors?.includes(type);
+    const details = color ? id + '-' + type : undefined;
+    return (
+      <label key={type} className='rule-toggle'>
+        <span className={'swatch gt-' + type} style={markStyle(color)} />
+        <span>
+          {name}
+          {details && (
+            <span className='rule-details' id={details}>
+              {description}
+              {failed && <strong>{writing.ruleError}</strong>}
+            </span>
+          )}
+        </span>
+        <input
+          ref={type === rules?.[0]?.id ? focusTarget : undefined}
+          type='checkbox'
+          role='switch'
+          aria-label={name}
+          aria-describedby={details}
+          checked={enabled}
+          aria-checked={enabled}
+          onChange={() => toggle(type)}
+        />
+      </label>
+    );
+  }
+  const { color, level } = readability(score);
+  const grade = formatMessage(writing.grade, { score: score || '—' });
+  const label = score
+    ? formatMessage(writing.indicator, { grade, level })
+    : writing.readability;
   return (
-    <aside className="writing" aria-label="Writing analysis">
-      <header>
-        {mode === 'rules' && (
-          <button
-            aria-label="Back"
-            onClick={() => {
-              if (draft) setDraft(undefined)
-              else setMode('main')
-            }}
-          >
-            <ArrowLeft size={16} />
-          </button>
-        )}
-        <h2>{mode === 'main' ? 'Writing' : draft ? 'Phrase rule' : 'Writing rules'}</h2>
-        {mode === 'main' && (
-          <button
-            aria-label="Writing settings"
-            title="Writing settings"
-            onClick={() => setMode('rules')}
-          >
-            <SlidersHorizontal size={16} />
-          </button>
-        )}
-        <button
-          aria-label="Close writing analysis"
-          title="Hide writing analysis"
-          onClick={() => onPanel(false)}
-        >
-          <X size={17} />
-        </button>
-      </header>
-      <div className="writing-scroll">
-        {mode === 'main' ? (
-          <>
-            <section className="metrics">
-              <div className="aside-label">Readability</div>
-              <div className="readout">
-                <strong>Grade {score || '—'}</strong>
-                <span style={{ color: gradeColor }}>
-                  {!score
-                    ? ''
-                    : score < 6
-                      ? 'Very easy'
-                      : score < 10
-                        ? 'Easy'
-                        : score < 14
-                          ? 'Moderate'
-                          : 'Difficult'}
-                </span>
-              </div>
-              <div className="gauge" aria-hidden="true">
-                {Array.from({ length: 18 }, (_, i) => (
-                  <i key={i} style={i < score ? { backgroundColor: gradeColor } : undefined} />
-                ))}
-              </div>
-              <div className="range">
-                <span>1</span>
-                <span>18</span>
-              </div>
-            </section>
-            <section>
-              <div className="aside-label row-between">
-                Suggestions <span className="tally">{issues.length}</span>
-              </div>
-              {groups.length === 0 && (
-                <p className="quiet">
-                  <Check size={14} /> No suggestions right now.
-                </p>
-              )}
-              {groups.map(({ type, indices }) => {
-                const expanded = active?.type === type
-                return (
-                  <div className="check-type" key={type}>
-                    <button
-                      className="group-label"
-                      aria-expanded={expanded}
-                      onClick={() => (expanded ? clear() : select(indices[0]))}
-                    >
-                      <span className={'swatch gt-' + type} />
-                      <span>{checks[type][0]}</span>
-                      <span className="tally">{indices.length}</span>
-                      {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                    </button>
-                    {expanded && (
-                      <div className="finding">
-                        <strong>“{active.text}”</strong>
-                        <p>{active.message || checks[type][1]}</p>
-                        {active.replacement && (
-                          <button className="dark-button" onClick={replace}>
-                            Use “{active.replacement}”
-                          </button>
-                        )}
-                        <div className="find-nav">
-                          {indices.length > 1 && (
-                            <>
-                              <button
-                                aria-label="Previous match"
-                                onClick={() =>
-                                  select(
-                                    indices[
-                                      (indices.indexOf(selected!) + indices.length - 1) %
-                                        indices.length
-                                    ],
-                                  )
-                                }
-                              >
-                                <ChevronLeft size={14} />
-                              </button>
-                              {indices.indexOf(selected!) + 1} / {indices.length}
-                              <button
-                                aria-label="Next match"
-                                onClick={() =>
-                                  select(indices[(indices.indexOf(selected!) + 1) % indices.length])
-                                }
-                              >
-                                <ChevronRight size={14} />
-                              </button>
-                            </>
-                          )}
-                          <button className="skip" onClick={() => toggle(type)}>
-                            Turn off rule
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </section>
-            <section className="manage">
-              <button onClick={() => setMode('rules')}>
-                <Settings2 size={15} /> Manage rules
-              </button>
-            </section>
-          </>
-        ) : draft ? (
-          <form
-            className="phrase"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!draft.phrase.trim()) return
-              set({
-                rules: [
-                  ...rules.filter((r) => r.id !== draft.id),
-                  { ...draft, phrase: draft.phrase.trim() },
-                ],
-                disabled: disabled.filter((x) => x !== 'custom'),
-              })
-              setDraft(undefined)
-              setMode('main')
-            }}
-          >
-            <label>
-              Flag this phrase
-              <input
-                autoFocus
-                required
-                value={draft.phrase}
-                placeholder="In order to"
-                onChange={(e) => setDraft({ ...draft, phrase: e.target.value })}
-              />
-            </label>
-            <label>
-              Suggest instead
-              <input
-                value={draft.replacement}
-                placeholder="To"
-                onChange={(e) => setDraft({ ...draft, replacement: e.target.value })}
-              />
-            </label>
-            <label>
-              Explanation
-              <textarea
-                value={draft.message}
-                placeholder="Use the shorter form."
-                onChange={(e) => setDraft({ ...draft, message: e.target.value })}
-              />
-            </label>
-            <button className="dark-button" disabled={!draft.phrase.trim()}>
-              Save rule
+    <div className='doc-stats' inert={!report}>
+      {report && (
+        <span className='word-count'>
+          {countMessage(report.words, editor.words)}
+        </span>
+      )}
+      <button
+        type='button'
+        className='grade-button'
+        popoverTarget={id}
+        aria-label={label}
+        title={label}
+      >
+        <i aria-hidden='true' style={{ backgroundColor: color }} />
+        <span className='grade-label'>
+          {score ? grade : writing.readability}
+        </span>
+        <span className='grade-compact'>
+          {score ? formatNumber(score) : '—'}
+        </span>
+        <ChevronDown size={14} />
+      </button>
+      <Popover
+        className='writing'
+        id={id}
+        ref={popup}
+        aria-label={writing.analysis}
+        onDismiss={() => {
+          setMode('main');
+          setExpanded(undefined);
+        }}
+      >
+        <header className={mode === 'main' ? 'readability-header' : undefined}>
+          {mode === 'rules' && (
+            <button
+              type='button'
+              aria-label={writing.back}
+              onClick={() => setMode('main')}
+            >
+              <ArrowLeft size={16} />
             </button>
-          </form>
-        ) : (
-          <>
-            <section className="rule-set">
-              <label className="aside-label" htmlFor="target">
-                Reading target
-              </label>
-              <select
-                id="target"
-                value={target}
-                onChange={(e) => set({ target: e.target.value as Settings['target'] })}
-              >
-                <option value="ACCESSIBLE">Accessible</option>
-                <option value="NORMAL">General</option>
-                <option value="TECHNICAL">Technical</option>
-              </select>
-            </section>
-            <section>
-              <div className="aside-label">My phrases</div>
-              {rules.map((r) => (
-                <div className="rule-row" key={r.id}>
-                  <button onClick={() => setDraft(r)}>
-                    {r.phrase} <Pencil size={13} />
-                  </button>
-                  <button
-                    aria-label={'Delete ' + r.phrase}
-                    onClick={() => set({ rules: rules.filter((v) => v.id !== r.id) })}
-                  >
-                    <Trash2 size={14} />
-                  </button>
+          )}
+          <h2>{mode === 'main' ? writing.readability : writing.rules}</h2>
+          <button
+            type='button'
+            aria-label={writing.close}
+            popoverTarget={id}
+            popoverTargetAction='hide'
+          >
+            <X size={16} />
+          </button>
+        </header>
+        <div className='writing-scroll' key={mode}>
+          {mode === 'main' ? (
+            <>
+              <section className='metrics'>
+                <div className='readout'>
+                  <strong>{report && grade}</strong>
+                  <span style={{ color }}>{level}</span>
                 </div>
-              ))}
-              <button
-                className="add-rule"
-                onClick={() =>
-                  setDraft({ id: crypto.randomUUID(), phrase: '', replacement: '', message: '' })
-                }
-              >
-                <Plus size={15} /> Add phrase rule
-              </button>
-            </section>
-            <section className="rule-set">
-              <div className="aside-label">Checks</div>
-              {labels
-                .filter((t) => t !== 'custom' || rules.length > 0)
-                .map((type) => (
-                  <label key={type} className="rule-toggle">
-                    <span className={'swatch gt-' + type} />
-                    {checks[type][0]}
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      checked={!disabled.includes(type)}
-                      onChange={() => toggle(type)}
+                <div className='gauge' aria-hidden='true'>
+                  {Array.from({ length: 18 }, (_, i) => (
+                    <i
+                      key={i}
+                      style={i < score ? { backgroundColor: color } : undefined}
                     />
-                  </label>
-                ))}
-            </section>
-          </>
-        )}
-      </div>
-    </aside>
-  )
+                  ))}
+                </div>
+                <div className='range'>
+                  <span>{formatNumber(1)}</span>
+                  <span>{formatNumber(18)}</span>
+                </div>
+              </section>
+              <section>
+                <div className='aside-label row-between'>
+                  {writing.suggestions}
+                  {issues && (
+                    <span className='tally'>{formatNumber(issues.length)}</span>
+                  )}
+                </div>
+                {failures > 0 && (
+                  <output className='quiet'>
+                    {countMessage(failures, writing.ruleErrors)}
+                  </output>
+                )}
+                {report && !failures && groups.length === 0 && (
+                  <p className='quiet'>
+                    <Check size={14} /> {writing.noSuggestions}
+                  </p>
+                )}
+                {groups.map(({ check: { id: type, name, color }, indices }) => {
+                  const open = expanded === type;
+                  return (
+                    <div key={type}>
+                      <button
+                        type='button'
+                        className='group-label'
+                        aria-expanded={open}
+                        onClick={() => setExpanded(open ? undefined : type)}
+                      >
+                        <span
+                          className={'swatch gt-' + type}
+                          style={markStyle(color)}
+                        />
+                        <span>{name}</span>
+                        <span className='tally'>
+                          {formatNumber(indices.length)}
+                        </span>
+                        {open ? (
+                          <ChevronDown size={14} />
+                        ) : (
+                          <ChevronRight size={14} />
+                        )}
+                      </button>
+                      {open &&
+                        issues &&
+                        indices.map((index) => (
+                          <button
+                            type='button'
+                            className='match-link'
+                            key={index}
+                            title={writing.show}
+                            onClick={() => {
+                              popup.current?.hidePopover();
+                              select(index);
+                            }}
+                          >
+                            {formatMessage(writing.match, {
+                              text: issues[index]!.text,
+                            })}
+                          </button>
+                        ))}
+                    </div>
+                  );
+                })}
+              </section>
+              <section className='manage'>
+                <button type='button' onClick={() => setMode('rules')}>
+                  <Settings2 size={16} /> {writing.manage}
+                </button>
+              </section>
+            </>
+          ) : (
+            <>
+              <section>
+                <div className='aside-label'>{writing.customRules}</div>
+                {rules?.length ? (
+                  rules.map(toggleRow)
+                ) : (
+                  <p className='rule-details'>{writing.customHint}</p>
+                )}
+              </section>
+              <section>
+                <label className='aside-label' htmlFor='target'>
+                  {writing.readingTarget}
+                </label>
+                <Picker
+                  id='target'
+                  ref={rules?.length ? undefined : focusTarget}
+                  value={target}
+                  options={readingTargets}
+                  onChange={(e) =>
+                    set({ target: e.target.value as Settings['target'] })
+                  }
+                />
+              </section>
+              <section>
+                <div className='aside-label'>{writing.checks}</div>
+                {builtInChecks.map(toggleRow)}
+              </section>
+            </>
+          )}
+        </div>
+      </Popover>
+    </div>
+  );
 }

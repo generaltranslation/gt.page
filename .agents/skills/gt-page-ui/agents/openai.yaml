@@ -1,0 +1,4 @@
+interface:
+  display_name: "gt.page UI"
+  short_description: "Match GT icons, menus and sidebars on gt.page"
+  default_prompt: "Use $gt-page-ui to build gt.page controls with GT icons, compact highlighted selections, shared motion and keyboard behavior."

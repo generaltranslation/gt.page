@@ -1,6 +1,13 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-router'
-import baseStyle from '../host.css?url'
-import pageStyle from '../editor/page.css?url'
+import {
+  createRootRoute,
+  HeadContent,
+  Outlet,
+  Scripts,
+} from '@tanstack/react-router';
+import { locale } from '../editor/locale';
+import baseStyle from '../workspace/host.css?url';
+import surfaceStyle from '../editor/surfaces.css?url';
+import pageStyle from '../editor/page.css?url';
 export const Route = createRootRoute({
   head: () => ({
     meta: [
@@ -14,15 +21,16 @@ export const Route = createRootRoute({
         rel: 'preload',
         as: 'font',
         type: 'font/woff2',
-        href: 'https://generaltranslation.com/_next/static/immutable/media/KatagamiText-s.p.0pcx5ymlqbm5x.woff2',
+        href: '/fonts/KatagamiText-s.p.0pcx5ymlqbm5x.woff2',
         crossOrigin: 'anonymous',
       },
       { rel: 'stylesheet', href: baseStyle },
       { rel: 'stylesheet', href: pageStyle },
+      { rel: 'stylesheet', href: surfaceStyle },
     ],
   }),
   component: () => (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <head>
         <HeadContent />
         <script
@@ -37,4 +45,4 @@ export const Route = createRootRoute({
       </body>
     </html>
   ),
-})
+});

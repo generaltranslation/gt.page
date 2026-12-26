@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type SyntheticEvent } from 'react';
 import {
   Bold,
   Italic,
@@ -12,270 +12,362 @@ import {
   TextQuote,
   CodeXml,
   ImagePlus,
-  ChevronDown,
   Minus,
+  Plus,
   Check,
   Unlink,
-} from 'lucide-react'
-import { toggleMark, setBlockType, wrapIn, lift } from 'prosemirror-commands'
-import { wrapInList, liftListItem } from 'prosemirror-schema-list'
-import { redo, undo } from 'prosemirror-history'
-import { TextSelection, type Command, type EditorState } from 'prosemirror-state'
-import type { EditorView } from 'prosemirror-view'
-import { schema } from './schema'
+} from 'lucide-react';
+import { toggleMark, wrapIn, lift } from 'prosemirror-commands';
+import { wrapInList, liftListItem } from 'prosemirror-schema-list';
+import { redo, undo } from 'prosemirror-history';
+import {
+  TextSelection,
+  type Command,
+  type EditorState,
+} from 'prosemirror-state';
+import type { EditorView } from 'prosemirror-view';
+import {
+  isFontSize,
+  maxFontSize,
+  minFontSize,
+  schema,
+  type MarkName,
+  type NodeName,
+} from './schema';
+import { focusInput, Picker } from './Surfaces';
+import { EditorMenu } from './EditorMenu';
+import { selectedLink } from './context';
+import { editor, toolbar } from './messages.en-US.ts';
+import { textStylePicker } from './textStyle';
+import { changeFontSize, selectedFontSize } from './fontSize';
+import { formatMessage } from './locale';
 
-function active(state: EditorState, name: string) {
-  const { from, to, empty, $from } = state.selection
-  const mark = schema.marks[name]
+const sizes = [
+  8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 30, 36, 48, 60, 72, 96,
+].map((value) => ({ value, label: String(value) }));
+const sizeHint = formatMessage(toolbar.fontSizeRange, {
+  min: minFontSize,
+  max: maxFontSize,
+});
+
+function active(state: EditorState, name: MarkName | NodeName) {
+  const { from, to, empty, $from } = state.selection;
+  const mark = schema.marks[name];
   if (mark)
     return empty
       ? !!mark.isInSet(state.storedMarks || $from.marks())
-      : state.doc.rangeHasMark(from, to, mark)
-  for (let i = $from.depth; i; i--) if ($from.node(i).type === schema.nodes[name]) return true
-  return false
+      : state.doc.rangeHasMark(from, to, mark);
+  for (let i = $from.depth; i; i--)
+    if ($from.node(i).type === schema.nodes[name]) return true;
+  return false;
 }
 
-export default function Toolbar({ view }: { view: EditorView }) {
-  const { state } = view
-  const [editLink, setEditLink] = useState(false)
-  const [url, setUrl] = useState('')
-  const [error, setError] = useState('')
-  const image = useRef<HTMLInputElement>(null)
+export function Toolbar({
+  view,
+  onIssue,
+  linked,
+}: {
+  view: EditorView;
+  onIssue: (index: number) => void;
+  linked?: boolean;
+}) {
+  const { state } = view;
+  const size = selectedFontSize(view);
+  const [editLink, setEditLink] = useState(false);
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
+  const image = useRef<HTMLInputElement>(null);
   const open = () => {
-    setError('')
-    const { $from, empty } = state.selection
-    const link = schema.marks.link.isInSet($from.nodeAfter?.marks || $from.marks())
-    if (link && empty) {
-      // A link can extend across several text nodes with different formatting.
-      let start = $from.index(),
-        end = start + 1
-      while (start > 0 && link.isInSet($from.parent.child(start - 1).marks)) start--
-      while (end < $from.parent.childCount && link.isInSet($from.parent.child(end).marks)) end++
+    setError('');
+    const link = selectedLink(state.selection);
+    if (link) {
       view.dispatch(
         state.tr.setSelection(
-          TextSelection.create(state.doc, $from.posAtIndex(start), $from.posAtIndex(end)),
-        ),
-      )
+          TextSelection.create(state.doc, link.from, link.to)
+        )
+      );
     }
-    setUrl(link ? link.attrs.href : '')
-    setEditLink(true)
-  }
+    setUrl(link?.href ?? '');
+    setEditLink(true);
+  };
   function run(cmd: Command) {
-    view.focus()
-    cmd(view.state, view.dispatch, view)
+    view.focus();
+    cmd(view.state, view.dispatch, view);
+  }
+  function closeLink() {
+    setEditLink(false);
+    view.focus();
+  }
+  // Enter clicks the default button even in Preview, where the sandbox blocks
+  // form submission before the submit event can fire.
+  function applyLink(event: SyntheticEvent) {
+    event.preventDefault();
+    link();
   }
   function link(remove = false) {
-    const { from, to } = view.state.selection
-    const href = /^(https?:\/\/|mailto:)/i.test(url.trim()) ? url.trim() : 'https://' + url.trim()
+    const { from, to } = view.state.selection;
+    const href = /^(https?:\/\/|mailto:)/i.test(url.trim())
+      ? url.trim()
+      : 'https://' + url.trim();
     if (!remove) {
       try {
-        const parsed = new URL(href)
-        if (!/^(https?:|mailto:)$/.test(parsed.protocol)) throw Error()
+        const parsed = new URL(href);
+        if (!/^(https?:|mailto:)$/.test(parsed.protocol)) throw Error();
       } catch {
-        setError('Enter a valid URL.')
-        return
+        setError(toolbar.invalidUrl);
+        return;
       }
     }
-    const tr = view.state.tr
-    if (!remove && from === to) tr.insertText(url.trim(), from)
-    tr.removeMark(from, to, schema.marks.link)
+    const tr = view.state.tr;
+    if (!remove && from === to) tr.insertText(url.trim(), from);
+    tr.removeMark(from, to, schema.marks.link);
     if (!remove)
       tr.addMark(
         from,
         to === from ? from + url.trim().length : to,
-        schema.marks.link.create({ href }),
-      )
-    view.dispatch(tr.scrollIntoView())
-    setEditLink(false)
-    view.focus()
+        schema.marks.link.create({ href })
+      );
+    view.dispatch(tr.scrollIntoView());
+    closeLink();
   }
   function insertImage(file: File) {
     if (
-      !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) ||
+      !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(
+        file.type
+      ) ||
       file.size > 8_000_000
     ) {
-      setError('Choose a PNG, JPG, WebP or GIF under 8 MB.')
-      return
+      setError(toolbar.invalidImage);
+      return;
     }
-    const reader = new FileReader()
+    const reader = new FileReader();
     reader.onload = () => {
-      if (view.isDestroyed) return
+      if (view.isDestroyed) return;
       view.dispatch(
         view.state.tr
-          .replaceSelectionWith(schema.nodes.image.create({ src: reader.result, alt: file.name }))
-          .scrollIntoView(),
-      )
-      view.focus()
-    }
-    reader.readAsDataURL(file)
+          .replaceSelectionWith(
+            schema.nodes.image.create({ src: reader.result, alt: file.name })
+          )
+          .scrollIntoView()
+      );
+      view.focus();
+    };
+    reader.readAsDataURL(file);
   }
-  const parent = state.selection.$from.parent
-  const titleOnly =
-    parent.type === schema.nodes.title && state.selection.$from.sameParent(state.selection.$to)
-  const level = titleOnly
-    ? 'title'
-    : parent.type === schema.nodes.heading
-      ? parent.attrs.level
-      : parent.type === schema.nodes.code_block
-        ? 'code'
-        : 0
   function button(
     title: string,
     Icon: typeof Bold,
-    command: Command | string,
+    command: Command | Exclude<MarkName, 'link' | 'font_size'>,
     isActive?: boolean,
-    disabled?: boolean,
+    disabled?: boolean
   ) {
     return (
       <button
-        type="button"
+        type='button'
         key={title}
         aria-label={title}
         title={title}
-        disabled={disabled ?? titleOnly}
+        disabled={disabled}
         aria-pressed={isActive}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() =>
-          typeof command === 'string' ? run(toggleMark(schema.marks[command])) : run(command)
+          typeof command === 'string'
+            ? run(toggleMark(schema.marks[command]))
+            : run(command)
         }
       >
-        <Icon size={16} strokeWidth={1.85} />
+        <Icon size={16} />
       </button>
-    )
+    );
   }
-  function list(name: string) {
+  function list(name: 'bullet_list' | 'ordered_list') {
     return active(state, name)
       ? liftListItem(schema.nodes.list_item)
-      : wrapInList(schema.nodes[name])
+      : wrapInList(schema.nodes[name]);
   }
   return (
-    <div className="toolbar-frame">
-      <div className="toolbar" role="toolbar" aria-label="Formatting">
-        {button('Undo (⌘Z)', Undo2, undo, undefined, !undo(state))}
-        {button('Redo (⇧⌘Z)', Redo2, redo, undefined, !redo(state))}
+    <div className='toolbar-frame'>
+      <div className='toolbar' role='toolbar' aria-label={toolbar.formatting}>
+        {button(toolbar.undo, Undo2, undo, undefined, !undo(state))}
+        {button(toolbar.redo, Redo2, redo, undefined, !redo(state))}
         <i />
-        <label className="block-picker">
-          <select
-            aria-label="Text style"
-            disabled={titleOnly}
-            value={level}
-            onChange={(e) => {
-              const kind = e.target.value
-              if (kind === 'code') run(setBlockType(schema.nodes.code_block))
-              else
-                run(
-                  +kind
-                    ? setBlockType(schema.nodes.heading, { level: +kind })
-                    : setBlockType(schema.nodes.paragraph),
-                )
-            }}
-          >
-            {titleOnly && <option value="title">Title</option>}
-            <option value={0}>Normal text</option>
-            {[1, 2, 3, 4, 5, 6].map((n) => (
-              <option key={n} value={n}>
-                Heading {n}
-              </option>
-            ))}
-            <option value="code">Code block</option>
-          </select>
-          <ChevronDown size={13} />
-        </label>
-        <i />
-        {button('Bold (⌘B)', Bold, 'strong', active(state, 'strong'))}
-        {button('Italic (⌘I)', Italic, 'em', active(state, 'em'))}
-        {button('Underline (⌘U)', Underline, 'underline', active(state, 'underline'))}
-        {button('Strikethrough', Strikethrough, 'strike', active(state, 'strike'))}
-        <i />
-        {button(
-          'Link',
-          Link2,
-          () => {
-            open()
-            return true
-          },
-          active(state, 'link'),
-        )}
-        {button('Insert image', ImagePlus, () => {
-          image.current?.click()
-          return true
-        })}
-        <input
-          hidden
-          ref={image}
-          aria-label="Choose image"
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            if (file) insertImage(file)
-            e.target.value = ''
-          }}
+        <Picker
+          className='block-picker'
+          aria-label={toolbar.textStyle}
+          {...textStylePicker(view, linked)}
         />
         <i />
-        {button('Bulleted list', List, list('bullet_list'), active(state, 'bullet_list'))}
-        {button('Numbered list', ListOrdered, list('ordered_list'), active(state, 'ordered_list'))}
         {button(
-          'Block quote',
-          TextQuote,
-          active(state, 'blockquote') ? lift : wrapIn(schema.nodes.blockquote),
-          active(state, 'blockquote'),
+          toolbar.decreaseFontSize,
+          Minus,
+          changeFontSize('decrease'),
+          undefined,
+          size === undefined || size === minFontSize
         )}
-        {button('Inline code', CodeXml, 'code', active(state, 'code'))}
-        {button('Divider', Minus, () => {
-          view.dispatch(
-            view.state.tr
-              .replaceSelectionWith(schema.nodes.horizontal_rule.create())
-              .scrollIntoView(),
-          )
-          return true
-        })}
+        <Picker
+          editable
+          className='size-picker'
+          aria-label={toolbar.fontSize}
+          disabled={size === undefined}
+          value={size ?? ''}
+          options={sizes}
+          validate={isFontSize}
+          hint={sizeHint}
+          onChange={(pt) => changeFontSize(pt)(view.state, view.dispatch, view)}
+          onDismiss={() => view.focus()}
+        />
+        {button(
+          toolbar.increaseFontSize,
+          Plus,
+          changeFontSize('increase'),
+          undefined,
+          size === undefined || size === maxFontSize
+        )}
+        <i />
+        {button(toolbar.bold, Bold, 'strong', active(state, 'strong'))}
+        {button(toolbar.italic, Italic, 'em', active(state, 'em'))}
+        {button(
+          toolbar.underline,
+          Underline,
+          'underline',
+          active(state, 'underline')
+        )}
+        {button(
+          toolbar.strike,
+          Strikethrough,
+          'strike',
+          active(state, 'strike')
+        )}
+        <i />
+        {button(
+          toolbar.link,
+          Link2,
+          () => {
+            open();
+            return true;
+          },
+          active(state, 'link')
+        )}
+        {!linked && (
+          <>
+            <button
+              type='button'
+              aria-label={toolbar.insertImage}
+              title={toolbar.insertImage}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                view.focus();
+                image.current?.click();
+              }}
+            >
+              <ImagePlus size={16} />
+            </button>
+            <input
+              hidden
+              ref={image}
+              aria-label={toolbar.chooseImage}
+              type='file'
+              accept='image/png,image/jpeg,image/webp,image/gif'
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) insertImage(file);
+                e.target.value = '';
+              }}
+            />
+          </>
+        )}
+        <i />
+        {button(
+          toolbar.bulletList,
+          List,
+          list('bullet_list'),
+          active(state, 'bullet_list')
+        )}
+        {button(
+          toolbar.numberedList,
+          ListOrdered,
+          list('ordered_list'),
+          active(state, 'ordered_list')
+        )}
+        {!linked && (
+          <>
+            {button(
+              toolbar.blockQuote,
+              TextQuote,
+              active(state, 'blockquote')
+                ? lift
+                : wrapIn(schema.nodes.blockquote),
+              active(state, 'blockquote')
+            )}
+            {button(toolbar.inlineCode, CodeXml, 'code', active(state, 'code'))}
+            {button(toolbar.divider, Minus, () => {
+              view.dispatch(
+                view.state.tr
+                  .replaceSelectionWith(schema.nodes.horizontal_rule.create())
+                  .scrollIntoView()
+              );
+              return true;
+            })}
+          </>
+        )}
       </div>
+      <EditorMenu
+        view={view}
+        onIssue={onIssue}
+        onLink={open}
+        onOpen={() => {
+          setEditLink(false);
+          setError('');
+        }}
+        onError={setError}
+      />
       {editLink && (
         <form
-          className="linkbar"
-          onSubmit={(e) => {
-            e.preventDefault()
-            link()
+          className='linkbar'
+          onKeyDownCapture={(e) => {
+            if (e.key === 'Enter' && e.repeat) e.preventDefault();
+            if (e.key === 'Escape' && !e.nativeEvent.isComposing) closeLink();
           }}
+          onSubmit={applyLink}
         >
           <input
-            autoFocus
-            placeholder="Paste a URL"
+            ref={focusInput}
+            placeholder={toolbar.pasteUrl}
             value={url}
-            aria-label="Link address"
+            aria-label={toolbar.linkAddress}
             onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                setEditLink(false)
-                view.focus()
-              }
-            }}
           />
-          <button aria-label="Apply link" disabled={!url.trim()}>
+          <button
+            type='submit'
+            aria-label={toolbar.applyLink}
+            disabled={!url.trim()}
+            onClick={applyLink}
+          >
             <Check size={16} />
           </button>
           {!state.selection.empty && active(state, 'link') && (
-            <button aria-label="Remove link" type="button" onClick={() => link(true)}>
+            <button
+              aria-label={editor.removeLink}
+              type='button'
+              onClick={() => link(true)}
+            >
               <Unlink size={16} />
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              setEditLink(false)
-              view.focus()
-            }}
-          >
-            Cancel
+          <button type='button' onClick={closeLink}>
+            {editor.cancel}
           </button>
         </form>
       )}
       {error && (
-        <button className="inline-error" onClick={() => setError('')}>
+        <button
+          type='button'
+          className='inline-error'
+          onClick={() => setError('')}
+        >
           {error} ×
         </button>
       )}
     </div>
-  )
+  );
 }

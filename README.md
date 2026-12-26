@@ -1,6 +1,6 @@
 # gt.page
 
-A browser-based writing editor with live readability feedback and an editable TypeScript codebase. This private v0 runs locally.
+A browser-based word processor with live readability feedback and an editable TypeScript codebase. This private v0 runs locally.
 
 ## Run it
 
@@ -19,54 +19,92 @@ Open [gt.page locally](http://127.0.0.1:3010/). The dependency `link:../gt-grade
 
 ## Try it
 
-- Drag the inside edge of **Library**, **Customize**, or **Writing** to resize it. The browser remembers each width separately. Double-click an edge to restore its automatic width. With the divider focused, use the arrow keys to resize or Enter to reset.
-- Open **The shape of language**. Click a highlighted phrase or a suggestion in **Writing**. Use **Manage rules** to switch reading targets, toggle individual checks or add a phrase with a suggested replacement.
-- Click **New document**, type a title and press Enter. Use the formatting toolbar or standard bold, italic, underline and undo shortcuts. Search titles and text with ⌘K or Ctrl+K.
-- Use **Version history** to save up to 25 manual snapshots per document. Restoring a snapshot first saves your current draft. **Export → gt.page (.json)** makes a backup you can import as a new document. Markdown (.md), HTML and plain text are available for sharing. Markdown exports embed images at the end of the file. Some viewers block embedded images or HTML underlining.
-- Open **Customize** and select **ChatGPT**, **Claude** or **Other AI tools** in the **AI tool** menu. Ask for a change and try it on the sample. You can refine it in chat, inspect the edited files, or edit **Source** directly. **Keep changes** saves the custom editor locally. **Discard** returns to the last saved version. [Safe mode](http://127.0.0.1:3010/?safe=1) skips your custom build.
+- Choose **Connect Google Docs** in the Library, sign in with Google and pick a document from Drive. You can edit the same paragraph as another writer. Supported edits save automatically to the original. Wait for **Saved to Google** before closing the browser tab. Local documents still save automatically on this device. The app owner [configures Google access once](GOOGLE.md).
+- Choose **Connect ChatGPT** in the Library. Add a request in the desktop app and send it. Keep the original gt.page tab open.
+- Drag a row in **Documents** to reorder it. On touchscreens, drag the grip beside the name. With a document button focused, press Alt (Option on Mac) and ↑ or ↓ to move it. The browser remembers your order.
+- Start typing on the blank page or click **New document**. To make a title, select text in a paragraph or place the caret on an empty line, then choose **Normal text → Title**. Press Enter at the end of a title to continue in normal text.
+- Select text or place the caret where you want to type. Click **Font size** beside the text style to choose a preset or type a point size and press Enter. Use **−** or **+** to change each size by one point. For the keyboard shortcuts, hold ⌘ + Shift (Ctrl + Shift on Windows and Linux) and press comma to shrink or period to enlarge.
+- To name the file, choose **Untitled → Rename**. The name stays off the page.
+- Drag the inside edge of **Library** to resize it. The browser remembers the width. Double-click the edge to restore its automatic width. With the divider focused, use the arrow keys to resize or Enter to reset.
+- Open **The shape of language**. Click a highlight to see its writing suggestion beside the text. Nearby suggestions stack in document order. On small screens the cards appear below the document. Choose the readability indicator at the top right, then **Manage rules** to change the reading target or toggle checks.
+- Right-click a word, selection, link, image or writing highlight for editing actions. Press Shift+F10 to open the menu from the keyboard. Hold Shift while right-clicking for the browser’s own menu, including spelling suggestions.
+- Use the arrow keys to move through menus and saved versions. In a dialog, Enter runs the primary action, including **Delete**. Tab to choose a different action or press Escape to cancel.
+- Use **Version history** to save up to 25 manual snapshots per document. Restoring a snapshot first saves your current draft.
+- Ask ChatGPT to preview a change, refine it and say “keep it” or “discard it.” The preview also includes **Keep changes** and **Discard**. A saved build applies to local documents you open in this browser. Google documents use the built-in editor.
 
-## Customize with AI
+## Change the editor through chat
 
-Run the app on `http://127.0.0.1:3010`. Try “Add a gt-grader check for the phrase ‘at this point in time’ and suggest ‘now’.” Follow up with “Make that highlight teal.” The current editor source includes the toolbar, document view, styles, grading worker and linked `gt-grader.ts`. The host, storage and sign-in service stay outside the editable sandbox.
+In the [local editor](http://127.0.0.1:3010/), click **Connect ChatGPT** in the left sidebar. Approve opening the desktop app if prompted. Check the draft, append a request and send it. For example, try
 
-In the built-in chat, each request sends the editable source, compiler diagnostics, prompt and recent customization messages to the selected provider. Switching tools clears the chat and any temporary API key. Your current editor edits stay available to the next tool. The app does not attach your documents or version history. Keep secrets out of prompts and editor code. Only keep changes you trust, since a saved editor can read documents you open. Closing Customize clears the chat and unkept changes.
+> Make the section headings teal and show me a preview.
 
-### ChatGPT
+- **ChatGPT** opens a desktop conversation and browser tab with [WebMCP site tools](https://learn.chatgpt.com/docs/webmcp). Use that tab for follow-ups. If the companion tab has already connected, reopening the same link will fail.
+- **Copy prompt instead** lets you use an existing conversation with local browser access when your browser does not launch the app. Cloud-only chat sessions cannot reach a loopback URL.
 
-Select **Continue with ChatGPT**, authorize your plan on OpenAI’s site and choose a model that supports structured output. The local server uses [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) and the Responses API with streaming and `store: false`. Eligible requests use your ChatGPT plan or credits. [Manage usage](https://chatgpt.com/settings/usage) in ChatGPT. OAuth credentials stay on the local server in owner-only files under `~/.config/gt-page/chatgpt/`. The browser has an HttpOnly session cookie. **Disconnect** clears the credentials and attempts to revoke the renewable session. The registration and host ID remain available for reconnecting.
+The local server connects ChatGPT’s browser back to your original tab even if the two use different profiles. The invitation works once and expires after five minutes. Choosing **Disconnect ChatGPT**, closing either tab or reloading either tab ends access. A connection lasts at most 30 minutes or two minutes without a heartbeat from the original tab. Keep the invitation private. No API key, terminal command or MCP configuration is needed to connect.
 
-Keep the server bound to loopback. The local sign-in flow requires `127.0.0.1` and a callback at `/auth/callback`. Offering ChatGPT plan usage on a public website requires [separate approval from OpenAI](https://openai.com/form/sign-in-with-chatgpt-interest/).
+This pairing works on the local HTTP server at `127.0.0.1` or `localhost`. On HTTPS, ChatGPT opens an independent copy in its own browser profile. Changes made there stay in that profile.
 
-### Claude
+### Write a rule with ChatGPT
 
-To use an existing Claude account, choose **Claude → Connect Claude Code**. With [Claude Code](https://code.claude.com/docs/en/cli-reference) installed, copy the command into Terminal on the same computer. Claude Code handles sign-in and asks for permission to use the gt.page tools. Describe changes in Claude Code and review them in the browser. The command configures this session only. Treat it as private because it includes a short-lived token and can appear in shell history.
+After connecting, try asking
 
-For chat inside gt.page, open **Chat with Claude here** and enter an [Anthropic workspace API key](https://platform.claude.com/docs/en/manage-claude/api-keys). The local server forwards requests to Anthropic’s Models and Messages APIs. API use has separate billing. [Claude sign-in alone](https://platform.claude.com/docs/en/manage-claude/oauth-apps/sign-in-with-claude) grants identity information only.
+> Flag repeated words such as “the the” in purple. Ignore punctuation between sentences. Preview it with a few examples.
 
-### Other AI tools
+The editor shows the sample, highlights and detector code. Ask for revisions in chat, then say “keep it” or click **Keep rule**. **Discard** leaves the saved version alone. Open the grade at the top right and choose **Manage rules** to turn checks on or off. You can ask ChatGPT to edit a saved rule by name or delete it. Custom suggestions appear alongside built-in checks and leave the reading grade unchanged.
 
-- **Start MCP connection** works with local clients that support Streamable HTTP and bearer authentication. Add the server URL and token in the client. Claude’s web connector runs [from Anthropic’s cloud](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities) and cannot reach this local URL.
-- **Use a compatible API** works with OpenAI-compatible Chat Completions endpoints that support browser requests from the app’s origin and models that can return JSON. Enter the API base URL (including its version path), model ID and optional key. The browser sends requests directly to the service. Use HTTPS or a local loopback URL. Choose a model with enough context for the entire editor source.
+The rule tools accept a synchronous TypeScript function. For example, this detector returns UTF-16 offsets with an exclusive end.
 
-The local MCP connection exposes three tools, `list_files`, `read_file` and `propose_edits`. An external tool can inspect the shared editor code and suggest changes. You choose **Preview changes** before any proposed code runs and **Keep changes** to save. Keep Customize open. Disconnecting, switching tools, manually changing source or closing the panel ends the connection. A connection expires after 30 minutes or two minutes without contact from the panel. No port forwarding is needed.
+```ts
+function* detect(text: string) {
+  for (const m of text.matchAll(/\b(\w+)[ \t]+\1\b/gi)) {
+    yield { start: m.index!, end: m.index! + m[0].length };
+  }
+}
+```
+
+Use `list_rules` and `read_rule` for saved checks. `test_rule` runs code on a supplied sample. `create_rule` and `update_rule` open a temporary preview. `preview_rule` tries a different sample. Each successful preview gets a fresh ID. `save_rule` requires the current `previewId`. `discard_rule_preview` closes a preview and `delete_rule` removes a saved rule.
+
+Rule source and metadata live in IndexedDB in the editor’s browser profile. Previews stay in memory. ChatGPT sees the prompt, code and examples used in chat. The rule tools have no operation for reading the open document. Typing runs checks locally without calling a model. Clearing site data removes saved rules.
+
+The first test or active custom check loads Sucrase and QuickJS WebAssembly in a separate worker. Each evaluation has its own runtime with a 16 MiB heap limit, a 150 ms execution budget and a worker timeout. Detectors get plain text with line breaks between blocks. They have no browser, storage or network APIs. The editor accepts up to 20 rules, 16,384 UTF-16 units of source per rule, and 500 nonempty, single-line matches per rule. Custom checks skip documents over one million UTF-16 units and limit combined highlights to 1,000 matches and one million units. Failed checks are identified in **Manage rules**.
+
+### Controls, storage and recovery
+
+WebMCP and the authenticated local MCP route share the tools in [toolDefinitions.ts](src/remix/toolDefinitions.ts). Use `get_editor_state` and `read_editor_source` to inspect virtual editor files. `preview_editor_changes` accepts exact replacements or complete files and runs a trial on sample text. A later edit builds on that trial. `save_editor_preview` requires its exact ready revision ID. `discard_editor_preview` drops it. `undo_editor_change` restores the previous saved build once in the same tab, including after reload. The file menu also offers **Undo editor change** and **Restore default editor** when available. [Safe mode](http://127.0.0.1:3010/?safe=1) skips saved code, including custom rules, and disables ChatGPT tools.
+
+The tools expose virtual source, status and compiler feedback. They have no document, disk or credential tools. Your AI service can receive prompts, requested source and other browser context it can see. Keep secrets out of source. Only save code you trust because a saved editor can read and change local documents. When paired, compilation, draft storage and the saved editor stay in the original browser.
 
 ## Architecture
 
 - TanStack Start and Vite serve a small HTML shell. The editor route uses client rendering so the browser can choose its saved version before mounting. React handles the surrounding controls and ProseMirror owns the editable DOM.
 - The default editor starts without loading the source editor or compiler. A worker runs the linked `gt-grader` package after edits. `src/grading/document.ts` maps UTF-16 positions across marks and blocks. Late results are discarded.
-- **Customize** loads the editor, grader integration, and the linked package’s standalone TypeScript scorer. Sucrase compiles edits in the browser. The sandbox gets prebuilt React, ProseMirror, and the icons the default editor uses. The compiled result is cached locally for the next visit. User edits never modify the checkout.
-- The host keeps the document library, persistence, export and recovery controls. Custom editor code must preserve the `PageProps` contract and save documents compatible with the host schema. It runs in a sandboxed iframe with a private message port. Only keep code you trust. A kept editor can see and edit the document you open. A broken variant can still hang a tab.
-- `src/storage.ts` defines the document store interface. This version uses IndexedDB. Rules, preferences and the custom build live in local storage. Storage is specific to a browser profile and origin. Avoid editing the same draft in multiple tabs. Clearing site data erases local work. Back up important drafts. Cloud collaboration and GT version control are future work.
-- Katagami Text and Mono load from General Translation’s hosted font files with system fallbacks. Font binaries are excluded from the repository. The sample illustration is generated by `node scripts/landscape.mjs`.
+- The first source request loads the editor, grader integration, and the linked package’s standalone TypeScript scorer. The first preview loads Sucrase in parallel with the sandbox libraries. Later previews reuse compiled code for unchanged files. The sandbox gets prebuilt React, ProseMirror, and the icons the default editor uses. The compiled result is cached locally for the next visit. User edits never modify the checkout.
+- The host keeps the document library, persistence and recovery controls. Custom editor code must preserve the `PageProps` contract and save documents compatible with the host schema. It runs in a sandboxed iframe with a private message port. Only keep code you trust. A kept editor can see and edit the document you open. A broken variant can still hang a tab.
+- The document name lives in `doc.title`. All visible text, including optional Title blocks, lives in `doc.content`. When gt.page opens an older draft, snapshot or backup, it preserves the original title as an editable block. Saved editors that require the old format are skipped. Their code is still available to the source reader.
+- `src/library/storage.ts` defines the document store interface. This version uses IndexedDB. Writing preferences and the custom build live in local storage. Storage is specific to a browser profile and origin. Avoid editing the same draft in multiple tabs. Clearing site data erases local work. Back up important drafts. Cloud collaboration and GT version control are future work.
+- Katagami Text, Text Italic and Mono are served from [public/fonts](public/fonts) with the [SIL Open Font License](public/fonts/Katagami-OFL.txt). The page preloads regular Text. Vite serves the versioned WOFF2 files with a one-year immutable cache and allows the sandboxed editor to load them. If you replace a font, give it a new filename and update the CSS and any preload.
+- The sample illustration is generated by `node scripts/landscape.mjs`.
+
+## Interface language
+
+gt.page ships only `en-US`. [General Translation](https://generaltranslation.com/en-US/docs/cli/v12/reference/formats/ts-js-files) reads the four `src/*/messages.en-US.ts` catalogs. Edit the text there and preserve keys and named placeholders such as `{title}`. The workspace and sandbox import the catalogs locally and share formatting helpers in [locale.ts](src/editor/locale.ts). Drafts and custom code stay outside the catalogs.
+
+[gt.config.json](gt.config.json) sets the source locale to `en-US` and leaves the list of translation targets empty. Run `pnpm check:i18n` to verify which files the GT CLI finds without credentials or uploads. Adding a language later also requires loading its catalogs in the app and sandbox.
 
 ## Checks
 
+Run `pnpm check` after building the linked grader. This runs lint, the GT dry run, typechecking, tests, and the production build. Pull requests and pushes to `main` run `pnpm lint` in GitHub Actions. The full typecheck, tests and production build need the sibling grader checkout.
+
 ```sh
 pnpm lint
+pnpm check:i18n
 pnpm typecheck
 pnpm test
 pnpm build
 pnpm preview
 ```
+
+The baseline comes from [generaltranslation/gt at 035431b3](https://github.com/generaltranslation/gt/tree/035431b38928eaa60a488602e414067fa43cb533). This app uses the same versions of Oxlint, its type-aware engine and Oxfmt, with browser and React rules for the app. Lint also checks module boundaries, icon imports, [default dialog actions](tests/dialogs.test.ts), [picker selection and shared motion](src/editor/surfaces.css), and formatting. Use `pnpm lint:fix` to apply safe fixes or `pnpm format:fix` for formatting alone. See [AGENTS.md](AGENTS.md) for module ownership and the [UI skill](.agents/skills/gt-page-ui/SKILL.md) for icons, dropdowns and sidebars.
 
 The production preview runs on [port 3011](http://127.0.0.1:3011/) with separate browser storage. The dev and build scripts generate `public/vendor.js` locally. Restart the server after adding imports for new sandbox icons.

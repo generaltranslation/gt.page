@@ -1,28 +1,98 @@
-import { SidebarHandle } from './SidebarHandle'
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { EditorView } from 'prosemirror-view'
-import { EditorState, TextSelection } from 'prosemirror-state'
-import { keymap } from 'prosemirror-keymap'
-import { bodyStart, createPage, pageFields, enterBody, backToTitle } from './pageDocument'
-import { baseKeymap, chainCommands, toggleMark, setBlockType } from 'prosemirror-commands'
-import { sinkListItem, liftListItem, splitListItem } from 'prosemirror-schema-list'
-import { history, undo, redo } from 'prosemirror-history'
-import { createGradingPlugin, updateGrading, type Report, type Settings } from '../grading/index.ts'
-import Toolbar from './Toolbar'
-import Writing from './Writing'
-import { schema } from './schema'
+import { WritingNotes } from './WritingNotes';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { EditorView } from 'prosemirror-view';
+import { EditorState, TextSelection } from 'prosemirror-state';
+import { keymap } from 'prosemirror-keymap';
+import {
+  bindSelectAll,
+  createPageFields,
+  isBlankPage,
+  replaceAllText,
+  selectedImages,
+} from './pageDocument';
+import { pasteIntoTitle } from './clipboard';
+import {
+  baseKeymap,
+  chainCommands,
+  selectAll,
+  toggleMark,
+  setBlockType,
+} from 'prosemirror-commands';
+import {
+  sinkListItem,
+  liftListItem,
+  splitListItem,
+} from 'prosemirror-schema-list';
+import { history, undo, redo } from 'prosemirror-history';
+import type { Report, RuleRunner, Settings } from '../grading/document.ts';
+import {
+  createGradingPlugin,
+  updateGrading,
+  issueForMark,
+} from '../grading/index.ts';
+import { Toolbar } from './Toolbar';
+import { changeFontSize, keepFontSizeOnEnter } from './fontSize';
+import { Writing } from './Writing';
+import {
+  googleImageView,
+  schema,
+  type DocumentContent,
+  type PageDetail,
+} from './schema';
+import {
+  commentHighlights,
+  commentQuotes,
+  commentSelection,
+  externalChange,
+  externalUpdate,
+  incomingHighlights,
+  isCommentShortcut,
+  type CommentQuote,
+  type CommentSelection,
+} from './linked';
+import { editor } from './messages.en-US.ts';
 
 export type PageProps = {
-  doc: { id: string; title: string; content: Record<string, any> }
-  writingWidth: number
-  onWritingWidth: (width: number | null) => void
-  panel: boolean
-  onPanel: (show: boolean) => void
-  onChange: (update: { title?: string; content?: Record<string, any> }) => void
-  settings: Settings
-  onSettings: (s: Settings) => void
-  jump?: { index: number }
-}
+  // The host can place controls in its header. Isolated frames keep them
+  // in the editor toolbar, next to the formatting controls.
+  renderStats?: (stats: ReactNode) => ReactNode;
+  doc: { id: string; title: string; content: DocumentContent };
+  writingWidth: number;
+  onWritingWidth: (width: number | null) => void;
+  panel: boolean;
+  onPanel: (show: boolean) => void;
+  onChange: (update: { title?: string; content?: DocumentContent }) => void;
+  settings: Settings;
+  runRules?: RuleRunner;
+  onSettings: (s: Settings) => void;
+  jump?: { index: number };
+  linked?: {
+    source: DocumentContent;
+    details?: PageDetail[];
+    highlight: boolean;
+    busy: boolean;
+    readOnly: boolean;
+    canCopy: boolean;
+    onComment: (id: string) => void;
+    onCommentSelection?: (selection?: CommentSelection) => void;
+    onNewComment?: () => void;
+    commentQuotes?: readonly CommentQuote[];
+    anchor?: { id: string };
+  };
+};
+
+// Keep the writing prompt out of ProseMirror's document and copied text.
+const placeholder = {
+  '--empty-body': JSON.stringify(editor.startWriting),
+} as CSSProperties;
 
 const keys = keymap({
   'Mod-z': undo,
@@ -31,166 +101,344 @@ const keys = keymap({
   'Mod-b': toggleMark(schema.marks.strong),
   'Mod-i': toggleMark(schema.marks.em),
   'Mod-u': toggleMark(schema.marks.underline),
+  'Mod-Shift-,': changeFontSize('decrease'),
+  'Mod-Shift-.': changeFontSize('increase'),
   'Mod-Alt-1': setBlockType(schema.nodes.heading, { level: 1 }),
   'Mod-Alt-2': setBlockType(schema.nodes.heading, { level: 2 }),
   'Mod-Alt-0': setBlockType(schema.nodes.paragraph),
-  Enter: chainCommands(enterBody, splitListItem(schema.nodes.list_item)),
-  Backspace: backToTitle,
+  Enter: keepFontSizeOnEnter(
+    chainCommands(splitListItem(schema.nodes.list_item), baseKeymap.Enter!)
+  ),
   Tab: sinkListItem(schema.nodes.list_item),
   'Shift-Tab': liftListItem(schema.nodes.list_item),
-})
-const blank: Report = { words: 0, letters: 0, issues: [], sentences: 0, score: 0 }
+});
 
 export default function Page(props: PageProps) {
-  const { doc, settings, panel, onPanel, jump } = props
-  const layout = useRef<HTMLDivElement>(null)
-  const body = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState<EditorView>()
-  const [report, setReport] = useState(blank)
-  const [issue, setIssue] = useState<number>()
-  const [, redraw] = useState(0)
-  const live = useRef(props)
-  live.current = props
+  const { doc, settings, panel, onPanel, jump } = props;
+  const paper = useRef<HTMLElement>(null);
+  const scrollPage = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<EditorView>();
+  const [report, setReport] = useState<Report>();
+  const [issue, setIssue] = useState<number>();
+  const [emphasis, setEmphasis] = useState<TextSelection>();
+  const [, redraw] = useState(0);
+  const live = useRef(props);
   useLayoutEffect(() => {
-    const mount = body.current!
-    const initial = createPage(doc)
-    const blankPage =
-      !doc.title &&
-      !initial.textContent &&
-      initial.childCount === 2 &&
-      initial.child(1).type === schema.nodes.paragraph
+    live.current = props;
+  });
+  useLayoutEffect(() => {
+    const { doc, settings, linked } = live.current;
+    const mount = body.current!;
+    const initial = schema.nodeFromJSON(doc.content);
+    const pageFields = createPageFields();
+    function restrictCopy(_view: EditorView, event: Event) {
+      if (live.current.linked?.canCopy !== false) return false;
+      event.preventDefault();
+      return true;
+    }
     const v = new EditorView(mount, {
+      editable: () => !live.current.linked?.readOnly,
+      nodeViews: linked ? { google_image: googleImageView } : {},
+      decorations: selectedImages,
       state: EditorState.create({
         schema,
         doc: initial,
-        selection: blankPage ? TextSelection.atStart(initial) : bodyStart(initial),
-        plugins: [keys, keymap(baseKeymap), history(), createGradingPlugin(settings, setReport)],
+        plugins: [
+          keys,
+          keymap(baseKeymap),
+          history(),
+          ...(linked ? [incomingHighlights(), commentHighlights()] : []),
+          createGradingPlugin(settings, setReport, live.current.runRules),
+        ],
       }),
-      attributes: {
-        'aria-label': 'Document title and body',
+      attributes: () => ({
+        'aria-label': editor.document,
+        'aria-readonly': String(!!live.current.linked?.readOnly),
         role: 'textbox',
         'aria-multiline': 'true',
         spellcheck: 'true',
-      },
+      }),
+      handlePaste: (view, _, slice) => pasteIntoTitle(view, slice),
       handleDOMEvents: {
-        click: (_, e) => {
-          // A drag can end over a suggestion. Opening the panel would move the text.
-          if (!document.getSelection()?.isCollapsed) return false
-          const mark = (e.target as Element).closest<HTMLElement>('[data-issue]')
-          setIssue(mark ? Number(mark.dataset.issue) : undefined)
-          // Keep a narrow writing surface usable when tapping highlighted text.
-          if (mark && window.innerWidth >= 900) live.current.onPanel(true)
-          return false
+        copy: restrictCopy,
+        cut: restrictCopy,
+        dragstart: restrictCopy,
+        beforeinput: replaceAllText,
+        click: (view, e) => {
+          // A drag can end over a highlight without intending to open a note.
+          if (!document.getSelection()?.isCollapsed) return false;
+          const comment = (e.target as Element).closest<HTMLElement>(
+            '[data-comment]'
+          )?.dataset.comment;
+          if (comment && live.current.linked) {
+            e.preventDefault();
+            live.current.linked.onComment(comment);
+            return true;
+          }
+          const mark = (e.target as Element).closest<HTMLElement>(
+            '[data-issue]'
+          );
+          setIssue(mark ? issueForMark(view, mark) : undefined);
+          if (mark && !live.current.panel) live.current.onPanel(true);
+          return false;
         },
       },
       dispatchTransaction(this: EditorView, tr) {
-        const prev = this.state
-        const next = prev.apply(tr)
-        this.updateState(next)
+        const external = tr.getMeta(externalChange);
+        if (tr.docChanged && live.current.linked?.readOnly && !external) return;
+        const prev = this.state;
+        const next = prev.apply(tr);
+        this.updateState(next);
+        if (!next.selection.eq(prev.selection) || tr.docChanged)
+          live.current.linked?.onCommentSelection?.(commentSelection(next));
+        if (tr.selectionSet || tr.docChanged) setEmphasis(undefined);
         if (
           !next.selection.eq(prev.selection) ||
           next.storedMarks !== prev.storedMarks ||
           tr.docChanged
         )
-          redraw((n) => n + 1)
+          redraw((n) => n + 1);
         if (tr.docChanged) {
-          setIssue(undefined)
-          live.current.onChange(pageFields(next.doc))
+          setIssue(undefined);
+          if (!external) live.current.onChange(pageFields(next.doc));
         }
       },
-    })
-    setView(v)
-    if (blankPage) v.focus()
-    return () => v.destroy()
-  }, [doc.id])
+    });
+    setView(v);
+    linked?.onCommentSelection?.();
+    function addComment(event: KeyboardEvent) {
+      const start = live.current.linked?.onNewComment;
+      if (!start || !isCommentShortcut(event)) return;
+      // A read-only selection can leave keyboard focus on the body.
+      if (
+        !v.dom.contains(event.target as Node) &&
+        !(
+          event.target === document.body &&
+          v.dom.contains(document.getSelection()?.anchorNode ?? null)
+        )
+      )
+        return;
+      event.preventDefault();
+      start();
+    }
+    if (linked) document.addEventListener('keydown', addComment);
+    // WebKit can focus the sandbox but defer caret focus until a user gesture.
+    // Move focus before the browser delivers the first character.
+    function focusOnTyping(event: KeyboardEvent) {
+      if (
+        event.target === document.body &&
+        event.key !== 'Tab' &&
+        event.key !== 'Escape'
+      )
+        v.focus();
+    }
+    if (!linked && isBlankPage(doc.content)) {
+      v.focus();
+      if (window !== window.top && !v.hasFocus())
+        document.addEventListener('keydown', focusOnTyping, { once: true });
+    }
+    const unbind = bindSelectAll(v.dom, () => {
+      v.focus();
+      selectAll(v.state, v.dispatch);
+    });
+    return () => {
+      document.removeEventListener('keydown', addComment);
+      document.removeEventListener('keydown', focusOnTyping);
+      unbind();
+      v.destroy();
+    };
+  }, [doc.id]);
+  const source = props.linked?.source;
+  useLayoutEffect(() => {
+    if (!source || !view || view.isDestroyed) return;
+    const change = externalUpdate(
+      view.state,
+      schema.nodeFromJSON(source),
+      live.current.linked?.highlight
+    );
+    if (change) view.dispatch(change);
+  }, [view, source]);
+  useLayoutEffect(() => {
+    if (view && !view.isDestroyed)
+      view.setProps({ editable: () => !live.current.linked?.readOnly });
+  }, [view, props.linked?.readOnly]);
+  const quotes = props.linked?.commentQuotes;
+  useLayoutEffect(() => {
+    if (!view || view.isDestroyed) return;
+    const prior = commentQuotes.getState(view.state);
+    if (!prior || (!quotes && !prior.quotes.length)) return;
+    view.dispatch(view.state.tr.setMeta(commentQuotes, quotes ?? []));
+  }, [view, quotes]);
+  const anchor = props.linked?.anchor;
+  useLayoutEffect(() => {
+    if (!anchor || !view || view.isDestroyed) return;
+    const mark = Array.from(
+      view.dom.querySelectorAll<HTMLElement>('[data-comment]')
+    ).find((el) => el.dataset.comment === anchor.id);
+    mark?.scrollIntoView({ block: 'center' });
+  }, [view, anchor]);
   useEffect(() => {
     if (view && !view.isDestroyed) {
-      updateGrading(view, settings)
-      setIssue(undefined)
+      updateGrading(view, settings);
     }
-  }, [settings, view])
+  }, [settings, view]);
   useEffect(() => {
     if (jump && view) {
-      const target =
-        jump.index === -1
-          ? view.dom.querySelector('.doc-title')
-          : view.dom.querySelectorAll('h1,h2,h3,h4,h5,h6')[jump.index]
-      target?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      const target = view.dom.querySelectorAll('h1,h2,h3,h4,h5,h6')[jump.index];
+      target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
-  }, [jump, view])
+  }, [jump, view]);
+  // Only clear the selection created by the card, never a manual selection.
+  const clearEmphasis = useEffectEvent(() => {
+    if (view && emphasis && view.state.selection === emphasis) {
+      view.dispatch(
+        view.state.tr.setSelection(
+          TextSelection.create(view.state.doc, emphasis.to)
+        )
+      );
+      // ProseMirror leaves the browser selection alone while a note has focus.
+      const selection = view.dom.ownerDocument.getSelection();
+      if (
+        selection &&
+        !selection.isCollapsed &&
+        view.dom.contains(selection.anchorNode)
+      )
+        selection.removeAllRanges();
+    }
+  });
+  if (!panel && issue !== undefined) setIssue(undefined);
+  useLayoutEffect(() => {
+    if (!panel) clearEmphasis();
+  }, [panel]);
+  useLayoutEffect(() => {
+    if (!emphasis || !view) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const fade = view.dom.animate(
+      [{ '--match-strength': '100%' }, { '--match-strength': '0%' }],
+      {
+        delay: 2500,
+        duration: reduced.matches ? 0 : 450,
+        easing: 'ease-out',
+        fill: 'forwards',
+      }
+    );
+    fade.onfinish = () => {
+      if (view.state.selection === emphasis) clearEmphasis();
+    };
+    return () => {
+      fade.onfinish = null;
+      fade.cancel();
+    };
+  }, [emphasis, view]);
+
   function select(index: number) {
-    const finding = report.issues[index]
+    const finding = report?.issues[index];
     if (
       !view ||
       !finding ||
       finding.to > view.state.doc.content.size ||
       view.state.doc.textBetween(finding.from, finding.to) !== finding.text
     )
-      return
-    setIssue(index)
-    view.focus()
-    view.dispatch(
-      view.state.tr
-        .setSelection(TextSelection.create(view.state.doc, finding.from, finding.to))
-        .scrollIntoView(),
-    )
+      return;
+    if (!panel) onPanel(true);
+    setIssue(index);
+    const selection = TextSelection.create(
+      view.state.doc,
+      finding.from,
+      finding.to
+    );
+    view.focus();
+    view.dispatch(view.state.tr.setSelection(selection));
+    setEmphasis(selection);
   }
-  const active = report.issues[issue ?? -1]
-  function replace() {
-    if (
-      !view ||
-      !active?.replacement ||
-      active.to > view.state.doc.content.size ||
-      view.state.doc.textBetween(active.from, active.to) !== active.text
-    )
-      return
-    view.dispatch(
-      view.state.tr.insertText(active.replacement, active.from, active.to).scrollIntoView(),
-    )
-    view.focus()
-  }
+  // Opening notes can reflow the text or shorten a narrow scroll area.
+  useLayoutEffect(() => {
+    const page =
+      paper.current && getComputedStyle(paper.current).overflowY === 'auto'
+        ? paper.current
+        : scrollPage.current;
+    const finding = issue === undefined ? undefined : report?.issues[issue];
+    if (!view || !page || !finding || finding.to > view.state.doc.content.size)
+      return;
+    const bounds = page.getBoundingClientRect();
+    const { top } = view.coordsAtPos(finding.from);
+    const { bottom } = view.coordsAtPos(finding.to, -1);
+    if (top < bounds.top || bottom > bounds.bottom) {
+      const gap = Math.max(0, (bounds.height - (bottom - top)) / 2);
+      page.scrollTop += top - bounds.top - gap;
+    }
+  }, [issue, report, view]);
+  const notes = panel && report?.issues.length ? report : undefined;
+  const stats = (
+    <Writing
+      report={report}
+      settings={settings}
+      onSettings={(next) => {
+        setIssue(undefined);
+        props.onSettings(next);
+      }}
+      select={select}
+    />
+  );
   return (
-    <div
-      className="page-workspace"
-      ref={layout}
-      style={{ '--writing-width': props.writingWidth + 'px' } as CSSProperties}
-    >
-      <main className="editor-area">
-        {view ? <Toolbar view={view} /> : <div className="toolbar-frame" />}
-        <div className="scroll-page">
-          <article className="paper">
-            <div ref={body} className="writing-surface" />
-          </article>
+    <div className='page-workspace'>
+      <main className='editor-area'>
+        <div className='editor-top'>
+          {props.linked?.busy ? (
+            <div className='toolbar-frame' />
+          ) : props.linked?.readOnly ? null : view ? (
+            <Toolbar view={view} linked={!!props.linked} onIssue={select} />
+          ) : (
+            <div className='toolbar-frame' />
+          )}
+          {props.renderStats ? props.renderStats(stats) : stats}
         </div>
-        <footer className="doc-stats">
-          <span>{report.words.toLocaleString('en-US')} words</span>
-          <b>·</b>
-          <span>{report.sentences} sentences</span>
-          <b>·</b>
-          <span>{Math.ceil(report.words / 230)} min read</span>
-          <button onClick={() => onPanel(!panel)} title="Toggle writing analysis">
-            {report.score ? 'Grade ' + report.score : 'Writing analysis'}
-          </button>
-        </footer>
+        <div className='scroll-page' ref={scrollPage}>
+          <div className='page-content' data-suggestions={panel || undefined}>
+            <article
+              ref={paper}
+              className='paper'
+              onCopyCapture={(event) => {
+                if (props.linked?.canCopy === false) event.preventDefault();
+              }}
+            >
+              {props.linked?.details
+                ?.filter((d) => d.header)
+                .map((entry, i) => (
+                  <div className='page-detail' key={i}>
+                    <b>{entry.label}</b>
+                    {entry.text}
+                  </div>
+                ))}
+              <div
+                ref={body}
+                className='writing-surface'
+                style={placeholder}
+                data-match-selected={emphasis ? true : undefined}
+              />
+              {props.linked?.details
+                ?.filter((d) => !d.header)
+                .map((entry, i) => (
+                  <div className='page-detail' key={i}>
+                    <b>{entry.label}</b>
+                    {entry.text}
+                  </div>
+                ))}
+            </article>
+            {notes && view && (
+              <WritingNotes
+                report={notes}
+                rules={settings.rules}
+                selected={issue}
+                select={select}
+                view={view}
+                paper={paper}
+              />
+            )}
+          </div>
+        </div>
       </main>
-      {panel && (
-        <SidebarHandle
-          panel="writing"
-          layout={layout}
-          width={props.writingWidth}
-          onResize={props.onWritingWidth}
-        />
-      )}
-      {panel && (
-        <Writing
-          {...props}
-          report={report}
-          select={select}
-          selected={issue}
-          clear={() => setIssue(undefined)}
-          replace={replace}
-        />
-      )}
     </div>
-  )
+  );
 }

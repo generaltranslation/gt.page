@@ -1,0 +1,187 @@
+import { starters, libraryErrors } from './messages.en-US.ts';
+import { editor } from '../editor/messages.en-US.ts';
+import { locale } from '../editor/locale.ts';
+import type { PageDocument, StoredDocument } from './storage';
+import { schema, serialize } from '../editor/schema.ts';
+
+export const documentVersion = 2;
+
+const p = (text: string) => ({
+  type: 'paragraph',
+  content: text ? [{ type: 'text', text }] : [],
+});
+const titleBlock = (text: string) => ({ ...p(text), type: 'title' });
+const h = (text: string) => ({
+  ...p(text),
+  type: 'heading',
+  attrs: { level: 2 },
+});
+function newIdentity() {
+  const now = Date.now();
+  return { id: crypto.randomUUID(), createdAt: now, updatedAt: now };
+}
+export function makeDocument(
+  title = '',
+  content: PageDocument['content'] = { type: 'doc', content: [p('')] }
+): PageDocument {
+  return { ...newIdentity(), formatVersion: documentVersion, title, content };
+}
+
+// Older drafts, snapshots and backups kept the visible first line outside
+// the body. Preserve it once as editable text, independent of later renames.
+export function readDocument(doc: StoredDocument): PageDocument {
+  const { formatVersion, title = '', content } = doc;
+  if (
+    typeof title !== 'string' ||
+    (formatVersion !== undefined && formatVersion !== documentVersion) ||
+    content.type !== 'doc' ||
+    !Array.isArray(content.content) ||
+    !content.content.length
+  )
+    throw Error(libraryErrors.invalidDocument);
+  return {
+    ...doc,
+    formatVersion: documentVersion,
+    title,
+    content:
+      formatVersion === undefined && title.trim()
+        ? { type: 'doc', content: [titleBlock(title), ...content.content] }
+        : content,
+  };
+}
+
+export const sample = {
+  type: 'doc',
+  content: [
+    titleBlock(starters.title),
+    {
+      type: 'image',
+      attrs: {
+        src: '/landscape.svg',
+        alt: starters.alt,
+      },
+    },
+    p(starters.opening),
+    h(starters.landscape),
+    p(starters.paths),
+    p(starters.map),
+    h(starters.travel),
+    p(starters.grandmother),
+    p(starters.sunset),
+    h(starters.translation),
+    p(starters.meaning),
+    p(starters.ending),
+  ],
+};
+export const sampleTitle = starters.title;
+export function starterDocs() {
+  const docs = [
+    makeDocument(),
+    makeDocument(sampleTitle, sample),
+    makeDocument(starters.notes, {
+      type: 'doc',
+      content: [
+        titleBlock(starters.notes),
+        h(starters.ridge),
+        p(starters.snow),
+        h(starters.questions),
+        {
+          type: 'bullet_list',
+          content: [starters.stream, starters.road, starters.pass].map(
+            (text) => ({ type: 'list_item', content: [p(text)] })
+          ),
+        },
+      ],
+    }),
+    makeDocument(starters.welcome, {
+      type: 'doc',
+      content: [
+        titleBlock(starters.welcome),
+        h(starters.writing),
+        p(starters.write),
+        h(starters.checks),
+        p(starters.rules),
+        h(starters.customize),
+        p(starters.preview),
+        h(starters.storage),
+        p(starters.local),
+      ],
+    }),
+  ];
+  return docs.map((doc, i) => ({
+    ...doc,
+    updatedAt: doc.updatedAt - i * 1000,
+  }));
+}
+export function plaintext(doc: PageDocument) {
+  const body = schema.nodeFromJSON(doc.content);
+  return body.textBetween(0, body.content.size, '\n\n', (node) =>
+    node.type.name === 'hard_break' ? '\n' : ''
+  );
+}
+export async function readFile(file: File) {
+  const text = await file.text();
+  if (!file.name.toLowerCase().endsWith('.json'))
+    return makeDocument(file.name.replace(/\.[^.]+$/, ''), {
+      type: 'doc',
+      content: text.split(/\r?\n/).map(p),
+    });
+  const { formatVersion, title, content } = JSON.parse(text);
+  const body = schema.nodeFromJSON(content);
+  body.check();
+  return readDocument({
+    ...newIdentity(),
+    formatVersion,
+    title,
+    content: body.toJSON(),
+  });
+}
+async function landscapeUri() {
+  const response = await fetch('/landscape.svg');
+  if (!response.ok) throw Error(libraryErrors.exportImage);
+  return 'data:image/svg+xml;base64,' + btoa(await response.text());
+}
+const exportTypes = {
+  html: 'text/html',
+  md: 'text/markdown;charset=utf-8',
+  json: 'application/json',
+  txt: 'text/plain',
+};
+export async function download(
+  doc: PageDocument,
+  format: keyof typeof exportTypes
+) {
+  const name = doc.title.trim() || editor.untitled;
+  let result = '';
+  if (format === 'json') result = JSON.stringify(doc, null, 2);
+  if (format === 'txt') result = plaintext(doc);
+  if (format === 'md') {
+    const { markdown } = await import('./markdown.ts');
+    result = await markdown(doc, landscapeUri);
+  }
+  if (format === 'html') {
+    const title = document.createElement('title');
+    title.textContent = name;
+    let html = serialize(schema.nodeFromJSON(doc.content));
+    if (html.includes('src="/landscape.svg"')) {
+      html = html.replaceAll(
+        'src="/landscape.svg"',
+        'src="' + (await landscapeUri()) + '"'
+      );
+    }
+    result =
+      '<!doctype html><html lang="' +
+      locale +
+      '"><meta charset="utf-8">' +
+      title.outerHTML +
+      '<style>body{font:17px/1.7 system-ui;max-width:680px;margin:60px auto;padding:0 20px}img{max-width:100%;height:auto}h1,h2{line-height:1.2;letter-spacing:-.03em}</style>' +
+      html;
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(
+    new Blob([result], { type: exportTypes[format] })
+  );
+  link.download = name + '.' + format;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}

@@ -1,14 +1,27 @@
-export const checks: Record<string, [string, string]> = {
-  hard: ['Hard to read', 'Try splitting the sentence at a natural pause.'],
-  veryHard: ['Very hard to read', 'Give each main idea its own sentence.'],
-  adverb: ['Adverbs', 'See if a more precise verb can carry the meaning.'],
-  passive: ['Passive voice', 'Consider naming who performed the action.'],
-  complex: ['Complex wording', 'Try a simpler expression that means the same thing.'],
-  qualifier: ['Qualifiers', 'Keep this word if the uncertainty matters.'],
-  intensifier: ['Intensifiers', 'Consider a stronger word that can stand on its own.'],
-  filler: ['Filler words', 'Would the sentence still work without this phrase?'],
-  weakVerbUse: ['Weak verbs', 'Try a more specific verb.'],
-  hiddenAction: ['Hidden actions', 'See if a direct verb could replace the noun phrase.'],
-  negativeOrIndirect: ['Indirect wording', 'Try stating the idea directly.'],
-  custom: ['Custom rules', 'This phrase matches one of your writing rules.'],
+import { checkTypes } from '../grading/checks.ts';
+import type { RuleInfo } from '../grading/document.ts';
+import type { Target } from 'gt-grader';
+import type { CSSProperties } from 'react';
+import { checkMessages, writing } from './messages.en-US.ts';
+
+export type WritingCheck = Omit<RuleInfo, 'color'> & { color?: string };
+
+// Keep the identifiers persisted by the grader independent of their labels.
+export const builtInChecks: WritingCheck[] = checkTypes.map((id) => {
+  const [name, description] = checkMessages[id];
+  return { id, name, description };
+});
+
+export function writingChecks(rules?: RuleInfo[]) {
+  return rules?.length ? [...rules, ...builtInChecks] : builtInChecks;
 }
+
+export function markStyle(color?: string) {
+  return color ? ({ '--mark': color } as CSSProperties) : undefined;
+}
+
+export const readingTargets = [
+  { value: 'ACCESSIBLE', label: writing.accessible },
+  { value: 'NORMAL', label: writing.general },
+  { value: 'TECHNICAL', label: writing.technical },
+] as const satisfies readonly { value: Target; label: string }[];

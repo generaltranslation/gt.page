@@ -1,0 +1,205 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "react",
+    "jsx-a11y",
+    "import",
+    "node"
+  ],
+  "env": { "builtin": true, "node": true },
+  "ignorePatterns": [
+    "dist/",
+    "coverage/",
+    "node_modules/",
+    ".tanstack/",
+    "public/vendor.js",
+    "src/routeTree.gen.ts"
+  ],
+  "rules": {
+    "no-console": ["warn", { "allow": ["warn", "error"] }],
+    "prefer-const": "warn",
+    "no-unused-vars": [
+      "warn",
+      { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }
+    ],
+    "no-undef": "warn",
+    "no-empty": "warn",
+    "typescript/no-explicit-any": "warn",
+    "no-var": "error"
+  },
+  "overrides": [
+    {
+      "files": ["src/**/*.{ts,tsx}"],
+      "env": { "browser": true, "node": false },
+      "rules": {
+        "typescript/no-floating-promises": "error",
+        "typescript/no-unnecessary-type-assertion": "error",
+        "typescript/no-unnecessary-condition": "error",
+        "import/no-nodejs-modules": "error",
+        "node/no-process-env": "error",
+        "import/no-cycle": "error",
+        "oxc/no-barrel-file": "error"
+      }
+    },
+    {
+      "files": ["src/remix/*.server.ts"],
+      "env": { "browser": false, "node": true },
+      "rules": { "import/no-nodejs-modules": "off" }
+    },
+    {
+      "files": ["src/**/*.{ts,tsx}"],
+      "excludeFiles": ["src/editor/Page.tsx", "src/remix/Frame.tsx"],
+      "rules": { "import/no-default-export": "error" }
+    },
+    {
+      "files": ["src/workspace/**/*.tsx", "src/remix/**/*.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "lucide-react",
+                "importNames": ["Moon", "Sun", "MoonIcon", "SunIcon"],
+                "message": "Use the GT theme toggle glyphs ◐ in light mode and ◑ in dark mode."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@heroicons/react/*/outline"],
+                "message": "Use Lucide for controls and solid Heroicons for content."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/editor/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@heroicons/react/**"],
+                "message": "The editor sandbox bundles named Lucide controls only. Keep Heroicons in the host."
+              },
+              {
+                "group": ["../**", "!../grading", "!../grading/**"],
+                "message": "The editor sandbox only includes editor and grading modules. Pass host data through PageProps."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/grading/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["../**", "react", "react-dom", "react-dom/*"],
+                "message": "Keep grading independent of the host and React. Pass a snapshot and settings to the worker."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/**/*.tsx"],
+      "excludeFiles": ["src/editor/Surfaces.tsx"],
+      "rules": {
+        "react/forbid-elements": [
+          "error",
+          {
+            "forbid": [
+              {
+                "element": "dialog",
+                "message": "Use Modal from editor/Surfaces so Enter runs the primary action and Escape restores focus."
+              },
+              {
+                "element": "select",
+                "message": "Use Picker from editor/Surfaces for the shared selection highlight, chevron and motion."
+              },
+              {
+                "element": "option",
+                "message": "Pass plain { value, label } options to Picker. It highlights the selection without a checkmark column."
+              },
+              {
+                "element": "aside",
+                "message": "Use Sidebar from editor/Surfaces for shared motion and placement."
+              }
+            ]
+          }
+        ],
+        "react/forbid-dom-props": [
+          "error",
+          {
+            "forbid": [
+              {
+                "propName": "popover",
+                "message": "Use Dropdown or ContextMenu from editor/Surfaces for keyboard navigation and dismissal."
+              },
+              {
+                "propName": "aria-haspopup",
+                "disallowedValues": ["menu", "listbox", "true"],
+                "message": "Use Dropdown for actions or Picker for single choices."
+              },
+              {
+                "propName": "className",
+                "disallowedValues": ["dropdown", "menu"],
+                "message": "Use Dropdown from editor/Surfaces for action menus."
+              },
+              {
+                "propName": "data-sidebar",
+                "message": "Use Sidebar from editor/Surfaces."
+              },
+              {
+                "propName": "role",
+                "disallowedValues": [
+                  "dialog",
+                  "alertdialog",
+                  "menu",
+                  "listbox",
+                  "option",
+                  "menuitemradio"
+                ],
+                "message": "Use Modal, Dropdown, ContextMenu or Picker from editor/Surfaces for keyboard support."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/workspace/Dialog.tsx", "src/editor/Toolbar.tsx"],
+      "rules": {
+        "react/button-has-type": "error",
+        "typescript/switch-exhaustiveness-check": "error"
+      }
+    },
+    {
+      "files": ["tests/**/*.test.ts"],
+      "rules": {
+        "typescript/unbound-method": "off",
+        "typescript/no-floating-promises": [
+          "error",
+          {
+            "allowForKnownSafeCalls": [
+              { "from": "package", "package": "node:test", "name": "test" }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

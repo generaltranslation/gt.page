@@ -1,25 +1,148 @@
-import { Schema, DOMSerializer, type Node as DocNode } from 'prosemirror-model'
-import { schema as basic } from 'prosemirror-schema-basic'
-import { addListNodes } from 'prosemirror-schema-list'
+import {
+  Schema,
+  DOMSerializer,
+  type MarkSpec,
+  type Node as DocNode,
+} from 'prosemirror-model';
+import {
+  schema as basic,
+  type marks as basicMarks,
+  type nodes as basicNodes,
+} from 'prosemirror-schema-basic';
+import { addListNodes } from 'prosemirror-schema-list';
+import { editor } from './messages.en-US.ts';
+
+export type PageDetail = { label: string; text: string; header: boolean };
+export type DocumentContent = {
+  type: string;
+  text?: string;
+  attrs?: { level?: number; [name: string]: unknown };
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
+  content?: DocumentContent[];
+};
+
+export const minFontSize = 1;
+export const maxFontSize = 400;
+
+export function isFontSize(value: unknown): value is number {
+  return (
+    typeof value === 'number' && value >= minFontSize && value <= maxFontSize
+  );
+}
+
+export function pixelsToPoints(px: number) {
+  return Number(((px * 72) / 96).toFixed(2));
+}
 
 export function safeUrl(url: string, image = false) {
   if (image)
-    return url === '/landscape.svg' || /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(url)
-  return /^(?:https?:\/\/|mailto:)/i.test(url)
+    return (
+      url === '/landscape.svg' ||
+      /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(url)
+    );
+  return /^(?:https?:\/\/|mailto:)/i.test(url);
 }
-const nodes = addListNodes(basic.spec.nodes, 'paragraph block*', 'block')
-  // These nodes are only used by the live view. Neither belongs to the
-  // block group, so a stored document cannot contain a second title.
-  .addToEnd('page', { content: 'title block+' })
-  .addToEnd('title', {
-    content: 'text*',
-    marks: '',
-    selectable: false,
-    isolating: true,
-    toDOM: () => [
-      'div',
-      { class: 'doc-title', role: 'heading', 'aria-level': '1', 'aria-label': 'Document title' },
+
+// Docs supplies short-lived, account-specific image links. Only the connected
+// editor renders them. Clipboard and export serializers use the alt text.
+export function safeGoogleImage(url: string) {
+  if (typeof url !== 'string' || !URL.canParse(url)) return false;
+  const { protocol, hostname, username, password, port } = new URL(url);
+  return (
+    protocol === 'https:' &&
+    !username &&
+    !password &&
+    !port &&
+    /(^|\.)googleusercontent\.com$/i.test(hostname)
+  );
+}
+
+export function googleImageView(node: DocNode) {
+  const dom = document.createElement('img');
+  dom.className = 'google-image';
+  dom.draggable = false;
+  dom.referrerPolicy = 'no-referrer';
+  dom.alt = String(node.attrs.alt);
+  if (safeGoogleImage(node.attrs.src)) dom.src = node.attrs.src;
+  const width = node.attrs.width;
+  if (Number.isFinite(width) && width > 0)
+    dom.style.width = Math.min(2000, width) + 'px';
+  return { dom };
+}
+
+function annotation(name: string): MarkSpec {
+  return {
+    attrs: { id: { default: '', validate: 'string' } },
+    inclusive: false,
+    excludes: '',
+    toDOM: (mark) => [
+      'span',
+      {
+        class: name,
+        'data-comment': name === 'google-comment' ? mark.attrs.id : null,
+      },
       0,
+    ],
+  };
+}
+
+const nodes = addListNodes(basic.spec.nodes, 'paragraph block*', 'block')
+  // A title is an optional text style. Paragraph remains the default block.
+  .addToEnd('title', {
+    group: 'block',
+    content: 'inline*',
+    defining: true,
+    parseDOM: [{ tag: 'h1.doc-title', priority: 60 }],
+    toDOM: () => ['h1', { class: 'doc-title' }, 0],
+  })
+  .addToEnd('google_table', {
+    group: 'block',
+    content: 'google_row+',
+    isolating: true,
+    toDOM: () => ['table', ['tbody', 0]],
+  })
+  .addToEnd('google_row', {
+    content: 'google_cell*',
+    toDOM: () => ['tr', 0],
+  })
+  .addToEnd('google_cell', {
+    content: 'block+',
+    isolating: true,
+    attrs: {
+      colspan: { default: 1, validate: 'number' },
+      rowspan: { default: 1, validate: 'number' },
+    },
+    toDOM: (node) => [
+      'td',
+      { colspan: node.attrs.colspan, rowspan: node.attrs.rowspan },
+      0,
+    ],
+  })
+  .addToEnd('google_image', {
+    inline: true,
+    group: 'inline',
+    atom: true,
+    attrs: {
+      src: { default: '', validate: 'string' },
+      alt: { default: '', validate: 'string' },
+      id: { default: '', validate: 'string' },
+      width: { default: null },
+      height: { default: null },
+    },
+    toDOM: (node) => ['span', String(node.attrs.alt)],
+  })
+  .addToEnd('google_object', {
+    inline: true,
+    group: 'inline',
+    atom: true,
+    attrs: {
+      id: { default: '', validate: 'string' },
+      label: { default: '', validate: 'string' },
+    },
+    toDOM: (node) => [
+      'span',
+      { class: 'google-object' },
+      String(node.attrs.label),
     ],
   })
   .update('heading', {
@@ -29,7 +152,7 @@ const nodes = addListNodes(basic.spec.nodes, 'paragraph block*', 'block')
         default: 1,
         validate(level: number) {
           if (!Number.isInteger(level) || level < 1 || level > 6)
-            throw new RangeError('Invalid heading level.')
+            throw new RangeError(editor.invalidHeading);
         },
       },
     },
@@ -43,38 +166,98 @@ const nodes = addListNodes(basic.spec.nodes, 'paragraph block*', 'block')
       {
         tag: 'img[src]',
         getAttrs: (el) => {
-          const src = el.getAttribute('src')!
-          return safeUrl(src, true) ? { src, alt: el.getAttribute('alt') } : false
+          const src = el.getAttribute('src')!;
+          return safeUrl(src, true)
+            ? { src, alt: el.getAttribute('alt') }
+            : false;
         },
       },
     ],
     toDOM(node) {
       return [
         'img',
-        { src: safeUrl(node.attrs.src, true) ? node.attrs.src : '', alt: node.attrs.alt ?? '' },
-      ]
+        {
+          src: safeUrl(node.attrs.src, true) ? node.attrs.src : '',
+          alt: node.attrs.alt ?? '',
+        },
+      ];
     },
-  })
+  });
 const marks = basic.spec.marks
+  .addToEnd('font_size', {
+    attrs: {
+      pt: {
+        validate(value: unknown) {
+          if (!isFontSize(value)) throw new RangeError(editor.invalidFontSize);
+        },
+      },
+    },
+    parseDOM: [
+      {
+        style: 'font-size',
+        getAttrs(value) {
+          const match = /^(\d+(?:\.\d+)?)(pt|px)$/i.exec(value);
+          if (!match) return false;
+          const size = Number(match[1]);
+          const pt =
+            match[2]?.toLowerCase() === 'px' ? pixelsToPoints(size) : size;
+          return isFontSize(pt) ? { pt } : false;
+        },
+      },
+    ],
+    toDOM: (mark) => [
+      'span',
+      { style: 'font-size: ' + mark.attrs.pt + 'pt' },
+      0,
+    ],
+  })
+  .addToEnd('google_insert', annotation('google-insert'))
+  .addToEnd('google_delete', annotation('google-delete'))
+  .addToEnd('google_comment', annotation('google-comment'))
   .addBefore('code', 'underline', {
     parseDOM: [{ tag: 'u' }, { style: 'text-decoration=underline' }],
     toDOM: () => ['u', 0],
   })
-  .addBefore('code', 'strike', { parseDOM: [{ tag: 's' }, { tag: 'del' }], toDOM: () => ['s', 0] })
+  .addBefore('code', 'strike', {
+    parseDOM: [{ tag: 's' }, { tag: 'del' }],
+    toDOM: () => ['s', 0],
+  })
   .update('link', {
     ...basic.spec.marks.get('link'),
     toDOM(mark) {
       return [
         'a',
-        { href: safeUrl(mark.attrs.href) ? mark.attrs.href : null, rel: 'noopener noreferrer' },
+        {
+          href: safeUrl(mark.attrs.href) ? mark.attrs.href : null,
+          rel: 'noopener noreferrer',
+        },
         0,
-      ]
+      ];
     },
-  })
-export const schema = new Schema({ nodes, marks })
+  });
+export type NodeName =
+  | keyof typeof basicNodes
+  | 'title'
+  | 'bullet_list'
+  | 'ordered_list'
+  | 'google_table'
+  | 'google_row'
+  | 'google_cell'
+  | 'google_image'
+  | 'google_object'
+  | 'list_item';
+export type MarkName =
+  | keyof typeof basicMarks
+  | 'font_size'
+  | 'underline'
+  | 'strike'
+  | 'google_insert'
+  | 'google_delete'
+  | 'google_comment';
+export const schema = new Schema<NodeName, MarkName>({ nodes, marks });
 
 export function serialize(node: DocNode) {
-  const root = document.createElement('div')
-  root.append(DOMSerializer.fromSchema(schema).serializeFragment(node.content))
-  return root.innerHTML
+  const root = document.createElement('div');
+  root.append(DOMSerializer.fromSchema(schema).serializeFragment(node.content));
+  return root.innerHTML;
 }

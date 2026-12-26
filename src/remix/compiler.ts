@@ -1,13 +1,16 @@
-import { transform } from 'sucrase'
+import { formatMessage } from '../editor/locale.ts';
+import { compilerErrors } from './messages.en-US.ts';
 
-export type Sources = Record<string, string>
+export type Sources = Record<string, string>;
+export type TransformCache = Map<string, { source: string; factory: string }>;
 
-let bundle: Promise<string> | undefined
+let bundle: Promise<string> | undefined;
 
 async function load(path: string) {
-  const response = await fetch(path)
-  if (!response.ok) throw new Error(`Could not load ${path}. Try reloading the editor.`)
-  return response.text()
+  const response = await fetch(path);
+  if (!response.ok)
+    throw new Error(formatMessage(compilerErrors.load, { path }));
+  return response.text();
 }
 
 // This code runs exclusively in the isolated preview and its grading worker.
@@ -18,11 +21,14 @@ const loader = `
     if (cache.has(id)) return cache.get(id).exports
     const module = { exports: {} }
     cache.set(id, module)
+    function importError(message, name) {
+      return new Error(message.replace(/{(file|name)}/g, (_, key) => key === 'file' ? id : name))
+    }
     function require(name) {
       if (name === 'gt-grader') return load('gt-grader.ts')
       if (globalThis.vendor && Object.hasOwn(globalThis.vendor, name)) return globalThis.vendor[name]
       if (!name.startsWith('./') && !name.startsWith('../')) {
-        throw new Error(id + ': unavailable package ' + name)
+        throw importError(${JSON.stringify(compilerErrors.unavailablePackage)}, name)
       }
       const path = id.split('/').slice(0,-1)
       for (const part of name.split('/')) {
@@ -33,29 +39,46 @@ const loader = `
       for (const suffix of ['', '.ts', '.tsx', '/index.ts', '/index.tsx']) {
         if (Object.hasOwn(files, base + suffix)) return load(base + suffix)
       }
-      throw new Error(id + ': cannot find ' + name)
+      throw importError(${JSON.stringify(compilerErrors.missingModule)}, name)
     }
     files[id](module, module.exports, require)
     return module.exports
   }
-`
+`;
 
 const workerConstructor =
-  /new\s+Worker\s*\(\s*new\s+URL\s*\(\s*['"]\.\/worker\.ts['"]\s*,\s*import\.meta\.url\s*\)\s*,\s*\{\s*type\s*:\s*['"]module['"]\s*,?\s*\}\s*\)/g
+  /new\s+Worker\s*\(\s*new\s+URL\s*\(\s*['"]\.\/worker\.ts['"]\s*,\s*import\.meta\.url\s*\)\s*,\s*\{\s*type\s*:\s*['"]module['"]\s*,?\s*\}\s*\)/g;
 
 // Only produce source strings here. Never execute a user's code in the host.
-export async function compile(sources: Sources): Promise<{ js: string; css: string }> {
-  if (!sources['Page.tsx']) throw new Error('Missing Page.tsx')
-  const css: string[] = []
-  const factories: string[] = []
+export async function compile(
+  sources: Sources,
+  cache: TransformCache = new Map()
+): Promise<{ js: string; css: string }> {
+  if (!sources['Page.tsx']) throw new Error(compilerErrors.missingEntry);
+  // Start both downloads on first preview, only after an edit is requested.
+  bundle ??= load('/vendor.js').catch((error) => {
+    bundle = undefined;
+    throw error;
+  });
+  const [{ transform }, vendor] = await Promise.all([
+    import('sucrase'),
+    bundle,
+  ]);
+  const css: string[] = [];
+  const factories: string[] = [];
   for (const [filePath, source] of Object.entries(sources)) {
-    const name = JSON.stringify(filePath)
+    const name = JSON.stringify(filePath);
     if (filePath.endsWith('.css')) {
-      css.push(source)
-      factories.push(`[${name}]: function(){}`)
-      continue
+      css.push(source);
+      factories.push(`[${name}]: function(){}`);
+      continue;
     }
-    if (!/\.tsx?$/.test(filePath)) continue
+    if (!/\.tsx?$/.test(filePath)) continue;
+    const previous = cache.get(filePath);
+    if (previous?.source === source) {
+      factories.push(previous.factory);
+      continue;
+    }
     const { code } = transform(
       filePath === 'grading/index.ts'
         ? source.replace(workerConstructor, 'createGradingWorker()')
@@ -68,16 +91,13 @@ export async function compile(sources: Sources): Promise<{ js: string; css: stri
         jsxRuntime: 'automatic',
         production: true,
         disableESTransforms: true,
-      },
-    )
-    factories.push(`[${name}]: function(module, exports, require) {\n${code}\n}`)
+      }
+    );
+    const factory = `[${name}]: function(module, exports, require) {\n${code}\n}`;
+    cache.set(filePath, { source, factory });
+    factories.push(factory);
   }
 
-  bundle ??= load('/vendor.js').catch((error) => {
-    bundle = undefined
-    throw error
-  })
-  const vendor = await bundle
   // Use the same source in the frame and its worker. The worker only instantiates
   // the grader and its dependencies. It doesn't need the UI vendor bundle.
   const js = `${vendor}
@@ -95,7 +115,7 @@ export async function compile(sources: Sources): Promise<{ js: string; css: stri
     globalThis.React = globalThis.vendor.react
     globalThis.createRoot = globalThis.vendor['react-dom/client'].createRoot
     globalThis.Page = start('Page.tsx').default
-    if (!globalThis.Page) throw new Error('Page.tsx needs a default export')
-  `
-  return { js, css: css.join('\n') }
+    if (!globalThis.Page) throw new Error(${JSON.stringify(compilerErrors.missingExport)})
+  `;
+  return { js, css: css.join('\n') };
 }

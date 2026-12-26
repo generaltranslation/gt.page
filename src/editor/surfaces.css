@@ -1,0 +1,259 @@
+.dropdown {
+  position: relative;
+}
+.menu {
+  display: grid;
+  position: absolute;
+  left: 0;
+  top: calc(100% + 7px);
+  transform-origin: top left;
+  background: var(--bg);
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  width: max-content;
+  min-width: 182px;
+  box-shadow:
+    0 8px 30px #0001,
+    0 1px 5px #00000006;
+}
+.menu.right {
+  left: auto;
+  right: 0;
+  transform-origin: top right;
+}
+.menu[data-above] {
+  top: auto;
+  bottom: calc(100% + 7px);
+  transform-origin: bottom left;
+}
+.menu.right[data-above] {
+  transform-origin: bottom right;
+}
+.menu[inert] {
+  /* Closed menus must not extend a scrollable list past its last row. */
+  display: none;
+  visibility: hidden;
+}
+.menu button {
+  justify-content: flex-start;
+  padding: 8px 10px;
+  gap: 9px;
+}
+.menu svg {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+.context-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 12;
+  min-width: min(232px, 100vw - 16px);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  color: var(--ink);
+  font-size: 13.5px;
+  user-select: none;
+}
+.context-menu button {
+  padding: 7px 10px;
+  gap: 10px;
+  text-align: left;
+}
+.context-menu button:focus-visible {
+  background: var(--hover);
+  outline-offset: -2px;
+}
+.context-menu svg {
+  width: 16px;
+  height: 16px;
+}
+.context-menu kbd {
+  margin-left: auto;
+  border: 0;
+  padding: 0 0 0 24px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.context-menu hr {
+  margin: 4px 5px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+/* Match the docs section picker in both the workspace and the sandboxed editor. */
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --popover-motion: 100ms ease;
+    --popover-scale: 0.9;
+    --popover-transition:
+      opacity var(--popover-motion), scale var(--popover-motion);
+  }
+  @keyframes popover-in {
+    from {
+      opacity: 0;
+      scale: var(--popover-scale);
+    }
+  }
+  .menu {
+    transition: var(--popover-transition);
+  }
+  .menu[inert] {
+    transition:
+      var(--popover-transition),
+      visibility var(--popover-motion),
+      display var(--popover-motion) allow-discrete;
+    opacity: 0;
+    scale: var(--popover-scale);
+  }
+  @starting-style {
+    .dropdown .menu {
+      opacity: 0;
+      scale: var(--popover-scale);
+    }
+  }
+  .picker-list,
+  .context-menu,
+  .linkbar,
+  .writing:popover-open,
+  [data-sidebar]:where([data-enter]) {
+    transform-origin: top;
+    animation: popover-in var(--popover-motion);
+  }
+  .writing:popover-open {
+    transform-origin: top right;
+  }
+  [data-sidebar='left'] {
+    transform-origin: top left;
+  }
+  [data-sidebar='right'] {
+    transform-origin: top right;
+  }
+}
+/* Google Picker also mounts .picker elements directly in the host document. */
+.gt-picker {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.gt-picker select {
+  appearance: none;
+  width: 100%;
+  padding-right: 28px;
+}
+.gt-picker svg {
+  position: absolute;
+  right: 8px;
+  pointer-events: none;
+}
+.picker-list {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 12;
+  padding: 5px;
+  min-width: 62px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow:
+    0 8px 30px #0001,
+    0 1px 5px #00000006;
+}
+.picker-list [aria-selected] {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.picker-list [aria-selected]:hover,
+.picker-list [data-active] {
+  background: var(--hover);
+}
+.picker-list [aria-selected='true'] {
+  background: var(--active);
+  color: var(--blue);
+  font-weight: 500;
+}
+@media (forced-colors: active) {
+  .picker-list [aria-selected='true'] {
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+@supports (appearance: base-select) and selector(select:open::picker(select)) {
+  select,
+  .gt-picker select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    align-items: center;
+  }
+  select::picker-icon {
+    display: none;
+  }
+  select::picker(select) {
+    margin-block: 4px;
+    padding: 5px;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    box-shadow:
+      0 8px 30px #0001,
+      0 1px 5px #00000006;
+  }
+  option {
+    padding: 6px 8px;
+    border-radius: 5px;
+  }
+  option::checkmark {
+    display: none;
+  }
+  option:hover,
+  option:focus-visible {
+    background: var(--hover);
+  }
+  option:checked {
+    background: var(--active);
+    color: var(--blue);
+    font-weight: 500;
+  }
+  @media (forced-colors: active) {
+    option:checked {
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    select::picker(select) {
+      transform-origin: top;
+      opacity: 0;
+      scale: var(--popover-scale);
+      transition:
+        var(--popover-transition),
+        display var(--popover-motion) allow-discrete,
+        overlay var(--popover-motion) allow-discrete;
+    }
+    select:open::picker(select) {
+      opacity: 1;
+      scale: 1;
+      @starting-style {
+        opacity: 0;
+        scale: var(--popover-scale);
+      }
+    }
+  }
+}
