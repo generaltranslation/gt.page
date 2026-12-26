@@ -1,8 +1,0 @@
-node_modules/
-dist/
-coverage/
-.pnpm-store/
-.DS_Store
-reports/
-.cache/
-.env*
