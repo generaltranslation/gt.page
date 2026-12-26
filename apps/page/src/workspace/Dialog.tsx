@@ -7,6 +7,7 @@ import {
   type PageDocument,
 } from '../library/storage';
 import { plaintext } from '../library/documents';
+import { documentName, suggestedName } from '../library/documentName';
 import { formatMessage, locale } from '../editor/locale';
 import { editor } from '../editor/messages.en-US';
 import { workspace, dialog, dialogTitles } from './messages.en-US';
@@ -26,7 +27,8 @@ type Props = {
   apply: (patch: { title: string; content?: PageDocument['content'] }) => void;
 };
 export function Dialog({ mode, doc, close, remove, apply }: Props) {
-  const [text, setText] = useState(doc.title);
+  const suggestion = mode === 'rename' ? suggestedName(doc.content) : '';
+  const [text, setText] = useState(doc.title.trim() || suggestion);
   const [snapshots, setSnapshots] = useState<PageDocument[]>([]);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -73,7 +75,7 @@ export function Dialog({ mode, doc, close, remove, apply }: Props) {
             <input
               value={text}
               aria-label={dialog.name}
-              placeholder={editor.untitled}
+              placeholder={suggestion || editor.untitled}
               onChange={(e) => setText(e.target.value)}
             />
             <button type='submit' className='dark-button'>
@@ -85,7 +87,7 @@ export function Dialog({ mode, doc, close, remove, apply }: Props) {
           <>
             <p>
               {formatMessage(dialog.confirmDelete, {
-                title: doc.title || editor.untitled,
+                title: documentName(doc),
               })}
             </p>
             <div className='dialog-actions'>
@@ -110,7 +112,7 @@ export function Dialog({ mode, doc, close, remove, apply }: Props) {
             {snapshots.map((item) => (
               <div className='version' key={item.updatedAt}>
                 <div>
-                  <strong>{item.title || editor.untitled}</strong>
+                  <strong>{documentName(item)}</strong>
                   <small>{snapshotDate.format(item.updatedAt)}</small>
                   <span className='ellipsis'>
                     {plaintext(item).slice(0, 65)}

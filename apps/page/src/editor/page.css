@@ -635,15 +635,18 @@ select {
   background: var(--hover);
   border-radius: 4px;
 }
-.group-label {
+.group-label,
+.manage button {
   justify-content: flex-start;
   text-align: left;
-  font-weight: 420;
   gap: 9px;
-  padding: 9px 7px;
   margin: 0 -7px;
   width: calc(100% + 14px);
   overflow-wrap: anywhere;
+}
+.group-label {
+  font-weight: 420;
+  padding: 9px 7px;
 }
 .match-link {
   text-align: left;
@@ -678,9 +681,7 @@ select {
   padding-top: 10px;
 }
 .manage button {
-  margin-left: -7px;
   color: var(--muted);
-  gap: 9px;
   font-weight: 430;
 }
 .rule-toggle {

@@ -6,6 +6,7 @@ export type StoredDocument = {
   formatVersion?: number;
   id: string;
   title?: string;
+  githubUrl?: string;
   content: DocumentContent;
   createdAt: number;
   updatedAt: number;

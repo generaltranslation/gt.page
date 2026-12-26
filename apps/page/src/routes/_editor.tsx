@@ -7,9 +7,10 @@ const DesktopPage = lazy(async () => ({
 }));
 function useEditorMode() {
   const search = useLocation({ select: (location) => location.searchStr });
+  const root = useLocation({ select: (location) => location.pathname === '/' });
   const query = new URLSearchParams(search);
   if (query.has('safe')) return 'safe';
-  return query.get('agent') === 'chatgpt' ? 'desktop' : 'editor';
+  return root && query.get('agent') === 'chatgpt' ? 'desktop' : 'editor';
 }
 function OpeningRoute() {
   const mode = useEditorMode();
@@ -26,7 +27,7 @@ function EditorRoute() {
     );
   return <Workspace />;
 }
-export const Route = createFileRoute('/')({
+export const Route = createFileRoute('/_editor')({
   ssr: false,
   pendingComponent: OpeningRoute,
   pendingMinMs: 0,

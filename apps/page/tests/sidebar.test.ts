@@ -4,6 +4,7 @@ import { createElement, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { runnerImport } from 'vite';
 import { panelWidth, resizedWidth, widthRange } from '../src/editor/sidebar.ts';
+import { makeDocument } from '../src/library/documents.ts';
 
 test('sidebars enter only after being hidden, never on restore or redraw', async () => {
   const {
@@ -44,9 +45,13 @@ test('each document has a separate, initially closed menu with Delete', async ()
     './src/workspace/DocumentList.tsx',
     { configFile: false }
   );
-  const draft = { id: 'a', title: '' };
-  const notes = { id: 'b', title: 'Notes' };
-  for (const docs of [[draft], [draft, notes]]) {
+  const draft = makeDocument();
+  const notes = makeDocument('Notes');
+  const automatic = makeDocument('', {
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Rain' }] }],
+  });
+  for (const docs of [[draft], [draft, notes, automatic]]) {
     const html = renderToStaticMarkup(
       createElement(DocumentList, {
         docs,
@@ -58,12 +63,10 @@ test('each document has a separate, initially closed menu with Delete', async ()
     );
     assert.doesNotMatch(html, /<button\b(?:(?!<\/button>).)*<button\b/s);
     assert.equal(html.match(/aria-current="page"/g)?.length, 1);
-    for (const { title } of docs) {
-      assert.ok(
-        html.includes(
-          'aria-label="More actions for “' + (title || 'Untitled') + '”"'
-        )
-      );
+    for (const doc of docs) {
+      const name = doc === automatic ? 'Rain' : doc.title || 'Untitled';
+      assert.ok(html.includes('aria-label="More actions for “' + name + '”"'));
+      assert.ok(html.includes('<span class="ellipsis">' + name + '</span>'));
     }
     assert.equal(html.match(/aria-expanded="false"/g)?.length, docs.length);
     assert.equal(

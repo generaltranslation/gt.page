@@ -10,11 +10,12 @@ import { Ellipsis, GripVertical, Trash2 } from 'lucide-react';
 import { formatMessage } from '../editor/locale';
 import { editor } from '../editor/messages.en-US';
 import { Dropdown } from '../editor/Surfaces';
+import { documentName } from '../library/documentName';
 import type { PageDocument } from '../library/storage';
 import { workspace } from './messages.en-US';
 
 type Props = {
-  docs: readonly Pick<PageDocument, 'id' | 'title'>[];
+  docs: readonly PageDocument[];
   active: string;
   open: (id: string) => void;
   requestDelete: (id: string) => void;
@@ -42,9 +43,12 @@ export const DocumentList = memo(
     a.reorder === b.reorder &&
     (a.docs === b.docs ||
       (a.docs.length === b.docs.length &&
-        a.docs.every(({ id, title }, i) => {
+        a.docs.every((doc, i) => {
           const next = b.docs[i]!;
-          return id === next.id && title === next.title;
+          return (
+            doc === next ||
+            (doc.id === next.id && documentName(doc) === documentName(next))
+          );
         })))
 );
 
@@ -72,7 +76,7 @@ function DocumentRows({ docs, active, open, requestDelete, reorder }: Props) {
     reorder(item.id, to);
     announce(
       formatMessage(workspace.moved, {
-        title: item.title.trim() || editor.untitled,
+        title: documentName(item),
         position: to + 1,
         count: docs.length,
       })
@@ -187,7 +191,7 @@ function DocumentRows({ docs, active, open, requestDelete, reorder }: Props) {
       <h2>{workspace.documents}</h2>
       <div className='document-list' data-sortable={sortable || undefined}>
         {docs.map((item, index) => {
-          const title = item.title.trim() || editor.untitled;
+          const title = documentName(item);
           return (
             <div
               className='document-row'

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
+import { schema } from '../src/editor/schema.ts';
 import { GoogleError } from '../src/library/googleClient.ts';
 import {
   canEdit,
@@ -15,6 +16,7 @@ import {
 function content(text: string) {
   return {
     type: 'doc',
+    attrs: schema.nodes.doc.create().attrs,
     content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
   };
 }
@@ -461,6 +463,7 @@ function multi(first: string, last: string) {
 }
 const paragraphs = (...texts: string[]) => ({
   type: 'doc',
+  attrs: schema.nodes.doc.create().attrs,
   content: texts.map((text) => content(text).content[0]!),
 });
 

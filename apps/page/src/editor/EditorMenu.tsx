@@ -20,7 +20,7 @@ import { redo, undo } from 'prosemirror-history';
 import { NodeSelection, type Command } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { issueForMark } from '../grading/index.ts';
-import { clipboardAction } from './clipboard';
+import { clipboardAction, type PasteUrl } from './clipboard';
 import { clearFormatting, contextSelection, selectedLink } from './context';
 import { safeUrl, schema } from './schema';
 import { ContextMenu } from './Surfaces';
@@ -29,6 +29,8 @@ import { formatMessage } from './locale.ts';
 
 type Props = {
   view: EditorView;
+  linked?: boolean;
+  onPasteUrl?: PasteUrl;
   onOpen: () => void;
   onLink: () => void;
   onIssue: (index: number) => void;
@@ -42,7 +44,15 @@ function shortcut(key: string, shift = false) {
     : (shift ? 'Ctrl+Shift+' : 'Ctrl+') + key;
 }
 
-export function EditorMenu({ view, onOpen, onLink, onIssue, onError }: Props) {
+export function EditorMenu({
+  view,
+  linked,
+  onPasteUrl,
+  onOpen,
+  onLink,
+  onIssue,
+  onError,
+}: Props) {
   const [anchor, setAnchor] = useState<Anchor>();
   const open = useEffectEvent((event?: MouseEvent) => {
     const { state } = view;
@@ -201,7 +211,7 @@ export function EditorMenu({ view, onOpen, onLink, onIssue, onError }: Props) {
       editMenu[action],
       Icon,
       () => {
-        void clipboardAction(view, action).then((ok) => {
+        void clipboardAction(view, action, linked, onPasteUrl).then((ok) => {
           if (!ok && !view.isDestroyed)
             onError(formatMessage(editMenu.clipboardHelp[action], { keys }));
         });

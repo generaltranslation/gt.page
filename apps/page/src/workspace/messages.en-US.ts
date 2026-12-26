@@ -25,7 +25,14 @@ export const workspace = {
   moved: 'Moved “{title}” to position {position} of {count}.',
   outline: 'Outline',
   importDocument: 'Import document',
+  mdx: 'MDX',
+  copyMdx: 'Copy as MDX',
+  copiedMdx: 'MDX copied',
+  downloadMdx: 'Download MDX',
+  downloadMarkdown: 'Download Markdown',
   github: 'GitHub',
+  openingGithub: 'Opening {name} from GitHub…',
+  viewGithub: 'View on GitHub',
   toggleTheme: 'Toggle theme',
   dark: 'Dark mode',
   light: 'Light mode',
@@ -40,8 +47,11 @@ export const problems = {
   rules: 'Writing rules could not be saved.',
   editor: 'Unable to store the custom editor. Check available browser storage.',
   oldEditor:
-    'Your saved editor uses the old title format. The default editor is active. You can still inspect its source with editor tools.',
-  import: 'Choose a valid gt.page JSON or plain text file.',
+    'Your saved editor uses an older document format. The default editor is active. You can still inspect its source with editor tools.',
+  import: 'Choose a valid Markdown, MDX, plain text or gt.page JSON file.',
+  copyMdx:
+    'Could not copy MDX. Allow clipboard access or download the MDX file.',
+  download: 'Could not download the document. Try again.',
 } as const;
 
 export const dialogTitles = {

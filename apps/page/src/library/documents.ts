@@ -1,10 +1,11 @@
 import { starters, libraryErrors } from './messages.en-US.ts';
+import { documentName } from './documentName.ts';
 import { editor } from '../editor/messages.en-US.ts';
 import { locale } from '../editor/locale.ts';
 import type { PageDocument, StoredDocument } from './storage';
 import { schema, serialize } from '../editor/schema.ts';
 
-export const documentVersion = 2;
+export const documentVersion = 3;
 
 const p = (text: string) => ({
   type: 'paragraph',
@@ -33,7 +34,9 @@ export function readDocument(doc: StoredDocument): PageDocument {
   const { formatVersion, title = '', content } = doc;
   if (
     typeof title !== 'string' ||
-    (formatVersion !== undefined && formatVersion !== documentVersion) ||
+    (formatVersion !== undefined &&
+      formatVersion !== 2 &&
+      formatVersion !== documentVersion) ||
     content.type !== 'doc' ||
     !Array.isArray(content.content) ||
     !content.content.length
@@ -119,8 +122,20 @@ export function plaintext(doc: PageDocument) {
     node.type.name === 'hard_break' ? '\n' : ''
   );
 }
+export function markdownFile(name: string) {
+  return /\.(mdx?|markdown)$/i.test(name);
+}
+
+export async function readMarkdownFile(filename: string, text: string) {
+  const { parseMarkdown } = await import('../editor/markdown.ts');
+  const body = parseMarkdown(text, /\.mdx$/i.test(filename) ? 'mdx' : 'md');
+  if (!body) throw Error(libraryErrors.invalidDocument);
+  return makeDocument(filename.replace(/\.[^.]+$/, ''), body.toJSON());
+}
+
 export async function readFile(file: File) {
   const text = await file.text();
+  if (markdownFile(file.name)) return readMarkdownFile(file.name, text);
   if (!file.name.toLowerCase().endsWith('.json'))
     return makeDocument(file.name.replace(/\.[^.]+$/, ''), {
       type: 'doc',
@@ -144,21 +159,48 @@ async function landscapeUri() {
 const exportTypes = {
   html: 'text/html',
   md: 'text/markdown;charset=utf-8',
+  mdx: 'text/mdx;charset=utf-8',
   json: 'application/json',
   txt: 'text/plain',
 };
+async function sourceText(doc: PageDocument, format: 'md' | 'mdx') {
+  const { markdown } = await import('./markdown.ts');
+  return markdown(doc, landscapeUri, format);
+}
+
+export async function copyMdx(doc: PageDocument) {
+  // Start the clipboard write during the click, even if the exporter still
+  // needs to load or embed the sample illustration.
+  const text = sourceText(doc, 'mdx');
+  if (
+    typeof ClipboardItem !== 'undefined' &&
+    typeof navigator.clipboard.write === 'function'
+  ) {
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        'text/plain': text.then(
+          (value) => new Blob([value], { type: 'text/plain' })
+        ),
+      }),
+    ]);
+  } else {
+    await navigator.clipboard.writeText(await text);
+  }
+}
+
 export async function download(
   doc: PageDocument,
   format: keyof typeof exportTypes
 ) {
-  const name = doc.title.trim() || editor.untitled;
+  const source = format === 'md' || format === 'mdx';
+  const title = documentName(doc);
+  const name =
+    (source ? title.replace(/\.(?:mdx?|markdown)$/i, '') : title) ||
+    editor.untitled;
   let result = '';
   if (format === 'json') result = JSON.stringify(doc, null, 2);
   if (format === 'txt') result = plaintext(doc);
-  if (format === 'md') {
-    const { markdown } = await import('./markdown.ts');
-    result = await markdown(doc, landscapeUri);
-  }
+  if (source) result = await sourceText(doc, format);
   if (format === 'html') {
     const title = document.createElement('title');
     title.textContent = name;

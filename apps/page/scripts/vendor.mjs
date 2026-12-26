@@ -7,6 +7,13 @@ const packages = [
   'react',
   'react/jsx-runtime',
   'react-dom/client',
+  'mdast-util-from-markdown',
+  'mdast-util-frontmatter',
+  'mdast-util-gfm',
+  'mdast-util-mdx',
+  'micromark-extension-frontmatter',
+  'micromark-extension-gfm',
+  'micromark-extension-mdxjs',
   ...[
     'commands',
     'history',

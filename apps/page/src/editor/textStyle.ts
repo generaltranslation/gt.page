@@ -14,10 +14,12 @@ const textStyles = [
   })),
   { value: 'code', label: toolbar.codeBlock },
 ];
+const mdxStyles = [...textStyles, { value: 'mdx', label: toolbar.mdxSource }];
 
 function textStyle(kind: string) {
   if (kind === 'title') return setBlockType(schema.nodes.title);
   if (kind === 'code') return setBlockType(schema.nodes.code_block);
+  if (kind === 'mdx') return setBlockType(schema.nodes.mdx_block);
   return +kind
     ? setBlockType(schema.nodes.heading, { level: +kind })
     : setBlockType(schema.nodes.paragraph);
@@ -33,15 +35,19 @@ export function textStylePicker(
       ? 'title'
       : parent.type === schema.nodes.heading
         ? parent.attrs.level
-        : parent.type === schema.nodes.code_block
-          ? 'code'
-          : 0;
+        : parent.type === schema.nodes.mdx_block
+          ? 'mdx'
+          : parent.type === schema.nodes.code_block
+            ? 'code'
+            : 0;
 
   return {
     value,
     options: linked
       ? textStyles.filter((item) => item.value !== 'code')
-      : textStyles,
+      : view.state.doc.attrs.format === 'mdx'
+        ? mdxStyles
+        : textStyles,
     onChange({ currentTarget }: ChangeEvent<HTMLSelectElement>) {
       const { state } = view;
       const { empty, $from } = state.selection;

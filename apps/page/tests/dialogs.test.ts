@@ -3,16 +3,10 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { runnerImport } from 'vite';
+import { makeDocument } from '../src/library/documents.ts';
 import type { Mode } from '../src/workspace/Dialog.tsx';
 
-const doc = {
-  formatVersion: 2 as const,
-  id: 'draft',
-  title: 'First draft',
-  content: { type: 'doc', content: [{ type: 'paragraph' }] },
-  createdAt: 1,
-  updatedAt: 1,
-};
+const doc = makeDocument('First draft');
 
 const commands: Record<Mode, string> = {
   rename: 'Rename',

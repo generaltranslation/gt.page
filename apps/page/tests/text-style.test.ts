@@ -95,3 +95,21 @@ test('a native picker without focusable options returns typing on change', () =>
     typed.doc.child(0).eq(schema.node('title', null, schema.text('Hello')))
   );
 });
+
+test('MDX drafts expose an editable source style distinct from fenced code', () => {
+  const doc = schema.node('doc', { format: 'mdx' }, schema.node('paragraph'));
+  const view = editor(EditorState.create({ doc }));
+  const source = (item: { value: string | number }) => item.value === 'mdx';
+  assert.ok(textStylePicker(view).options.some(source));
+  assert.ok(!textStylePicker(view, true).options.some(source));
+  assert.ok(
+    !textStylePicker(editor(EditorState.create({ schema }))).options.some(
+      source
+    )
+  );
+  textStylePicker(view).onChange(styleChange('mdx'));
+  assert.equal(view.state.doc.firstChild?.type, schema.nodes.mdx_block);
+  assert.equal(textStylePicker(view).value, 'mdx');
+  textStylePicker(view).onChange(styleChange('code'));
+  assert.equal(view.state.doc.firstChild?.type, schema.nodes.code_block);
+});

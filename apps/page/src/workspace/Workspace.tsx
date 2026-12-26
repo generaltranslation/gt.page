@@ -14,8 +14,10 @@ import {
   useState,
 } from 'react';
 import { ExclamationTriangleIcon } from '@heroicons/react/16/solid';
+import { CodeBracketIcon, DocumentTextIcon } from '@heroicons/react/24/solid';
 import {
   Check,
+  ClipboardCopy,
   Clock,
   ChevronDown,
   History,
@@ -25,9 +27,12 @@ import {
   PenLine,
 } from 'lucide-react';
 import { localDocuments as store, type PageDocument } from '../library/storage';
+import { documentName } from '../library/documentName';
 import { moveDocument, restoreOrder } from '../library/order';
 import {
+  copyMdx,
   documentVersion,
+  download,
   makeDocument,
   starterDocs,
   readFile,
@@ -61,6 +66,8 @@ import {
 } from './GoogleDocs';
 import { GoogleComments } from './GoogleComments';
 import { useGoogleDocs } from './useGoogleDocs';
+import { useGitHub } from './useGitHub';
+import { GitHubMark } from './BrandMarks';
 
 const Dialog = lazy(async () => ({
   default: (await import('./Dialog')).Dialog,
@@ -157,6 +164,12 @@ export function Workspace() {
   const doc = docs.find((d) => d.id === active);
   const [saves, setSaves] = useState(() => new Map<string, SaveState>());
   const [error, setError] = useState('');
+  const [copied, setCopied] = useState<{ id: string }>();
+  useEffect(() => {
+    if (!copied) return;
+    const timeout = setTimeout(() => setCopied(undefined), 2000);
+    return () => clearTimeout(timeout);
+  }, [copied]);
   const [dialog, setDialog] = useState<{ mode: Mode; id: string }>();
   const dialogDoc = dialog && docs.find((d) => d.id === dialog.id);
   const requestDelete = useCallback((id: string) => {
@@ -221,6 +234,15 @@ export function Workspace() {
   }, []);
   function fail(e: unknown) {
     setError(e instanceof Error ? e.message : String(e));
+  }
+  async function copyAsMdx(page: PageDocument) {
+    try {
+      await copyMdx(page);
+      setError((message) => (message === problems.copyMdx ? '' : message));
+      setCopied({ id: page.id });
+    } catch {
+      fail(problems.copyMdx);
+    }
   }
   const open = useCallback((id: string) => {
     setActive(id);
@@ -294,12 +316,10 @@ export function Workspace() {
     },
     [active]
   );
+  const title = google.page?.title ?? (doc ? documentName(doc) : '');
   useEffect(() => {
-    if (visibleDoc?.title === undefined) return;
-    document.title = formatMessage(workspace.pageTitle, {
-      title: visibleDoc.title || editor.untitled,
-    });
-  }, [visibleDoc?.title]);
+    if (title) document.title = formatMessage(workspace.pageTitle, { title });
+  }, [title]);
   function setStatus(id: string, status: SaveStatus, write?: SaveState) {
     const entry = { status };
     setSaves((prev) => {
@@ -329,6 +349,13 @@ export function Workspace() {
       save(d);
     });
   }
+  const github = useGitHub(
+    docs,
+    visibleDoc,
+    !!file || google.busy || previewing || !!dialog,
+    open,
+    add
+  );
   function update(change: Parameters<PageProps['onChange']>[0]) {
     if (!doc) return;
     const next = {
@@ -377,8 +404,29 @@ export function Workspace() {
     () => (visibleBody ? outline(visibleBody) : []),
     [visibleBody]
   );
-  if (!doc) {
-    if (!error) return <OpeningWorkspace safe={tools.safe} />;
+  const githubFeedback = github.loading ? (
+    <output className='warning'>
+      {formatMessage(workspace.openingGithub, { name: github.loading })}{' '}
+      <button type='button' onClick={github.cancel}>
+        {editor.cancel}
+      </button>
+    </output>
+  ) : github.error ? (
+    <div className='warning' role='alert'>
+      {github.error}{' '}
+      <button type='button' onClick={github.dismiss}>
+        {workspace.dismiss}
+      </button>
+    </div>
+  ) : null;
+  if (!doc || github.starting) {
+    if (!error)
+      return (
+        <>
+          <OpeningWorkspace safe={tools.safe} />
+          {githubFeedback}
+        </>
+      );
     return (
       <div className='startup-error' role='alert'>
         {error}
@@ -386,7 +434,6 @@ export function Workspace() {
     );
   }
   const current = google.page ?? doc;
-  const title = current.title.trim() || editor.untitled;
   const pageProps: PageProps = {
     doc: current,
     onChange: file
@@ -498,6 +545,9 @@ export function Workspace() {
               trigger={
                 <>
                   <span className='ellipsis'>{title}</span>
+                  {doc.content.attrs?.format === 'mdx' && (
+                    <small>{workspace.mdx}</small>
+                  )}
                   <ChevronDown size={14} />
                 </>
               }
@@ -523,6 +573,40 @@ export function Workspace() {
                 <Upload />
                 {workspace.importDocument}
               </button>
+              {github.active && (
+                <button
+                  onClick={() =>
+                    window.open(
+                      github.active?.url,
+                      '_blank',
+                      'noopener,noreferrer'
+                    )
+                  }
+                >
+                  <GitHubMark />
+                  {workspace.viewGithub}
+                </button>
+              )}
+              <button onClick={() => void copyAsMdx(doc)}>
+                <ClipboardCopy />
+                {workspace.copyMdx}
+              </button>
+              <button
+                onClick={() =>
+                  download(doc, 'mdx').catch(() => fail(problems.download))
+                }
+              >
+                <CodeBracketIcon />
+                {workspace.downloadMdx}
+              </button>
+              <button
+                onClick={() =>
+                  download(doc, 'md').catch(() => fail(problems.download))
+                }
+              >
+                <DocumentTextIcon />
+                {workspace.downloadMarkdown}
+              </button>
               <button
                 onClick={() => setDialog({ mode: 'history', id: doc.id })}
               >
@@ -547,7 +631,7 @@ export function Workspace() {
             <input
               ref={upload}
               type='file'
-              accept='.txt,.json,.md'
+              accept='.txt,.json,.md,.markdown,.mdx'
               hidden
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -646,6 +730,7 @@ export function Workspace() {
             <Page
               key={key}
               {...pageProps}
+              onPasteUrl={github.onPasteUrl}
               renderStats={(stats) =>
                 !previewing && statsSlot && createPortal(stats, statsSlot)
               }
@@ -702,6 +787,13 @@ export function Workspace() {
           <button onClick={tools.discard}>{workspace.discardPreview}</button>
         </div>
       )}
+      {!warning &&
+        !previewing &&
+        !file &&
+        (githubFeedback ??
+          (copied?.id === doc.id && (
+            <output className='warning'>{workspace.copiedMdx}</output>
+          )))}
       {!previewError && warning && (
         <div className='warning' role='alert'>
           {warning}{' '}

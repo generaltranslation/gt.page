@@ -18,7 +18,12 @@ import {
   replaceAllText,
   selectedImages,
 } from './pageDocument';
-import { openCopiedParagraph, pasteIntoTitle } from './clipboard';
+import {
+  openCopiedParagraph,
+  pasteMarkdown,
+  pasteSlice,
+  type PasteUrl,
+} from './clipboard';
 import {
   baseKeymap,
   chainCommands,
@@ -69,6 +74,7 @@ export type PageProps = {
   onWritingWidth: (width: number | null) => void;
   panel: boolean;
   onPanel: (show: boolean) => void;
+  onPasteUrl?: PasteUrl;
   onChange: (update: { title?: string; content?: DocumentContent }) => void;
   settings: Settings;
   runRules?: RuleRunner;
@@ -160,7 +166,14 @@ export default function Page(props: PageProps) {
         spellcheck: 'true',
       }),
       transformCopied: openCopiedParagraph,
-      handlePaste: (view, _, slice) => pasteIntoTitle(view, slice),
+      handlePaste: (view, event, slice, plain) =>
+        pasteMarkdown(
+          view,
+          event.clipboardData,
+          plain,
+          !!live.current.linked,
+          live.current.onPasteUrl
+        ) || pasteSlice(view, slice),
       handleDOMEvents: {
         copy: restrictCopy,
         cut: restrictCopy,
@@ -389,7 +402,12 @@ export default function Page(props: PageProps) {
           {props.linked?.busy ? (
             <div className='toolbar-frame' />
           ) : props.linked?.readOnly ? null : view ? (
-            <Toolbar view={view} linked={!!props.linked} onIssue={select} />
+            <Toolbar
+              view={view}
+              linked={!!props.linked}
+              onPasteUrl={props.onPasteUrl}
+              onIssue={select}
+            />
           ) : (
             <div className='toolbar-frame' />
           )}

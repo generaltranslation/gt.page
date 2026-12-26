@@ -99,6 +99,6 @@ export function createPageFields() {
       }
       return json;
     });
-    return { content: { type: page.type.name, content } };
+    return { content: { type: page.type.name, attrs: page.attrs, content } };
   };
 }

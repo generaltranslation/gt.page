@@ -28,14 +28,17 @@ import {
 import type { EditorView } from 'prosemirror-view';
 import {
   isFontSize,
+  markdownUrl,
   maxFontSize,
   minFontSize,
+  safeUrl,
   schema,
   type MarkName,
   type NodeName,
 } from './schema';
 import { focusInput, Picker } from './Surfaces';
 import { EditorMenu } from './EditorMenu';
+import type { PasteUrl } from './clipboard';
 import { selectedLink } from './context';
 import { editor, toolbar } from './messages.en-US.ts';
 import { textStylePicker } from './textStyle';
@@ -66,10 +69,12 @@ function active(state: EditorState | undefined, name: MarkName | NodeName) {
 export function Toolbar({
   view,
   onIssue,
+  onPasteUrl,
   linked,
 }: {
   view: EditorView;
   onIssue: (index: number) => void;
+  onPasteUrl?: PasteUrl;
   linked?: boolean;
 }) {
   const { state } = view;
@@ -101,11 +106,18 @@ export function Toolbar({
     link();
   }
   function link(remove = false) {
-    const { from, to } = view.state.selection;
-    const href = /^(https?:\/\/|mailto:)/i.test(url.trim())
-      ? url.trim()
-      : 'https://' + url.trim();
-    if (!remove) {
+    const { selection, doc } = view.state;
+    const { from, to } = selection;
+    const address = url.trim();
+    const repositoryLink =
+      doc.attrs.format === 'mdx' &&
+      !safeUrl(address) &&
+      markdownUrl(address) &&
+      (address === selectedLink(selection)?.href ||
+        /^(?:[#/?]|\.{1,2}\/)|\.(?:mdx?|markdown)(?:[?#]|$)/i.test(address));
+    const href =
+      repositoryLink || safeUrl(address) ? address : 'https://' + address;
+    if (!remove && !repositoryLink) {
       try {
         const parsed = new URL(href);
         if (!/^(https?:|mailto:)$/.test(parsed.protocol)) throw Error();
@@ -115,12 +127,12 @@ export function Toolbar({
       }
     }
     const tr = view.state.tr;
-    if (!remove && from === to) tr.insertText(url.trim(), from);
+    if (!remove && from === to) tr.insertText(address, from);
     tr.removeMark(from, to, schema.marks.link);
     if (!remove)
       tr.addMark(
         from,
-        to === from ? from + url.trim().length : to,
+        to === from ? from + address.length : to,
         schema.marks.link.create({ href })
       );
     view.dispatch(tr.scrollIntoView());
@@ -179,6 +191,8 @@ export function Toolbar({
       )}
       <EditorMenu
         view={view}
+        linked={linked}
+        onPasteUrl={onPasteUrl}
         onIssue={onIssue}
         onLink={open}
         onOpen={() => {

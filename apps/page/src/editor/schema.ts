@@ -43,6 +43,14 @@ export function safeUrl(url: string, image = false) {
   return /^(?:https?:\/\/|mailto:)/i.test(url);
 }
 
+// Repository links and anchors are useful in source. Never resolve them
+// against the editor's origin or use them to load remote images.
+export function markdownUrl(url: string) {
+  if (safeUrl(url)) return true;
+  const relative = url.replace(/\s/g, '');
+  return !!relative && !/^(?:[a-z][\w+.-]*:|[\\/]{2})/i.test(relative);
+}
+
 // Docs supplies short-lived, account-specific image links. Only the connected
 // editor renders them. Clipboard and export serializers use the alt text.
 export function safeGoogleImage(url: string) {
@@ -86,7 +94,58 @@ function annotation(name: string): MarkSpec {
   };
 }
 
+// Raw HTML from Markdown needs different escaping on MDX export than JSX.
+const sourceAttrs = { html: { default: false, validate: 'boolean' } };
+const sourceDOM = (el: HTMLElement) => ({ html: el.dataset.mdx === 'html' });
+
 const nodes = addListNodes(basic.spec.nodes, 'paragraph block*', 'block')
+  // Keep the format in the undoable document, including snapshots and copies.
+  .update('doc', {
+    ...basic.spec.nodes.get('doc'),
+    attrs: {
+      format: {
+        default: 'page',
+        validate(value: unknown) {
+          if (value !== 'page' && value !== 'mdx')
+            throw new RangeError(editor.invalidFormat);
+        },
+      },
+    },
+  })
+  .update('code_block', {
+    ...basic.spec.nodes.get('code_block'),
+    attrs: { info: { default: '', validate: 'string' } },
+    parseDOM: [
+      {
+        tag: 'pre',
+        preserveWhitespace: 'full',
+        getAttrs: (el) => ({ info: el.dataset.info ?? '' }),
+      },
+    ],
+    toDOM: (node) => [
+      'pre',
+      { 'data-info': node.attrs.info || null },
+      ['code', 0],
+    ],
+  })
+  // Preserve constructs outside the rich text schema as editable, inert source.
+  .addToEnd('mdx_block', {
+    ...basic.spec.nodes.get('code_block'),
+    attrs: sourceAttrs,
+    parseDOM: [
+      {
+        tag: 'pre[data-mdx]',
+        priority: 60,
+        preserveWhitespace: 'full',
+        getAttrs: sourceDOM,
+      },
+    ],
+    toDOM: (node) => [
+      'pre',
+      { 'data-mdx': node.attrs.html ? 'html' : '' },
+      ['code', 0],
+    ],
+  })
   // A title is an optional text style. Paragraph remains the default block.
   .addToEnd('title', {
     group: 'block',
@@ -184,6 +243,12 @@ const nodes = addListNodes(basic.spec.nodes, 'paragraph block*', 'block')
     },
   });
 const marks = basic.spec.marks
+  .addToEnd('mdx_inline', {
+    inclusive: false,
+    attrs: sourceAttrs,
+    parseDOM: [{ tag: 'code[data-mdx]', priority: 60, getAttrs: sourceDOM }],
+    toDOM: (mark) => ['code', { 'data-mdx': mark.attrs.html ? 'html' : '' }, 0],
+  })
   .addToEnd('font_size', {
     attrs: {
       pt: {
@@ -237,6 +302,7 @@ const marks = basic.spec.marks
   });
 export type NodeName =
   | keyof typeof basicNodes
+  | 'mdx_block'
   | 'title'
   | 'bullet_list'
   | 'ordered_list'
@@ -248,6 +314,7 @@ export type NodeName =
   | 'list_item';
 export type MarkName =
   | keyof typeof basicMarks
+  | 'mdx_inline'
   | 'font_size'
   | 'underline'
   | 'strike'

@@ -27,7 +27,7 @@ export const starters = {
   welcome: 'Welcome to gt.page',
   writing: 'Start writing',
   write:
-    'Choose New document and start typing. To add a title anywhere on the page, choose Title from the text style menu. To name the file, open the document menu and choose Rename.',
+    'Choose New document and start typing. The file name follows your opening words. Choose Title from the text style menu to use a title on the page as the file name. To set a fixed name, open the document menu and choose Rename.',
   checks: 'Choose writing checks',
   rules:
     'Click a highlight to read its suggestion. Click a suggestion to find it in your text. Choose the readability indicator at the top right, then Manage rules to change the reading target or turn checks on or off.',
@@ -79,4 +79,17 @@ export const googleErrors = {
   file: 'Select a Google Docs file.',
   revoke:
     'Disconnected locally. Remove access from your Google account to finish revoking permission.',
+} as const;
+
+export const githubErrors = {
+  invalidUrl: 'Use a public GitHub link to a .md, .markdown or .mdx file.',
+  missing:
+    'Couldn’t find this GitHub file. Check the link and make sure the repository is public.',
+  unavailable:
+    'Couldn’t download this file from GitHub. Check your connection and try again.',
+  limit: 'GitHub is limiting requests. Try again in a few minutes.',
+  timeout: 'GitHub took too long to respond. Try again.',
+  tooLarge: 'Choose a GitHub Markdown file no larger than 2 MB.',
+  invalid:
+    'Couldn’t read this file. Check that it contains valid UTF-8 Markdown or MDX.',
 } as const;

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { documentName } from '../src/library/documentName.ts';
 import {
   makeDocument,
   plaintext,
@@ -22,6 +23,70 @@ test('starter drafts and empty documents are valid ProseMirror documents', () =>
 function backup(data: unknown) {
   return readFile(new File([JSON.stringify(data)], 'backup.json'));
 }
+
+const node = schema.node.bind(schema);
+const text = schema.text.bind(schema);
+
+test('automatic names follow edits and stay automatic after a backup', async () => {
+  const blank = makeDocument();
+  const opening = (line: string) =>
+    node('doc', null, node('paragraph', null, text(line))).toJSON();
+  assert.equal(documentName(blank), 'Untitled');
+  const draft = { ...blank, content: opening('A walk') };
+  assert.equal(documentName(draft), 'A walk');
+  const restored = await backup(draft);
+  assert.equal(restored.title, '');
+  const content = opening('  A   walk through the woods in winter');
+  const edited = { ...restored, content };
+  assert.equal(documentName(edited), 'A walk through the woods in');
+  assert.equal(documentName({ ...edited, content: blank.content }), 'Untitled');
+
+  // Renaming to the current suggestion still pins the name.
+  const named = { ...draft, title: documentName(draft), content };
+  assert.equal(documentName(named), 'A walk');
+  assert.equal(documentName({ ...named, title: '' }), documentName(edited));
+});
+
+test('names use the first nonempty line across marks and nested blocks', () => {
+  const line = node('paragraph', null, [
+    text('Sun'),
+    text('rise', [schema.mark('strong')]),
+    text(' 🌄'),
+    node('hard_break'),
+    text('Later that day'),
+  ]);
+  const body = node('doc', null, [
+    node('paragraph'),
+    node('bullet_list', null, node('list_item', null, line)),
+  ]);
+  assert.equal(documentName(makeDocument('', body.toJSON())), 'Sunrise 🌄');
+});
+
+test('long automatic names end at a word or grapheme boundary', () => {
+  const prefix = 'a'.repeat(79);
+  for (const line of [prefix + ' lake', prefix + '👩‍🚀']) {
+    const body = node('doc', null, node('paragraph', null, text(line)));
+    const draft = makeDocument('', body.toJSON());
+    assert.equal(documentName(draft), prefix);
+    assert.equal(documentName({ ...draft, title: line }), line);
+  }
+});
+
+test('a full opening heading yields to the first nonempty Title block', () => {
+  const heading = 'What we found on the way home';
+  const title = 'A field guide to the northern lakes';
+  const first = node('heading', null, text(heading));
+  const body = node('doc', null, [
+    first,
+    node('title'),
+    node('title', null, text(title)),
+    node('title', null, text('Another title')),
+  ]);
+  const draft = makeDocument('', node('doc', null, first).toJSON());
+  assert.equal(documentName(draft), heading);
+  assert.equal(documentName({ ...draft, content: body.toJSON() }), title);
+  assert.equal(documentName(makeDocument(' Notes ', body.toJSON())), 'Notes');
+});
 
 test('untitled and named files both start with a normal paragraph', async () => {
   for (const doc of [makeDocument(), makeDocument('Draft')]) {

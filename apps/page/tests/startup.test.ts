@@ -20,12 +20,18 @@ test('the initial workspace renders controls before storage or an editor exists'
     return renderToStaticMarkup(createElement(RouterProvider, { router }));
   }
 
-  for (const url of ['/', '/?safe', '/?agent=chatgpt&safe=1']) {
+  for (const url of [
+    '/',
+    '/?safe',
+    '/?agent=chatgpt&safe=1',
+    '/gh/github.com/owner/project/blob/main/README.md',
+    '/gh/https:/github.com/owner/project/blob/main/guide.mdx?agent=chatgpt',
+  ]) {
     const html = await initialPage(url);
     assert.match(html, /<div [^>]*inert=""[^>]*aria-busy="true">/);
     assert.match(html, /<header[^>]*>.*gt\.page.*Version history.*<\/header>/s);
     assert.match(html, /New document/);
-    assert.equal(html.includes('Connect ChatGPT'), url === '/');
+    assert.equal(html.includes('Connect ChatGPT'), !url.includes('safe'));
     assert.match(html, /role="toolbar".*Text style.*Font size.*Bold/s);
     assert.doesNotMatch(
       html,

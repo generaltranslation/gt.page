@@ -11,6 +11,7 @@ coverage/
 *.tsbuildinfo
 
 apps/docs/src/routeTree.gen.ts
+apps/page/src/routeTree.gen.ts
 apps/page/public/vendor.js
 .pnpm-store/
 .cache/

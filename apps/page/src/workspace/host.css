@@ -92,6 +92,16 @@ body {
 .file-menu > button {
   font-weight: 490;
 }
+.file-menu .menu {
+  max-height: calc(100dvh - 64px);
+  overflow-y: auto;
+}
+@media (max-height: 370px) {
+  .file-menu .menu button {
+    padding-block: 5px;
+  }
+}
+.file-menu small,
 .file-menu svg,
 .save-state {
   color: var(--muted);
@@ -384,6 +394,9 @@ body {
   position: fixed;
   bottom: 40px;
   left: 50%;
+  width: max-content;
+  max-width: min(90vw, 40rem);
+  overflow-wrap: anywhere;
   transform: translateX(-50%);
   background: var(--ink);
   color: var(--bg);
