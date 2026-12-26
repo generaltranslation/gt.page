@@ -33,18 +33,20 @@ Add one UTF-8 JSON object per line to a `.jsonl` file directly in [dev/](dev). A
 
 Except for seven examples supplied by a reviewer, agents wrote the cases for this repository without inspecting scorer predictions. The labels are provisional and have no independent human validation. These are public development fixtures for contributors with repository access.
 
-| File                                                     | Origin and coverage                                                                                                                                      |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [editorial-en-us.jsonl](dev/editorial-en-us.jsonl)       | 100 original cases covering counts, Unicode equivalence, boundaries, scoped style checks and paired rewrites.                                            |
-| [contrast-en-us.jsonl](dev/contrast-en-us.jsonl)         | 34 cases in 17 contrasts from a second authoring round. Changes in context distinguish titles, addresses, attribution, negatives and modifiers.          |
-| [rewrites-en-us.jsonl](dev/rewrites-en-us.jsonl)         | 24 pairs from a separate challenge author. They probe embedded clauses, sentence length, vocabulary and short technical expressions for non-specialists. |
-| [round-two-en-us.jsonl](dev/round-two-en-us.jsonl)       | 70 cases from an independent agent. The 34 rewrite pairs probe specialist terms, word senses, matched lengths, embedding and formal prose.               |
-| [reviewer-en-us.jsonl](dev/reviewer-en-us.jsonl)         | Seven examples supplied by the user and 20 independently written controls probe passive voice and adverbs.                                               |
-| [review-split-en-us.jsonl](dev/review-split-en-us.jsonl) | 20 examples from the segmentation review, including 15 reported failures, a country abbreviation and four controls.                                      |
-| [prose-probe-en-us.jsonl](dev/prose-probe-en-us.jsonl)   | 26 original examples in 13 pairs by a challenge agent covering speech, asides, references, initials, time and pauses.                                    |
-| [word-probe-en-us.jsonl](dev/word-probe-en-us.jsonl)     | 24 original examples in 12 pairs by another agent covering numerical typography, optional hyphens, web punctuation, names and contractions.              |
-| [prose-review-en-us.jsonl](dev/prose-review-en-us.jsonl) | 14 original cases by the word challenge author on dates, titles, responses and name boundaries.                                                          |
-| [word-review-en-us.jsonl](dev/word-review-en-us.jsonl)   | 14 original cases by the prose challenge author on degrees, format characters, scientific notation, fractions, versions and web addresses.               |
+| File                                                         | Origin and coverage                                                                                                                                      |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [editorial-en-us.jsonl](dev/editorial-en-us.jsonl)           | 100 original cases covering counts, Unicode equivalence, boundaries, scoped style checks and paired rewrites.                                            |
+| [contrast-en-us.jsonl](dev/contrast-en-us.jsonl)             | 34 cases in 17 contrasts from a second authoring round. Changes in context distinguish titles, addresses, attribution, negatives and modifiers.          |
+| [rewrites-en-us.jsonl](dev/rewrites-en-us.jsonl)             | 24 pairs from a separate challenge author. They probe embedded clauses, sentence length, vocabulary and short technical expressions for non-specialists. |
+| [round-two-en-us.jsonl](dev/round-two-en-us.jsonl)           | 70 cases from an independent agent. The 34 rewrite pairs probe specialist terms, word senses, matched lengths, embedding and formal prose.               |
+| [reviewer-en-us.jsonl](dev/reviewer-en-us.jsonl)             | Seven examples supplied by the user and 20 independently written controls probe passive voice and adverbs.                                               |
+| [review-split-en-us.jsonl](dev/review-split-en-us.jsonl)     | 20 examples from the segmentation review, including 15 reported failures, a country abbreviation and four controls.                                      |
+| [prose-probe-en-us.jsonl](dev/prose-probe-en-us.jsonl)       | 26 original examples in 13 pairs by a challenge agent covering speech, asides, references, initials, time and pauses.                                    |
+| [word-probe-en-us.jsonl](dev/word-probe-en-us.jsonl)         | 24 original examples in 12 pairs by another agent covering numerical typography, optional hyphens, web punctuation, names and contractions.              |
+| [prose-review-en-us.jsonl](dev/prose-review-en-us.jsonl)     | 14 original cases by the word challenge author on dates, titles, responses and name boundaries.                                                          |
+| [word-review-en-us.jsonl](dev/word-review-en-us.jsonl)       | 14 original cases by the prose challenge author on degrees, format characters, scientific notation, fractions, versions and web addresses.               |
+| [boundary-audit-en-us.jsonl](dev/boundary-audit-en-us.jsonl) | 14 original cases in seven contrasts about names, quoted commands, place modifiers and sentence starts.                                                  |
+| [token-audit-en-us.jsonl](dev/token-audit-en-us.jsonl)       | 14 original cases in seven contrasts about exponents, URLs, email, numeric ranges, stylized names and possessive speakers.                               |
 
 The author of the 34 rewrite pairs also wrote the remaining 36 cases in `round-two-en-us.jsonl` as punctuation contrasts, Unicode variants and scoped usage checks. All 70 cases are original and available for reuse with the repository. They assume a general US audience and await human review. Notes give the intended readings where context matters.
 
@@ -53,6 +55,8 @@ In `reviewer-en-us.jsonl`, the `reviewer-voice` and `reviewer-adverbs` groups pr
 Record authorship, reuse terms, transformations, reviewer status and reasons for any corrected labels when adding data. Keep real private documents outside this directory.
 
 The segmentation review preserves examples whose predictions were already known. Challenge authors inspected the source, then fixed their own paired labels before scoring. These examples are available for reuse with the repository, pending human review. Notes identify intended readings of ambiguous names, quotations and punctuation.
+
+The same two agents wrote the audit sets after reading the first candidate. The token cases draw on earlier exploratory probes. The authors pinned the new labels before running the comparison. Both files are available for reuse with the repository and await human review.
 
 ## Blind evaluation
 
