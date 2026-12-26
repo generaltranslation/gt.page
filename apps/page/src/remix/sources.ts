@@ -1,6 +1,6 @@
 import type { Sources } from './edits.ts';
 // oxlint-disable-next-line import/default -- Vite exports the source text for ?raw imports.
-import grader from '../../node_modules/gt-grader/dist/grade.ts?raw';
+import grader from 'gt-grader/grade.ts?raw';
 const files = import.meta.glob<string>(
   ['../editor/*.{ts,tsx,css}', '../grading/*.ts'],
   {
@@ -9,8 +9,7 @@ const files = import.meta.glob<string>(
     eager: true,
   }
 );
-// The linked package builds a self-contained TypeScript version of the scorer.
-// Customizing this module never changes the sibling checkout.
+// The sandbox edits its own copy of the standalone TypeScript scorer.
 export const original: Sources = {
   'gt-grader.ts': grader,
   ...Object.fromEntries(

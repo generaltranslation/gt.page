@@ -10,4 +10,8 @@ dist
 coverage/
 *.tsbuildinfo
 
-public/vendor.js
+apps/page/public/vendor.js
+.pnpm-store/
+.cache/
+reports/
+*.tgz

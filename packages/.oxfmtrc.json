@@ -1,5 +1,5 @@
 {
-  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "$schema": "./grader/node_modules/oxfmt/configuration_schema.json",
   "semi": true,
   "singleQuote": true,
   "tabWidth": 2,

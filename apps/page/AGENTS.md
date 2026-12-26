@@ -18,4 +18,4 @@ Use `Dropdown`, `ContextMenu` or `Picker` for menus and choices. Check arrow nav
 
 ## Verification
 
-Use the pinned Node and pnpm versions. Run `pnpm check` for typed Oxlint, motion checks, formatting, typechecking, tests and production build. Add behavioral tests in `tests/*.test.ts`. Change source files and regenerate build outputs. Keep unrelated work intact.
+Use the pinned Node and pnpm versions. Run `pnpm check` from the workspace root for typed Oxlint, motion checks, formatting, typechecking, tests and production build. Add behavioral tests in `tests/*.test.ts`. Change source files and regenerate build outputs. Keep unrelated work intact.

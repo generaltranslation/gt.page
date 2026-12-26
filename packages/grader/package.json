@@ -1,40 +1,36 @@
 {
   "name": "gt-grader",
   "version": "0.0.0",
-  "private": true,
   "description": "Readability scoring and configurable writing checks for TypeScript and JavaScript.",
   "type": "module",
   "sideEffects": false,
   "files": [
     "dist/index.js",
-    "dist/index.d.ts"
+    "dist/index.d.ts",
+    "dist/grade.ts"
   ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./grade.ts": "./dist/grade.ts"
   },
   "scripts": {
     "build": "pnpm --filter @gt-grader/en build && tsc --noEmit && tsdown && node scripts/standalone.mjs",
     "typecheck": "pnpm build && tsc -p test",
-    "lint": "oxlint . && oxfmt --check .",
-    "lint:fix": "oxlint . --fix && oxfmt .",
-    "format": "oxfmt --check .",
-    "format:fix": "oxfmt .",
-    "test": "pnpm build && node --test test/*.test.ts packages/*/test/*.test.ts",
+    "lint": "cd .. && oxlint . && oxfmt --check .",
+    "lint:fix": "cd .. && oxlint . --fix && oxfmt .",
+    "format": "cd .. && oxfmt --check .",
+    "format:fix": "cd .. && oxfmt .",
+    "test": "pnpm build && pnpm test:built",
     "prepack": "pnpm build",
     "eval": "pnpm build && node benchmark/run.ts",
     "size": "pnpm build && node benchmark/size.ts",
-    "qualify": "pnpm build && node benchmark/run.ts --qualify"
-  },
-  "packageManager": "pnpm@12.29.0",
-  "devEngines": {
-    "runtime": {
-      "name": "node",
-      "version": "26.15.1",
-      "onFail": "download"
-    }
+    "qualify": "pnpm build && node benchmark/run.ts --qualify",
+    "test:built": "node --test test/*.test.ts ../en/test/*.test.ts",
+    "check": "pnpm lint && pnpm typecheck && pnpm test:built && node benchmark/size.ts && node benchmark/run.ts",
+    "check:package": "node scripts/check-package.mjs"
   },
   "devDependencies": {
     "@gt-grader/en": "workspace:*",
@@ -43,5 +39,13 @@
     "oxlint": "1.74.0",
     "tsdown": "0.23.8",
     "typescript": "5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gt-experiments/gt.page.git",
+    "directory": "packages/grader"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

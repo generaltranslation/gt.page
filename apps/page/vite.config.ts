@@ -47,7 +47,7 @@ export default defineConfig({
     fs: {
       allow: [
         fileURLToPath(new URL('.', import.meta.url)),
-        fileURLToPath(new URL('../gt-grader/dist', import.meta.url)),
+        fileURLToPath(new URL('.', import.meta.resolve('gt-grader'))),
       ],
     },
   },

@@ -3,10 +3,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { compile, type Sources } from '../src/remix/compiler.ts';
 
-test('compiles the linked standalone scorer, worker and UI without using the host environment', async (t) => {
+test('compiles the standalone scorer, worker and UI without using the host environment', async (t) => {
   const files: Sources = {
     'gt-grader.ts': readFileSync(
-      'node_modules/gt-grader/dist/grade.ts',
+      new URL(import.meta.resolve('gt-grader/grade.ts')),
       'utf8'
     ),
   };

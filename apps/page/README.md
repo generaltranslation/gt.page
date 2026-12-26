@@ -1,21 +1,17 @@
 # gt.page
 
-A browser-based word processor with live readability feedback and an editable TypeScript codebase. This private v0 runs locally.
+A browser-based word processor with live readability feedback and an editable TypeScript codebase.
 
 ## Run it
 
-Use Node 26.15.1 and pnpm 12.29.0. Check out `gt-page` and `gt-grader` side by side. Build the unpublished grader first so its `dist/index.js`, `dist/index.d.ts` and `dist/grade.ts` exist.
+Use Node 26.15.1 and pnpm 12.29.0. Run these commands from the [workspace root](../..).
 
 ```sh
-cd ../gt-grader
-pnpm install --frozen-lockfile
-pnpm build
-cd ../gt-page
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [gt.page locally](http://127.0.0.1:3010/). The dependency `link:../gt-grader` makes pnpm create a symlink at `node_modules/gt-grader`. This checkout was tested against grader revision `04f8695`. Rebuild the grader and restart the dev server after changing its sources.
+Open [gt.page locally](http://127.0.0.1:3010/). The root command builds [gt-grader](../../packages/grader) and starts the editor. Restart it after changing grader sources. Paths below are relative to `apps/page`.
 
 ## Try it
 
@@ -78,8 +74,8 @@ The tools expose virtual source, status and compiler feedback. They have no docu
 ## Architecture
 
 - TanStack Start and Vite serve a small HTML shell. The editor route uses client rendering so the browser can choose its saved version before mounting. React handles the surrounding controls and ProseMirror owns the editable DOM.
-- The default editor starts without loading the source editor or compiler. A worker runs the linked `gt-grader` package after edits. `src/grading/document.ts` maps UTF-16 positions across marks and blocks. Late results are discarded.
-- The first source request loads the editor, grader integration, and the linked package’s standalone TypeScript scorer. The first preview loads Sucrase in parallel with the sandbox libraries. Later previews reuse compiled code for unchanged files. The sandbox gets prebuilt React, ProseMirror, and the icons the default editor uses. The compiled result is cached locally for the next visit. User edits never modify the checkout.
+- The default editor starts without loading the source editor or compiler. A worker runs the `gt-grader` workspace package after edits. `src/grading/document.ts` maps UTF-16 positions across marks and blocks. Late results are discarded.
+- The first source request loads the editor, grader integration, and the standalone TypeScript scorer from `gt-grader/grade.ts`. The first preview loads Sucrase in parallel with the sandbox libraries. Later previews reuse compiled code for unchanged files. The sandbox gets prebuilt React, ProseMirror, and the icons the default editor uses. The compiled result is cached locally for the next visit. User edits never modify the checkout.
 - The host keeps the document library, persistence and recovery controls. Custom editor code must preserve the `PageProps` contract and save documents compatible with the host schema. It runs in a sandboxed iframe with a private message port. Only keep code you trust. A kept editor can see and edit the document you open. A broken variant can still hang a tab.
 - The document name lives in `doc.title`. All visible text, including optional Title blocks, lives in `doc.content`. When gt.page opens an older draft, snapshot or backup, it preserves the original title as an editable block. Saved editors that require the old format are skipped. Their code is still available to the source reader.
 - `src/library/storage.ts` defines the document store interface. This version uses IndexedDB. Writing preferences and the custom build live in local storage. Storage is specific to a browser profile and origin. Avoid editing the same draft in multiple tabs. Clearing site data erases local work. Back up important drafts. Cloud collaboration and GT version control are future work.
@@ -94,7 +90,7 @@ gt.page ships only `en-US`. [General Translation](https://generaltranslation.com
 
 ## Checks
 
-Run `pnpm check` after building the linked grader. This runs lint, the GT dry run, typechecking, tests, and the production build. Pull requests and pushes to `main` run `pnpm lint` in GitHub Actions. The full typecheck, tests and production build need the sibling grader checkout.
+Run `pnpm check` at the workspace root for both projects. CI also checks the packed grader. To run individual app checks after building the grader, use these commands from `apps/page`.
 
 ```sh
 pnpm lint

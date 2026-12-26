@@ -1,7 +1,7 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "rootDir": "..",
+    "rootDir": "../..",
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
@@ -9,5 +9,5 @@
     "lib": ["ES2024"],
     "skipLibCheck": true
   },
-  "include": ["**/*.ts", "../benchmark/**/*.ts", "../packages/*/test/**/*.ts"]
+  "include": ["**/*.ts", "../benchmark/**/*.ts", "../../en/test/**/*.ts"]
 }

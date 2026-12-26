@@ -1,6 +1,8 @@
 # Evaluating readability
 
-`pnpm eval` rebuilds the minified ESM entry point, runs the public cases and writes `reports/dev.json`. The runner checks full output reproducibility by replaying inputs in reverse order. It uses the public function for all counts, grades and findings. It calls the [English workspace package](../packages/en) from the same checkout for exact sentence spans, since the public API returns only the count.
+Run the commands below from `packages/grader`.
+
+`pnpm eval` rebuilds the minified ESM entry point, runs the public cases and writes `reports/dev.json`. The runner checks full output reproducibility by replaying inputs in reverse order. It uses the public function for all counts, grades and findings. It calls the [English workspace package](../../en) from the same checkout for exact sentence spans, since the public API returns only the count.
 
 One row earns one point when **all** its expectations pass. The report gives totals by group, per-row failures with expected and actual values, Git revision, Node version, SHA-256 hashes of the bundle, evaluation code and public corpus, minified bytes and gzip bytes. Throughput is the median of five warm batches of at least 1,000 calls on the primary texts. Compare timings on the same machine under similar load.
 

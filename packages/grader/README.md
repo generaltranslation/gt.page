@@ -2,9 +2,9 @@
 
 `Grader` estimates reading difficulty and finds writing issues. The default grader uses US English and all 11 built-in checks. It runs synchronously and locally with no runtime dependencies or network calls.
 
-Use the pinned Node.js and pnpm versions, then run `pnpm install --frozen-lockfile` and `pnpm build`. The package entry point is the minified ES module `dist/index.js` with types in `dist/index.d.ts`.
+Install a published release with `npm install gt-grader`. The package exports a minified ES module and TypeScript declarations.
 
-To use the standalone TypeScript module, copy `dist/grade.ts` into your project and import from `'./grade'`.
+For the standalone TypeScript module, copy the file exported as `gt-grader/grade.ts` into your project and import from `'./grade'`.
 
 ```ts
 import { Grader } from 'gt-grader';
@@ -28,7 +28,7 @@ Reuse a grader across documents, or import `grade` from `'gt-grader'` for a sing
 
 ## Choosing a segmenter
 
-By default, English uses [`@gt-grader/en`](packages/en) and other languages use `Intl.Segmenter`. Both builds bundle the English splitter. Set `segmenter: 'intl'` to use native sentence and word boundaries for English too. The grader creates both native segmenters once per instance.
+By default, English uses [`@gt-grader/en`](../en) and other languages use `Intl.Segmenter`. Both builds bundle the English splitter. Set `segmenter: 'intl'` to use native sentence and word boundaries for English too. The grader creates both native segmenters once per instance.
 
 ```ts
 import { Grader, grade } from 'gt-grader';
@@ -119,7 +119,7 @@ Set `locale` to a language tag accepted by `Intl.getCanonicalLocales`, such as `
 
 - `score` is a whole-number estimate on a 1–18 scale. Zero means there are no words. A higher score means harder prose. The weights are hand-set and have not been calibrated against US school grades or reader comprehension.
 - `letters` counts Unicode letter code points after NFC normalization. `words` counts tokens, including numbers. With the default English splitter, contractions, hyphenated compounds, decimals, email addresses and recognized URLs count as single tokens. Emoji and punctuation alone contribute no words.
-- `sentences` counts segments with at least one word. With either built-in segmenter, each line starts fresh, including CRLF and Unicode line separators. Within a line, [the default English splitter](packages/en/src/index.ts) uses surrounding words and punctuation to handle initials, abbreviations, lists, quotes and dialogue attribution. It normalizes tokens for matching while keeping offsets in the original string.
+- `sentences` counts segments with at least one word. With either built-in segmenter, each line starts fresh, including CRLF and Unicode line separators. Within a line, [the default English splitter](../en/src/index.ts) uses surrounding words and punctuation to handle initials, abbreviations, lists, quotes and dialogue attribution. It normalizes tokens for matching while keeping offsets in the original string.
 - `issues` contains only `{ type, start, end }`. Ranges are sorted by start, then longest first. They can overlap. Offsets are inclusive at the start and exclusive at the end, in UTF-16 units just like `String.prototype.slice`.
 
 Invalid locale tags and unknown reading targets throw `RangeError`.
@@ -166,5 +166,7 @@ Use the unrounded sentence grade in the document average. Round each sentence gr
 This estimates how much background knowledge a general reader might need. A familiar word can have an unfamiliar sense and nearby topic words can be coincidental. The vocabulary has finite coverage. It does not measure a specific reader’s familiarity with a topic.
 
 ## Development
+
+From the [workspace root](../..), use the pinned Node.js and pnpm versions and run `pnpm install --frozen-lockfile`. Run `pnpm --filter gt-grader build` to build just the grader and its English splitter. Both outputs and the declarations are in `packages/grader/dist`. Run the remaining commands from `packages/grader`.
 
 Run `pnpm lint` for Oxlint and Oxfmt, `pnpm typecheck` for the full project, `pnpm test` for contract and parity tests, `pnpm size` for minified and gzip bytes, and `pnpm eval` to measure the [development corpus](evals/README.md). Build artifacts and reports stay local. See [the agent workflow](AGENTS.md) for separate implementation, challenge-author and independent evaluation rounds.

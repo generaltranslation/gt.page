@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import ts from 'typescript';
 
-const roots = ['src', 'packages/en/src'].map((dir) => resolve(dir) + sep);
+const roots = ['src', '../en/src'].map((dir) => resolve(dir) + sep);
 const entry = resolve('src/index.ts');
 const seen = new Set();
 const sections = [];
@@ -28,7 +28,7 @@ function collect(path) {
     } else if (ts.isExportDeclaration(statement)) {
       // Include the same source used to build the English workspace package.
       if (statement.moduleSpecifier?.text === '@gt-grader/en') {
-        collect(resolve('packages/en/src/index.ts'));
+        collect(resolve('../en/src/index.ts'));
       }
       // The entry re-exports types defined by the local modules above.
       if (path === entry && statement.isTypeOnly && statement.exportClause) {
