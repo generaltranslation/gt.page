@@ -142,14 +142,17 @@ export const passive: UsageDetector = (
     const word = words[first + end];
     if (/^[\p{Lu}\p{Lt}]\p{M}*\p{Ll}/u.test(text.slice(word.start, word.end)))
       continue;
-    // Skip the contracted subject. Count from the original end so NFC changes
-    // in the subject cannot shift the highlight.
+    // A supplied form can differ in length or spelling from the source.
+    // Skip the subject only when the original token has a contraction.
     const head = words[first + i];
     const suffix = /'(?:s|m|d|ve|re|ll)$/u.exec(head.form);
-    const start =
-      suffix && !usageModal.has(head.form.slice(0, suffix.index))
-        ? head.end - suffix[0].length
-        : head.start;
+    let start = head.start;
+    if (suffix && !usageModal.has(head.form.slice(0, suffix.index))) {
+      const apostrophe = text
+        .slice(head.start, head.end)
+        .search(/['‘’ʼ＇](?:[\u00ad\u2060]*[a-z]){1,2}[\u00ad\u2060]*$/iu);
+      if (apostrophe >= 0) start += apostrophe;
+    }
     report(i, end, start);
     i = end;
   }

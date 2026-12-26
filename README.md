@@ -26,10 +26,46 @@ text.slice(start, end); // 'was quickly reviewed'
 
 Reuse a grader across documents, or import `grade` from `'gt-grader'` for a single call. `grade(text, options)` accepts the same options as `new Grader(options).grade(text)`.
 
-## English segmentation
+## Choosing a segmenter
 
-Use [`@gt-grader/en`](packages/en) to get sentence and word spans directly.
-The grader bundles this workspace package in both builds.
+By default, English uses [`@gt-grader/en`](packages/en) and other languages use `Intl.Segmenter`. Both builds bundle the English splitter. Set `segmenter: 'intl'` to use native sentence and word boundaries for English too. The grader creates both native segmenters once per instance.
+
+```ts
+import { Grader, grade } from 'gt-grader';
+
+const native = new Grader({ segmenter: 'intl' });
+native.grade('The co-op opened.').words; // 4
+grade('The co-op opened.').words; // 3 with the English default
+```
+
+To supply another algorithm, pass a synchronous function. This example treats each line of a transcript as one sentence and counts runs of letters and numbers as words.
+
+```ts
+import { grade, type Segmenter } from 'gt-grader';
+
+const transcript: Segmenter = function* (text) {
+  for (const line of text.matchAll(/\S[^\r\n]*/gu)) {
+    const start = line.index;
+    const end = start + line[0].trimEnd().length;
+    const words = Array.from(
+      line[0].matchAll(/[\p{L}\p{M}\p{N}]+/gu),
+      (match) => {
+        const from = start + match.index;
+        return { start: from, end: from + match[0].length };
+      }
+    );
+    yield { start, end, words };
+  }
+};
+
+grade('Wait. Stay.\nGo!', { segmenter: transcript }).sentences; // 2
+```
+
+The function receives the original text and canonical locale once per document, including empty input. Return an array or other synchronous iterable of `SentenceSpan` objects. Each sentence supplies an iterable of `WordSpan` objects. The `segment` function from `@gt-grader/en` also works directly as a callback.
+
+- Use nonempty, ordered, nonoverlapping ranges at each level. Both sentence and word offsets are absolute UTF-16 indices into the document, with an exclusive end. Words must fit inside their sentence. Invalid ranges and split surrogate pairs throw.
+- The callback controls line breaks and sentence trimming. The grader skips sentences without words. It derives each word's lowercase, NFC-normalized form from its range unless you supply a nonblank `form` for scoring and matching.
+- Changing boundaries can change counts, scores and issue ranges. The locale still controls vocabulary and usage checks. The letter count always covers the original document.
 
 ## Choosing detectors
 
@@ -74,15 +110,16 @@ Each function runs once per document, even on empty input. Return a single issue
 
 Set `locale` to a language tag accepted by `Intl.getCanonicalLocales`, such as `'es-MX'`, `'ar'` or `'ja'`. It defaults to `'en-US'`. The caller chooses the language. The grader does not infer it from the text.
 
-- English locales share the English splitter, vocabulary and nine usage checks. Only `en-US` has a [development corpus](evals/README.md).
-- Other locales use `Intl.Segmenter` for word and sentence boundaries. A missing ICU locale falls back to US English boundaries. Results can vary by runtime and ICU version. The score uses word length, numeric tokens and sentence length, omitting English vowel, vocabulary and clause rules. This is a rough structural estimate. Scores across languages are not directly comparable.
+- English locales share the same vocabulary and nine usage checks. Only `en-US` has a [development corpus](evals/README.md).
+- For other locales, the score uses word length, numeric tokens and sentence length, omitting English vowel, vocabulary and clause rules. This is a rough structural estimate. Scores across languages are not directly comparable.
+- With native segmentation, a missing ICU locale falls back to US English boundaries. Results can vary by runtime and ICU version.
 - The `hard` and `veryHard` checks apply in every language. Add language-specific checks through `detectors`. Each sees the canonical locale, even if ICU uses fallback boundaries.
 
 ## Contract
 
 - `score` is a whole-number estimate on a 1–18 scale. Zero means there are no words. A higher score means harder prose. The weights are hand-set and have not been calibrated against US school grades or reader comprehension.
-- `letters` counts Unicode letter code points after NFC normalization. `words` counts tokens, including numbers. In English, contractions, hyphenated compounds, decimals, email addresses and recognized URLs count as single tokens. Emoji and punctuation alone contribute no words.
-- `sentences` counts segments with at least one word. Each line starts fresh, including CRLF and Unicode line separators. Within an English line, [the splitter](packages/en/src/index.ts) uses surrounding words and punctuation to handle initials, abbreviations, lists, quotes and dialogue attribution. It normalizes tokens for matching while keeping offsets in the original string.
+- `letters` counts Unicode letter code points after NFC normalization. `words` counts tokens, including numbers. With the default English splitter, contractions, hyphenated compounds, decimals, email addresses and recognized URLs count as single tokens. Emoji and punctuation alone contribute no words.
+- `sentences` counts segments with at least one word. With either built-in segmenter, each line starts fresh, including CRLF and Unicode line separators. Within a line, [the default English splitter](packages/en/src/index.ts) uses surrounding words and punctuation to handle initials, abbreviations, lists, quotes and dialogue attribution. It normalizes tokens for matching while keeping offsets in the original string.
 - `issues` contains only `{ type, start, end }`. Ranges are sorted by start, then longest first. They can overlap. Offsets are inclusive at the start and exclusive at the end, in UTF-16 units just like `String.prototype.slice`.
 
 Invalid locale tags and unknown reading targets throw `RangeError`.

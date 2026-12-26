@@ -25,7 +25,10 @@ export type {
   IssueType,
   ReadabilityOptions,
   ReadabilityResult,
+  Segmenter,
+  SentenceSpan,
   Target,
+  WordSpan,
 } from './types.js';
 
 /** Reusable grader. All per-document state is local to grade(). */
@@ -41,6 +44,7 @@ export class Grader<Custom extends string = never> {
   constructor({
     locale = 'en-US',
     target = 'NORMAL',
+    segmenter,
     builtIns,
     detectors = [],
   }: GraderOptions<Custom> = {}) {
@@ -58,7 +62,7 @@ export class Grader<Custom extends string = never> {
     this.#locale = Intl.getCanonicalLocales(locale)[0];
     this.#target = target;
     this.#english = isEnglishLocale(this.#locale);
-    this.#segment = localeSegmenter(this.#locale);
+    this.#segment = localeSegmenter(this.#locale, segmenter);
     this.#difficulty = selectDifficulty(enabled, target);
     this.#usage = this.#english ? selectUsage(enabled) : undefined;
     this.#detectors = [...detectors];

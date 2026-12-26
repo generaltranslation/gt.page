@@ -54,9 +54,32 @@ export type Detector<Kind extends string = string> = (
   context: DetectorContext
 ) => Issue<Kind> | Iterable<Issue<Kind>> | null | undefined;
 
+/** Half-open UTF-16 offsets in the original document, even for later sentences. */
+export interface WordSpan {
+  start: number;
+  end: number;
+  /** Optional normalized form for scoring and matching. Defaults to the normalized source text. */
+  form?: string;
+}
+
+/** A sentence's original UTF-16 range and its words in document order. */
+export interface SentenceSpan {
+  start: number;
+  end: number;
+  words: Iterable<WordSpan>;
+}
+
+/** Called synchronously once per document with the canonical locale. */
+export type Segmenter = (
+  text: string,
+  locale: string
+) => Iterable<SentenceSpan>;
+
 export interface GraderOptions<
   Custom extends string = string,
 > extends ReadabilityOptions {
+  /** Omit for locale defaults. Use 'intl' for native boundaries or provide a function. */
+  segmenter?: 'intl' | Segmenter;
   builtIns?: BuiltIns;
   /** Additional checks, in registration order. */
   detectors?: readonly Detector<Custom>[];

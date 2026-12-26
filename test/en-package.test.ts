@@ -8,6 +8,7 @@ test('the English package and grader agree on words, sentences and original rang
   for (const { id, text } of loadDev().rows) {
     const sentences = segment(text);
     const result = grade(text);
+    assert.deepEqual(grade(text, { segmenter: segment }), result, id);
     assert.equal(result.sentences, sentences.length, id);
     assert.equal(
       result.words,

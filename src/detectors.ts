@@ -1,3 +1,4 @@
+import { validRange } from './range.js';
 import type {
   BuiltIns,
   Detector,
@@ -63,15 +64,7 @@ function checkIssue<Kind extends string>(
 ): Issue<Kind> {
   if (typeof type !== 'string' || !type.trim())
     throw new TypeError('Expected a nonempty issue type');
-  if (
-    !Number.isInteger(start) ||
-    !Number.isInteger(end) ||
-    start < 0 ||
-    start >= end ||
-    end > text.length ||
-    (text.codePointAt(start - 1) ?? 0) > 0xffff ||
-    (text.codePointAt(end - 1) ?? 0) > 0xffff
-  )
+  if (!validRange(text, start, end))
     throw new RangeError('Invalid UTF-16 range for ' + type);
   return { type, start, end };
 }
