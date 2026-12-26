@@ -1,0 +1,86 @@
+/** Offsets are half-open UTF-16 indices into the original text. */
+export interface Word {
+  start: number;
+  end: number;
+  form: string;
+}
+
+// Leave the final period available for sentence detection except inside
+// compounds such as U.S.-based. Degree abbreviations can have longer parts.
+const segmentInitialism =
+  /(?:(?:\p{L}\p{M}*\.)+\p{L}\p{M}*|(?:ph|ed|psy|pharm)\.d|[bm]\.(?:sc|ed|eng)|[md]\.phil)(?![\p{L}\p{M}\p{N}])(?:\.(?=[-']))?/u;
+
+// Decimal groups, times, versions, fractions and scientific notation.
+// Unicode numbers also include superscripts, Roman numerals and glyphs like ½.
+const segmentNumber =
+  /(?:v?\p{Nd}+(?:[,\u00a0\u2009\u202f]\p{Nd}{3}(?!\p{Nd})|[.:/]\p{Nd}+)+|(?<![\p{L}\p{Nd}.])\.\p{Nd}+|\p{Nd}+(?=e[+−-]\p{Nd})|\p{N}+⁄\p{N}+)(?:e[+−-]?\p{Nd}+)?[\p{L}\p{M}\p{N}]*/u;
+const segmentPlain = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/u;
+const segmentStem = `(?:${segmentInitialism.source}|${segmentNumber.source}|${segmentPlain.source})`;
+
+// A hyphen can sit next to an elision mark on either side. Keep layout
+// hints inside the span, but remove them from the form used by the grader.
+const segmentJoin = /(?:'?\u2060?-\u2060?'?|['\u00ad\u2060])/u;
+function segmentCompound(stem: string): string {
+  return `${stem}(?:${segmentJoin.source}${stem})*`;
+}
+
+// Bound speculative scans for email users and bare hostnames on dotted lists.
+const segmentMailbox =
+  /[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd}._%+&'-]{0,63}@(?:[\p{L}\p{M}\p{Nd}-]+\.)+(?:\p{L}\p{M}*){2,}/u;
+const segmentDomain =
+  /(?:[\p{L}\p{Nd}][\p{L}\p{M}\p{Nd}-]{0,62}\.){1,5}(?:com|org|net|edu|gov|mil|int|io|co|uk|us|ca|au|ai|dev|app|info|biz|me)\b(?::\d{1,5})?/u;
+const segmentUrlChar = /(?:[^\s<>"'“”–—]|'(?=[\p{L}\p{N}]))/u;
+const segmentWeb = `(?:(?:https?://|ftp://|www\\.)${segmentUrlChar.source}+|${segmentDomain.source}(?:[/?#]${segmentUrlChar.source}*|'s\\b)?)`;
+const segmentToken = new RegExp(
+  `${segmentMailbox.source}|(${segmentWeb})|${segmentCompound(segmentStem)}`,
+  'giu'
+);
+
+function segmentWebEnd(value: string): number {
+  let end = value.length;
+  // A parenthesized URL may itself contain parentheses, as in a wiki link.
+  let excess =
+    (value.match(/\)/gu)?.length ?? 0) - (value.match(/\(/gu)?.length ?? 0);
+  while (end > 0) {
+    const last = value.charAt(end - 1);
+    if (last === ')' && excess > 0) excess--;
+    else if (!/[.,;:!?…»”\]}。！？]/u.test(last)) break;
+    end--;
+  }
+  return end;
+}
+
+export function segmentWords(line: string, offset: number): Word[] {
+  // These substitutions preserve UTF-16 length. Case conversion and NFC may
+  // change it, so apply those only after locating each span.
+  const source = line
+    .replace(/[‘’ʼ＇]/gu, "'")
+    .replace(/[‐‑]/gu, '-')
+    .replace(/\d\ufe0f?\u20e3/gu, (keycap) => ' '.repeat(keycap.length));
+  const words: Word[] = [];
+  for (const match of source.matchAll(segmentToken)) {
+    const raw = match[0];
+    const token = match[1] ? raw.slice(0, segmentWebEnd(raw)) : raw;
+    const start = offset + match.index;
+    const form = token
+      .toLowerCase()
+      .replace(/[\u00ad\u2060]/gu, '')
+      .normalize('NFC');
+    // A stylized name can substitute ! for a letter after its capital initial.
+    // Require a lowercase continuation with no whitespace on either side.
+    if (source[match.index - 1] === '!' && /^\p{Ll}/u.test(token)) {
+      const last = words.at(-1);
+      if (
+        last &&
+        last.end === start - 1 &&
+        /^\p{Lu}\p{M}*$/u.test(line.slice(last.start - offset, match.index - 1))
+      ) {
+        last.end = start + token.length;
+        last.form += '!' + form;
+        continue;
+      }
+    }
+    words.push({ start, end: start + token.length, form });
+  }
+  return words;
+}

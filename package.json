@@ -22,7 +22,7 @@
     "lint:fix": "oxlint . --fix && oxfmt .",
     "format": "oxfmt --check .",
     "format:fix": "oxfmt .",
-    "test": "pnpm build && node --test test/*.test.ts",
+    "test": "pnpm build && node --test test/*.test.ts packages/*/test/*.test.ts",
     "prepack": "pnpm build",
     "eval": "pnpm build && node benchmark/run.ts",
     "size": "pnpm build && node benchmark/size.ts",
