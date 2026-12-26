@@ -73,18 +73,22 @@ export function segmentWords(line: string, offset: number): Word[] {
     .replace(/\d\ufe0f?\u20e3|(?<=[.!?])[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?=\s|$)/gu, (mark) =>
       ' '.repeat(mark.length)
     );
+  const hasLayout = /[\u00ad\u2060]/u.test(line);
   const words: Word[] = [];
-  for (const match of source.matchAll(segmentToken)) {
+  // Keep the global expression's cursor local to this line.
+  const scan = new RegExp(segmentToken);
+  let match;
+  while ((match = scan.exec(source))) {
     const raw = match[0];
     const token = match[1] ? raw.slice(0, segmentWebEnd(raw)) : raw;
     const start = offset + match.index;
-    const form = token
-      .toLowerCase()
-      .replace(/[\u00ad\u2060]/gu, '')
-      .normalize('NFC');
+    let form = token.toLowerCase();
+    if (hasLayout) form = form.replace(/[\u00ad\u2060]/gu, '');
+    form = form.normalize('NFC');
     // A stylized name can substitute ! for a letter after its capital initial.
     // Allow mixed case or an all-caps spelling, never a following sentence in title case.
     if (
+      match.index > 1 &&
       source[match.index - 1] === '!' &&
       /^(?:\p{Ll}|\p{Lu}{2,}$)/u.test(token)
     ) {
