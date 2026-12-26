@@ -15,7 +15,6 @@ import {
 } from '@heroicons/react/24/solid';
 import { SiClaude } from '@icons-pack/react-simple-icons';
 import { ChatGPTMark } from '../../page/src/workspace/BrandMarks';
-import { SwitcherRipple } from './SwitcherRipple';
 import { CodeBracketIcon, DocumentTextIcon } from '@heroicons/react/16/solid';
 import {
   useEffect,
@@ -195,10 +194,7 @@ export function ProductSwitcher({
       trigger={
         <>
           <ProductLabel product={product} />
-          <span className='ripple'>
-            <SwitcherRipple />
-            <ChevronsUpDown size={16} />
-          </span>
+          <ChevronsUpDown size={16} />
         </>
       }
     >
