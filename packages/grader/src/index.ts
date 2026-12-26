@@ -1,17 +1,11 @@
 import {
-  defaultChecks,
   runDetectors,
   selectBuiltIns,
   selectDifficulty,
   targets,
 } from './detectors.js';
 import { countLetters, sentenceGrade } from './grade.js';
-import {
-  canonicalLocale,
-  defaultLocale,
-  isEnglishLocale,
-  localeSegmenter,
-} from './locale.js';
+import { canonicalLocale, defaultLocale, localeRules } from './locale.js';
 import { errors, labels } from './messages/en-US.js';
 import type {
   Detector,
@@ -21,7 +15,6 @@ import type {
   ReadabilityResult,
   Target,
 } from './types.js';
-import { selectUsage } from './usage.js';
 
 export type {
   BuiltIns,
@@ -42,18 +35,12 @@ export type {
 export const issueLabels: Readonly<Record<IssueType, string>> =
   Object.freeze(labels);
 
-// The default checks hold no document state and can be shared by callers
-// specifying only a locale, target or custom detectors.
-const defaultUsage = selectUsage(defaultChecks);
-
 /** Reusable grader. All per-document state is local to grade(). */
 export class Grader<Custom extends string = never> {
   readonly #locale: string;
   readonly #target: Target;
-  readonly #english: boolean;
-  readonly #segment;
+  readonly #rules;
   readonly #difficulty;
-  readonly #usage;
   readonly #detectors: readonly Detector<Custom>[];
 
   constructor({
@@ -74,27 +61,27 @@ export class Grader<Custom extends string = never> {
 
     const enabled = selectBuiltIns(builtIns);
     this.#target = target;
-    this.#english = isEnglishLocale(this.#locale);
-    this.#segment = localeSegmenter(this.#locale, segmenter);
+    this.#rules = localeRules(this.#locale, segmenter, enabled);
     this.#difficulty = selectDifficulty(enabled, target);
-    if (this.#english)
-      this.#usage =
-        enabled === defaultChecks ? defaultUsage : selectUsage(enabled);
     this.#detectors = [...detectors];
   }
 
   grade(text: string): ReadabilityResult<IssueType | Custom> {
-    const sentences = this.#segment(text);
+    const sentences = this.#rules.segment(text);
     const issues: Issue<IssueType | Custom>[] = [];
     let total = 0;
     let words = 0;
     for (const sentence of sentences) {
-      const score = sentenceGrade(text, sentence, this.#english);
-      total += score * sentence.words.length;
-      words += sentence.words.length;
-      const type = this.#difficulty(score);
+      const score = sentenceGrade(
+        sentence,
+        this.#rules.scoring?.(text, sentence.words)
+      );
+      const wordCount = sentence.words.length;
+      total += score * wordCount;
+      words += wordCount;
+      const type = this.#difficulty(score, wordCount);
       if (type) issues.push({ type, start: sentence.start, end: sentence.end });
-      this.#usage?.(text, sentence, issues);
+      this.#rules.check?.(text, sentence, issues);
     }
     // Normalize only for counting. Every returned offset addresses the original text.
     const letters = countLetters(text.normalize('NFC'));

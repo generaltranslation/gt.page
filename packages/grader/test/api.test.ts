@@ -89,6 +89,44 @@ test('passives span auxiliary chains, exclude linking adjectives and active verb
   assert.deepEqual(findings('She was. Signed by a friend.', 'passive'), []);
 });
 
+test('a short label contributes to the grade without a sentence warning', () => {
+  const text = 'Category: Internationalization';
+  for (const evaluate of [grade, standalone]) {
+    assert.deepEqual(evaluate(text), {
+      score: 10,
+      words: 2,
+      letters: 28,
+      sentences: 1,
+      issues: [],
+    });
+  }
+});
+
+test('difficulty highlights start at 12 words per sentence and leave other checks intact', () => {
+  const short =
+    'The committee unanimously recommended postponing the implementation of the development plan.';
+  const long = short.replace('development', 'regional development');
+  const text = short + '\n' + long;
+  for (const [target, type] of [
+    ['NORMAL', 'hard'],
+    ['ACCESSIBLE', 'veryHard'],
+  ] as const) {
+    const result = grade(text, { target });
+    assert.deepEqual(
+      result.issues.map((issue) => [
+        issue.type,
+        text.slice(issue.start, issue.end),
+      ]),
+      [
+        ['adverb', 'unanimously'],
+        [type, long],
+        ['adverb', 'unanimously'],
+      ]
+    );
+    assert.deepEqual(standalone(text, { target }), result);
+  }
+});
+
 test('sentence thresholds affect only difficulty issues and keep terminal punctuation', () => {
   const text =
     'The agency responsible for the regional project will evaluate every application before its next scheduled meeting.';

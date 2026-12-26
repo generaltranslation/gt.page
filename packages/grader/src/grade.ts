@@ -1,6 +1,9 @@
 import type { Sentence } from './segment.js';
-import { clauseLoad } from './syntax.js';
-import { specialistTerms } from './terminology.js';
+
+interface ScoreAdjustments {
+  sentenceCost: number;
+  wordCost(index: number, lengthCost: number): number;
+}
 
 // Count code points without allocating a match for every letter. Check
 // ASCII A-Z and a-z directly and use Unicode letter categories elsewhere.
@@ -18,50 +21,31 @@ export function countLetters(text: string): number {
   return letters;
 }
 
-// Length and vowel runs are separate signals. Neither is a dictionary of
-// syllables. Bound both to limit the influence of names and technical terms.
-function wordEffort(form: string, english: boolean): number {
+function wordEffort(
+  form: string,
+  index: number,
+  adjustments?: ScoreAdjustments
+): number {
   // Plain lowercase words already have one letter per code unit.
-  let base = form;
   let letters = form.length;
   if (!/^[a-z]+$/.test(form)) {
     if (/^(?:https?:\/\/|www\.)|@/u.test(form)) return 1;
-    base = form.normalize('NFD').replace(/\p{M}/gu, '');
-    letters = countLetters(base);
+    letters = countLetters(form.normalize('NFD'));
     if (!letters) return 0.25;
   }
   const length = 0.18 * Math.min(7, Math.max(0, letters - 4));
-  if (!english || base.length < 3) return length;
-  let runs = 0;
-  let previousVowel = false;
-  for (let i = 0; i < base.length; i++) {
-    const vowel = 'aeiouy'.includes(base[i]);
-    if (vowel && !previousVowel) runs++;
-    previousVowel = vowel;
-  }
-  if (runs < 2) return length;
-  const silent = /(?:[^aeiouyl]e|[^aeioutyd]ed)$/.test(base);
-  const extraRuns = runs - 1 - Number(silent);
-  return length + 0.52 * Math.min(4, extraRuns);
+  return adjustments ? adjustments.wordCost(index, length) : length;
 }
 
 // Keep full precision until the final word-weighted document average.
 export function sentenceGrade(
-  text: string,
   { words }: Sentence,
-  english: boolean
+  adjustments?: ScoreAdjustments
 ): number {
-  const technical = english ? specialistTerms(text, words) : undefined;
   let effort = 0;
   let squaredEffort = 0;
-  let prerequisite = 0;
   for (let i = 0; i < words.length; i++) {
-    let cost = wordEffort(words[i].form, english);
-    // Apply the technical minimum per word and the prerequisite once per sentence.
-    if (technical?.[i]) {
-      cost = Math.max(2.5, cost);
-      prerequisite = 2;
-    }
+    const cost = wordEffort(words[i].form, i, adjustments);
     effort += cost;
     squaredEffort += cost * cost;
   }
@@ -74,6 +58,5 @@ export function sentenceGrade(
   const lexical = 4 * mean + 1.5 * rms;
   const load = Math.max(0, words.length - 3);
   const length = 0.31 * Math.min(24, load) + 0.15 * Math.max(0, load - 24);
-  const clauses = english ? clauseLoad(text, words) : 0;
-  return Math.min(18, 1 + lexical + length + clauses + prerequisite);
+  return Math.min(18, 1 + lexical + length + (adjustments?.sentenceCost ?? 0));
 }

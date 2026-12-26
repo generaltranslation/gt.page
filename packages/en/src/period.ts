@@ -1,4 +1,4 @@
-import { segmentDegreeWord, type Word } from './words.js';
+import { isDegreeAbbreviation, type Word } from './words.js';
 
 export const segmentPrefixes = new Set(
   'mr mrs ms mx dr prof rev hon pres gov sen rep gen lt col capt sgt maj cmdr fr mt messrs mme mlle e.g i.e vs cf'.split(
@@ -155,7 +155,7 @@ export function segmentPeriodBreak(
     )
   )
     return false;
-  if (segmentAbbreviations.has(previous) || segmentDegreeWord.test(previous))
+  if (segmentAbbreviations.has(previous) || isDegreeAbbreviation(previous))
     return capitalized;
   if (/^(?:\p{L}\p{M}*\.)*\p{L}\p{M}*$/u.test(previous)) {
     if (!capitalized) return false;

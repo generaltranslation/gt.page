@@ -9,6 +9,10 @@ export default defineConfig({
   clean: ['dist'],
   dts: true,
   minify: true,
-  deps: { alwaysBundle: ['@gt-grader/en'], onlyBundle: [], onlyImport: [] },
+  deps: {
+    alwaysBundle: [/^@gt-grader\/en(?:\/|$)/],
+    onlyBundle: [],
+    onlyImport: [],
+  },
   report: false,
 });

@@ -74,6 +74,13 @@ test('flat adverbs and frequency words need an action in context', () => {
   );
 });
 
+test('negations keep their role in passive phrases without adverb warnings', () => {
+  const text =
+    'Never auto-redirect a visitor. Do not scroll quickly. The link was never sent.';
+  assert.deepEqual(phrases(text, 'adverb'), ['quickly']);
+  assert.deepEqual(phrases(text, 'passive'), ['was never sent']);
+});
+
 test('an action noun can modify the actual object', () => {
   const text = 'We made a payment schedule. We made a payment on Friday.';
   assert.deepEqual(phrases(text, 'hiddenAction'), ['made a payment']);

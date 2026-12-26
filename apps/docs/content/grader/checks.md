@@ -20,7 +20,7 @@ The grader flags “were quickly approved” and skips the separate adverb sugge
 
 ## Choose a reading target
 
-When you enable `hard` and `veryHard`, the reading target determines which sentences receive a warning.
+The `hard` and `veryHard` checks apply only to sentences of at least 12 words. The grader still scores shorter sentences and runs all other enabled checks on them. The reading target sets the score thresholds for each warning.
 
 | Target               | Hard  | Very hard |
 | -------------------- | ----- | --------- |
@@ -28,4 +28,4 @@ When you enable `hard` and `veryHard`, the reading target determines which sente
 | `'NORMAL'` (default) | 10–13 | 14–18     |
 | `'TECHNICAL'`        | 14–17 | 18        |
 
-For example, a sentence scoring 8 gets a warning with `target: 'ACCESSIBLE'`. Changing the target or selected checks leaves the document score unchanged.
+For example, a 12-word sentence scoring 8 gets a `hard` warning with `target: 'ACCESSIBLE'`. Changing the target or selected checks leaves the document score unchanged.

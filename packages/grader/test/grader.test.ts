@@ -7,7 +7,7 @@ test('each built-in can run alone or be disabled without changing other findings
   const text = [
     'Basically, we probably made a decision. She walked slowly.',
     'It was very carefully reviewed. It is not uncommon to utilize one.',
-    'The administration proposed a comprehensive decentralization strategy for interdisciplinary communication.',
+    'The administration proposed a comprehensive decentralization strategy for interdisciplinary communication in schools.',
     'The university administration is considering the implementation of a comprehensive decentralization strategy for interdisciplinary communication and international collaboration.',
   ].join(' ');
   const all = grade(text);

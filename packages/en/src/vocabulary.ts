@@ -3,7 +3,7 @@
 const visualAssets =
   'illustration artwork image photo photograph picture portrait poster graphic';
 
-export const fields = [
+const vocabulary = [
   // Mechanics
   {
     context:
@@ -456,3 +456,8 @@ export const fields = [
     specialist: 'aperture tripod bokeh viewfinder telephoto darkroom autofocus',
   },
 ];
+
+/** Subject words and specialist terms, shared by all English locales. */
+export const fields = Object.freeze(
+  vocabulary.map((field) => Object.freeze(field))
+);

@@ -1,7 +1,15 @@
+import { selectRules } from '@gt-grader/en/rules';
+import { englishScoring } from '@gt-grader/en/scoring';
+import {
+  normalizeWord,
+  segment,
+  type Sentence,
+  type Word,
+} from '@gt-grader/en/segmenter';
+import { defaultChecks } from './detectors.js';
 import { errors } from './messages/en-US.js';
 import { validRange } from './range.js';
-import { segment, type Sentence, type Word } from './segment.js';
-import type { GraderOptions, Segmenter } from './types.js';
+import type { GraderOptions, IssueType, Segmenter } from './types.js';
 
 export const defaultLocale = 'en-US';
 
@@ -15,33 +23,41 @@ export function canonicalLocale(locale: string): string {
   }
 }
 
-/** The caller passes the canonical locale, including any region or extensions. */
-export function isEnglishLocale(locale: string): boolean {
-  return locale === 'en' || locale.startsWith('en-');
-}
+const englishRules = {
+  segment,
+  normalizeWord,
+  scoring: englishScoring,
+  selectRules,
+  defaultRules: selectRules(),
+};
 
-export function localeSegmenter(
+/** Select language rules once, independently of any segmentation override. */
+export function localeRules(
   locale: string,
-  strategy?: GraderOptions['segmenter']
-): (text: string) => Sentence[] {
-  if (strategy === undefined && isEnglishLocale(locale)) return segment;
-  if (strategy === undefined || strategy === 'intl')
-    return intlSegmenter(locale);
-  if (typeof strategy !== 'function')
-    throw new TypeError(errors.invalidSegmenter);
-  return (text) => customSegments(text, locale, strategy);
-}
+  strategy: GraderOptions['segmenter'],
+  enabled: ReadonlySet<IssueType>
+) {
+  const rules =
+    locale === 'en' || locale.startsWith('en-') ? englishRules : undefined;
+  const normalize =
+    rules?.normalizeWord ??
+    ((token: string) => token.toLocaleLowerCase(locale).normalize('NFC'));
+  let split: (text: string) => Sentence[];
+  if (strategy === undefined && rules) split = rules.segment;
+  else if (strategy === undefined || strategy === 'intl')
+    split = intlSegmenter(locale, normalize);
+  else if (typeof strategy === 'function')
+    split = (text) => customSegments(text, locale, strategy, normalize);
+  else throw new TypeError(errors.invalidSegmenter);
 
-function wordForm(token: string, locale: string): string {
-  if (isEnglishLocale(locale)) {
-    return token
-      .toLowerCase()
-      .replace(/[‘’ʼ＇]/gu, "'")
-      .replace(/[‐‑]/gu, '-')
-      .replace(/[\u00ad\u2060]/gu, '')
-      .normalize('NFC');
-  }
-  return token.toLocaleLowerCase(locale).normalize('NFC');
+  return {
+    segment: split,
+    scoring: rules?.scoring,
+    check:
+      enabled === defaultChecks
+        ? rules?.defaultRules
+        : rules?.selectRules(enabled),
+  };
 }
 
 function requireSpans<T>(value: Iterable<T>): Iterable<T> {
@@ -53,7 +69,8 @@ function requireSpans<T>(value: Iterable<T>): Iterable<T> {
 function customSegments(
   text: string,
   locale: string,
-  split: Segmenter
+  split: Segmenter,
+  normalize: (token: string) => string
 ): Sentence[] {
   const sentences: Sentence[] = [];
   let previousEnd = 0;
@@ -69,8 +86,7 @@ function customSegments(
     for (const { start: from, end: to, form } of requireSpans(tokens)) {
       if (!validRange(text, from, to, cursor, end))
         throw new RangeError(errors.invalidWord);
-      const value =
-        form === undefined ? wordForm(text.slice(from, to), locale) : form;
+      const value = form === undefined ? normalize(text.slice(from, to)) : form;
       if (typeof value !== 'string' || !value.trim())
         throw new TypeError(errors.invalidForm);
       words.push({ start: from, end: to, form: value });
@@ -81,7 +97,10 @@ function customSegments(
   return sentences;
 }
 
-function intlSegmenter(locale: string): (text: string) => Sentence[] {
+function intlSegmenter(
+  locale: string,
+  normalize: (token: string) => string
+): (text: string) => Sentence[] {
   // Specify a fallback so missing ICU language data cannot make boundaries
   // depend on the machine's default locale.
   const locales = [locale, defaultLocale];
@@ -110,7 +129,7 @@ function intlSegmenter(locale: string): (text: string) => Sentence[] {
           words.push({
             start,
             end: start + token.segment.length,
-            form: wordForm(token.segment, locale),
+            form: normalize(token.segment),
           });
         }
         if (words.length) {

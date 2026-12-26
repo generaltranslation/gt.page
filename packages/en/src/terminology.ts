@@ -1,6 +1,6 @@
-import { fields } from './fields.js';
+import { fields } from './vocabulary.js';
 import { looksFinite } from './syntax.js';
-import type { Word } from './segment.js';
+import type { Word } from './segmenter.js';
 
 // A term can have multiple senses. Keep evidence local to each subject.
 interface TermSense {

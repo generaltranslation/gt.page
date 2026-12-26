@@ -2,7 +2,7 @@
   "name": "@gt-grader/en",
   "version": "0.0.0",
   "private": true,
-  "description": "English sentence and word segmentation with UTF-16 source offsets.",
+  "description": "Modular English segmentation, readability rules and writing checks.",
   "type": "module",
   "sideEffects": false,
   "files": [
@@ -12,6 +12,54 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./segmenter": {
+      "types": "./dist/segmenter.d.ts",
+      "default": "./dist/segmenter.js"
+    },
+    "./scoring": {
+      "types": "./dist/scoring.d.ts",
+      "default": "./dist/scoring.js"
+    },
+    "./rules": {
+      "types": "./dist/rules.d.ts",
+      "default": "./dist/rules.js"
+    },
+    "./rules/passive": {
+      "types": "./dist/rules/passive.d.ts",
+      "default": "./dist/rules/passive.js"
+    },
+    "./rules/adverb": {
+      "types": "./dist/rules/adverb.d.ts",
+      "default": "./dist/rules/adverb.js"
+    },
+    "./rules/complex": {
+      "types": "./dist/rules/complex.d.ts",
+      "default": "./dist/rules/complex.js"
+    },
+    "./rules/filler": {
+      "types": "./dist/rules/filler.d.ts",
+      "default": "./dist/rules/filler.js"
+    },
+    "./rules/hiddenAction": {
+      "types": "./dist/rules/hiddenAction.d.ts",
+      "default": "./dist/rules/hiddenAction.js"
+    },
+    "./rules/intensifier": {
+      "types": "./dist/rules/intensifier.d.ts",
+      "default": "./dist/rules/intensifier.js"
+    },
+    "./rules/negativeOrIndirect": {
+      "types": "./dist/rules/negativeOrIndirect.d.ts",
+      "default": "./dist/rules/negativeOrIndirect.js"
+    },
+    "./rules/qualifier": {
+      "types": "./dist/rules/qualifier.d.ts",
+      "default": "./dist/rules/qualifier.js"
+    },
+    "./rules/weakVerbUse": {
+      "types": "./dist/rules/weakVerbUse.d.ts",
+      "default": "./dist/rules/weakVerbUse.js"
     }
   },
   "scripts": {

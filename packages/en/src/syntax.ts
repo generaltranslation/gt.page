@@ -1,4 +1,4 @@
-import type { Word } from './segment.js';
+import type { Word } from './segmenter.js';
 
 const subordinators = new Set(
   'although because if unless until whereas while whenever when though whether which whose who whom'.split(

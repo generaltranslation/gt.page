@@ -1,15 +1,6 @@
-export type IssueType =
-  | 'hard'
-  | 'veryHard'
-  | 'complex'
-  | 'passive'
-  | 'adverb'
-  | 'qualifier'
-  | 'intensifier'
-  | 'filler'
-  | 'weakVerbUse'
-  | 'hiddenAction'
-  | 'negativeOrIndirect';
+import type { RuleType } from '@gt-grader/en/rules';
+
+export type IssueType = 'hard' | 'veryHard' | RuleType;
 
 export interface Issue<Kind extends string = IssueType> {
   type: Kind;

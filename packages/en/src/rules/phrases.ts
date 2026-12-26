@@ -1,36 +1,33 @@
-import {
-  usageTerms,
-  usageAdverb,
-  usageBe,
-  usageDeterminers,
-  usagePronouns,
-} from './words.js';
-import type { UsageDetector, UsagePhrase } from './run.js';
+import { ruleTerms } from './words.js';
+import { defineRule, type RulePhrase } from './run.js';
 
-const usagePhrases = new Map<string, UsagePhrase[]>();
+const rulePhrases = new Map<string, RulePhrase[]>();
 
-function addUsagePhrases(
-  type: UsagePhrase['type'],
+function addRulePhrases(
+  type: RulePhrase['type'],
   list: string,
   introductory = false
 ): void {
   for (const item of list.split('|')) {
     const forms = item.trim().split(/\s+/);
-    const bucket = usagePhrases.get(forms[0]) ?? [];
-    bucket.push({ type, forms, introductory });
+    const bucket = rulePhrases.get(forms[0]) ?? [];
+    // Cached matches are shared with other detectors in the same run.
+    bucket.push(
+      Object.freeze({ type, forms: Object.freeze(forms), introductory })
+    );
     bucket.sort((a, b) => b.forms.length - a.forms.length);
-    usagePhrases.set(forms[0], bucket);
+    rulePhrases.set(forms[0], bucket);
   }
 }
 
 // These discourse markers have literal readings inside a clause.
-addUsagePhrases(
+addRulePhrases(
   'filler',
   'as a matter of fact | at the end of the day | to be honest',
   true
 );
 
-addUsagePhrases(
+addRulePhrases(
   'filler',
   `
   the fact of the matter is | it goes without saying |
@@ -44,7 +41,7 @@ addUsagePhrases(
 `
 );
 
-addUsagePhrases(
+addRulePhrases(
   'qualifier',
   `
   to some extent | to a certain extent | to some degree | in some respects |
@@ -57,7 +54,7 @@ addUsagePhrases(
 `
 );
 
-addUsagePhrases(
+addRulePhrases(
   'negativeOrIndirect',
   `
   not without | not unlike | not at all uncommon | not at all unusual |
@@ -70,7 +67,7 @@ addUsagePhrases(
 `
 );
 
-addUsagePhrases(
+addRulePhrases(
   'complex',
   `
   a large number of | a great deal of | at the present time | at this point in time |
@@ -91,15 +88,15 @@ addUsagePhrases(
 `
 );
 
-for (const verb of usageTerms(`
+for (const verb of ruleTerms(`
   ascertain commence demonstrate discontinue endeavor facilitate implement indicate
   initiate obtain participate procure purchase retain terminate utilize
 `)) {
   const stem = verb.endsWith('e') ? verb.slice(0, -1) : verb;
-  addUsagePhrases('complex', `${verb}|${verb}s|${stem}ed|${stem}ing`);
+  addRulePhrases('complex', `${verb}|${verb}s|${stem}ed|${stem}ing`);
 }
 
-export const usageGradable = usageTerms(`
+const ruleGradable = ruleTerms(`
   bad beautiful big busy certain clear close cold common concerned confident dark
   difficult different disappointed easy excited expensive far fast few fine glad good
   great happy hard hot important interesting large late likely little long loud many
@@ -107,23 +104,16 @@ export const usageGradable = usageTerms(`
   small soon strong sure surprised tired useful warm well wrong young
   best worst tall short true rich safe bright clever early
 `);
-const usageIndirect = usageTerms(`
-  impossible improbable inaccessible inaccurate inadequate inappropriate incorrect
-  insignificant infrequent invalid invisible irrelevant uncommon unclear unexpected
-  unheard unlikely unnecessary unreasonable unrelated unusual unimportant unknown
-  untrue wrong dissimilar ineffective inconsistent
-`);
-const usageHedges = usageTerms('kind sort');
-const usageThoughtObjects = usageTerms(
-  'of about through over on in so otherwise deeply carefully'
-);
+export function isGradable(form: string): boolean {
+  return ruleGradable.has(form);
+}
 
 // Resolve the longest phrases once. A disabled filler check must not turn
 // "generally speaking" into an adverb finding, for example.
 function findPhrases(forms: string[]) {
-  const matches: (UsagePhrase | undefined)[] = [];
+  const matches: (RulePhrase | undefined)[] = [];
   for (let i = 0; i < forms.length; i++) {
-    const phrase = usagePhrases
+    const phrase = rulePhrases
       .get(forms[i])
       ?.find(
         ({ forms: pattern, introductory }) =>
@@ -138,11 +128,10 @@ function findPhrases(forms: string[]) {
   return matches;
 }
 
-export function phraseDetector(
-  type: UsagePhrase['type'] | 'intensifier' | 'adverb',
-  match?: (forms: string[], i: number) => number
-): UsageDetector {
-  return (run, report) => {
+export function phraseDetector<
+  Kind extends RulePhrase['type'] | 'intensifier' | 'adverb',
+>(type: Kind, match?: (forms: string[], i: number) => number) {
+  return defineRule(type, (run, report) => {
     const { forms } = run;
     const phrases = (run.phrases ??= findPhrases(forms));
     for (let i = 0; i < forms.length; i++) {
@@ -156,48 +145,5 @@ export function phraseDetector(
         if (end >= 0) report(i, end);
       }
     }
-  };
+  });
 }
-
-export const complex = phraseDetector('complex');
-
-export const filler = phraseDetector('filler', (forms, i) => {
-  const next = forms[i + 1];
-  return forms[i] === 'just' &&
-    (next === 'want' || next === 'wanted' || next === 'think')
-    ? i
-    : -1;
-});
-
-export const qualifier = phraseDetector('qualifier', (forms, i) => {
-  const form = forms[i],
-    next = forms[i + 1],
-    prev = forms[i - 1];
-  if (
-    form === 'i' &&
-    (next === 'think' || next === 'believe') &&
-    !usageThoughtObjects.has(forms[i + 2])
-  )
-    return i + 1;
-  if (
-    usageHedges.has(form) &&
-    next === 'of' &&
-    !usageDeterminers.has(prev) &&
-    (usageGradable.has(forms[i + 2]) ||
-      usageAdverb(forms[i + 2] ?? '') ||
-      (forms[i + 2] && (usageBe.has(prev) || usagePronouns.has(prev))))
-  )
-    return i + 1;
-  return -1;
-});
-
-export const negativeOrIndirect = phraseDetector(
-  'negativeOrIndirect',
-  (forms, i) => {
-    if (forms[i] !== 'not' && !forms[i].endsWith("n't")) return -1;
-    let j = i + 1;
-    if (forms[j] === 'be') j++;
-    if (usageIndirect.has(forms[j])) return j;
-    return forms[j] === 'able' && forms[j + 1] === 'to' ? j + 1 : -1;
-  }
-);

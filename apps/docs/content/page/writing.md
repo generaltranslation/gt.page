@@ -19,3 +19,5 @@ The grade estimates how difficult a passage is to read, from 1 to 18. A higher s
 ## Reading target and rules
 
 Open the grade at the top right and choose **Manage rules**. Turn individual checks on or off, or choose **Reading target** to change which sentences get highlighted. Your choices apply across documents in this browser and leave the grade unchanged.
+
+At every reading target, **Hard to read** and **Very hard to read** highlights start at 12 words per sentence. Shorter sentences still count toward the grade and can get other suggestions, such as the passive voice highlight above.

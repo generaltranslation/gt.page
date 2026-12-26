@@ -1,27 +1,27 @@
 import {
-  usageTerms,
-  usageModal,
-  usageAdverb,
-  usageDeterminers,
-  usageGet,
-  usageBe,
+  ruleTerms,
+  ruleModal,
+  ruleAdverb,
+  ruleDeterminers,
+  ruleGet,
+  ruleBe,
 } from './words.js';
-import type { UsageDetector } from './run.js';
+import { defineRule } from './run.js';
 
-const usageHave = usageTerms(
+const ruleHave = ruleTerms(
   "have has had having haven't hasn't hadn't i've you've we've they've he'd she'd i'd we'd they'd you'd"
 );
-const usageAuxiliaries = new Set([
-  ...usageModal,
-  ...usageHave,
-  ...usageBe,
-  ...usageGet,
+const ruleAuxiliaries = new Set([
+  ...ruleModal,
+  ...ruleHave,
+  ...ruleBe,
+  ...ruleGet,
 ]);
-const usageObjects = usageTerms('me him her us them you it');
-const usageIntervening = usageTerms(
+const ruleObjects = ruleTerms('me him her us them you it');
+const ruleIntervening = ruleTerms(
   'not yet ever just now also even again once twice well only first last long here there very quite too all both each'
 );
-const usageParticiples = usageTerms(`
+const ruleParticiples = ruleTerms(`
   axed beaten begun bent bet bid bitten blown born borne bought bound bred broken
   brought built burnt burst cast caught chosen cut dealt done drawn driven drunk dug
   eaten fed felt flung flown fought found forbidden forgotten forgiven frozen given grown
@@ -31,11 +31,11 @@ const usageParticiples = usageTerms(`
   spent split spun spread stolen struck stuck sued swept taken taught thought thrown tied told torn understood
   upset used owed dyed iced worn won wound woven written withdrawn withheld
 `);
-const usageNotParticiples = usageTerms(`
+const ruleNotParticiples = ruleTerms(`
   bleed crooked greed hundred indeed naked proceed
   reed rugged sacred seed speed succeed tired wicked
 `);
-const usageStates = usageTerms(`
+const ruleStates = ruleTerms(`
   aged amazed amused annoyed ashamed astonished bearded bored closed committed complicated concerned
   confused crowded delighted depressed disappointed done dressed educated embarrassed engaged
   drunk excited exhausted experienced finished frightened frustrated gifted interested irritated
@@ -45,9 +45,9 @@ const usageStates = usageTerms(`
 
 // Negative participles and descriptions of appearance or temperament are
 // often adjectives. Allow for reversible actions such as unpacking a box.
-function usageState(word: string): boolean {
+function ruleState(word: string): boolean {
   return (
-    usageStates.has(word) ||
+    ruleStates.has(word) ||
     /^.{2,}(?:hearted|minded|tempered|haired|skinned|legged)$/u.test(word) ||
     (/^un.+ed$/u.test(word) &&
       !/^un(?:block|box|button|cover|der|fasten|fold|hook|ifi|install|it|latch|load|lock|mask|mute|pack|plug|roll|seal|ti|veil|wrap|zip)/u.test(
@@ -58,30 +58,30 @@ function usageState(word: string): boolean {
 
 // Consume a verb group from left to right. Require be/get after a perfect
 // auxiliary so that "has written" stays active and "has been written" does not.
-function usagePassiveEnd(forms: string[], i: number): number {
+function rulePassiveEnd(forms: string[], i: number): number {
   let j = i;
   const head = forms[i];
   const skipModifiers = () => {
     while (
       j < forms.length &&
-      (usageIntervening.has(forms[j]) || usageAdverb(forms[j]))
+      (ruleIntervening.has(forms[j]) || ruleAdverb(forms[j]))
     ) {
       j++;
       // A pair of coordinated adverbs may interrupt a passive verb group.
       if (
         (forms[j] === 'and' || forms[j] === 'but') &&
-        usageAdverb(forms[j - 1]) &&
-        usageAdverb(forms[j + 1] ?? '')
+        ruleAdverb(forms[j - 1]) &&
+        ruleAdverb(forms[j + 1] ?? '')
       )
         j++;
     }
   };
-  const modal = usageModal.has(head);
+  const modal = ruleModal.has(head);
   if (modal) {
     j++;
     skipModifiers();
   }
-  const perfect = usageHave.has(forms[j]) || forms[j]?.endsWith("'ve");
+  const perfect = ruleHave.has(forms[j]) || forms[j]?.endsWith("'ve");
   if (perfect) {
     j++;
     skipModifiers();
@@ -94,12 +94,12 @@ function usagePassiveEnd(forms: string[], i: number): number {
   )
     return -1;
   const short = head.endsWith("'s");
-  if (!usageBe.has(forms[j]) && !usageGet.has(forms[j]) && !short) return -1;
+  if (!ruleBe.has(forms[j]) && !ruleGet.has(forms[j]) && !short) return -1;
   j++;
   skipModifiers();
   // A noun's possessive ending is ambiguous unless an auxiliary follows.
   const contracted = short && forms[j] !== 'been' && forms[j] !== 'being';
-  if (contracted && !usageBe.has(head)) return -1;
+  if (contracted && !ruleBe.has(head)) return -1;
   if (forms[j] === 'been' && short) {
     j++;
     skipModifiers();
@@ -110,27 +110,27 @@ function usagePassiveEnd(forms: string[], i: number): number {
     skipModifiers();
   }
   const word = forms[j];
-  if (!word || usageNotParticiples.has(word)) return -1;
+  if (!word || ruleNotParticiples.has(word)) return -1;
   // A following object favors "she has written the report" over "she is written".
   if (
     contracted &&
-    (usageDeterminers.has(forms[j + 1]) || usageObjects.has(forms[j + 1]))
+    (ruleDeterminers.has(forms[j + 1]) || ruleObjects.has(forms[j + 1]))
   )
     return -1;
   if (
     word === 'used' &&
     forms[j + 1] === 'to' &&
     (/^.{2,}ing$/u.test(forms[j + 2]) ||
-      usageDeterminers.has(forms[j + 2]) ||
-      usageObjects.has(forms[j + 2]))
+      ruleDeterminers.has(forms[j + 2]) ||
+      ruleObjects.has(forms[j + 2]))
   )
     return -1;
-  if (!(usageParticiples.has(word) || /^(?:\p{L}\p{M}*){3,}ed$/u.test(word)))
+  if (!(ruleParticiples.has(word) || /^(?:\p{L}\p{M}*){3,}ed$/u.test(word)))
     return -1;
   if (
     !progressive &&
     forms[j + 1] !== 'by' &&
-    (usageState(word) ||
+    (ruleState(word) ||
       forms[j - 1] === 'very' ||
       (word === 'determined' && forms[j + 1] === 'to'))
   )
@@ -138,31 +138,31 @@ function usagePassiveEnd(forms: string[], i: number): number {
   return j;
 }
 
-export const passive: UsageDetector = (
-  { text, words, forms, first },
-  report
-) => {
-  for (let i = 0; i + 1 < forms.length; i++) {
-    const form = forms[i];
-    // Contracted auxiliaries can follow a subject outside the word lists.
-    if (!usageAuxiliaries.has(form) && !form.includes("'")) continue;
-    const end = usagePassiveEnd(forms, i);
-    if (end < 0) continue;
-    const word = words[first + end];
-    if (/^[\p{Lu}\p{Lt}]\p{M}*\p{Ll}/u.test(text.slice(word.start, word.end)))
-      continue;
-    // A supplied form can differ in length or spelling from the source.
-    // Skip the subject only when the original token has a contraction.
-    const head = words[first + i];
-    const suffix = /'(?:s|m|d|ve|re|ll)$/u.exec(head.form);
-    let start = head.start;
-    if (suffix && !usageModal.has(head.form.slice(0, suffix.index))) {
-      const apostrophe = text
-        .slice(head.start, head.end)
-        .search(/['‘’ʼ＇](?:[\u00ad\u2060]*[a-z]){1,2}[\u00ad\u2060]*$/iu);
-      if (apostrophe >= 0) start += apostrophe;
+export const passive = defineRule(
+  'passive',
+  ({ text, words, forms, first }, report) => {
+    for (let i = 0; i + 1 < forms.length; i++) {
+      const form = forms[i];
+      // Contracted auxiliaries can follow a subject outside the word lists.
+      if (!ruleAuxiliaries.has(form) && !form.includes("'")) continue;
+      const end = rulePassiveEnd(forms, i);
+      if (end < 0) continue;
+      const word = words[first + end];
+      if (/^[\p{Lu}\p{Lt}]\p{M}*\p{Ll}/u.test(text.slice(word.start, word.end)))
+        continue;
+      // A supplied form can differ in length or spelling from the source.
+      // Skip the subject only when the original token has a contraction.
+      const head = words[first + i];
+      const suffix = /'(?:s|m|d|ve|re|ll)$/u.exec(head.form);
+      let start = head.start;
+      if (suffix && !ruleModal.has(head.form.slice(0, suffix.index))) {
+        const apostrophe = text
+          .slice(head.start, head.end)
+          .search(/['‘’ʼ＇](?:[\u00ad\u2060]*[a-z]){1,2}[\u00ad\u2060]*$/iu);
+        if (apostrophe >= 0) start += apostrophe;
+      }
+      report(i, end, start);
+      i = end;
     }
-    report(i, end, start);
-    i = end;
   }
-};
+);

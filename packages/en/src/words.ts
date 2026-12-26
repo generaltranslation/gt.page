@@ -1,3 +1,5 @@
+import { normalizePunctuation, normalizeWord } from './normalization.js';
+
 /** Offsets are half-open UTF-16 indices into the original text. */
 export interface Word {
   start: number;
@@ -8,10 +10,12 @@ export interface Word {
 // Leave the final period available for sentence detection except inside
 // compounds such as U.S.-based. Degree abbreviations can have longer parts.
 const segmentDegree = /(?:ph|ed|psy|pharm)\.d|[bm]\.(?:sc|ed|eng)|[md]\.phil/u;
-export const segmentDegreeWord = new RegExp(
-  '^(?:' + segmentDegree.source + ')$',
-  'u'
-);
+const segmentDegreeWord = new RegExp('^(?:' + segmentDegree.source + ')$', 'u');
+
+export function isDegreeAbbreviation(form: string): boolean {
+  return segmentDegreeWord.test(form);
+}
+
 const segmentDotted = /(?:\p{L}\p{M}*\.)+\p{L}\p{M}*/u;
 const segmentInitialEnd = /(?![\p{L}\p{M}\p{N}])(?:\.(?=[-']))?/u;
 const segmentInitialism =
@@ -70,15 +74,14 @@ function segmentWebEnd(value: string): number {
   return end;
 }
 
-export function segmentWords(line: string, offset: number): Word[] {
+/** Locate words in one line, optionally offset into the full document. */
+export function segmentWords(line: string, offset = 0): Word[] {
   // These substitutions preserve UTF-16 length. Case conversion and NFC may
   // change it, so apply those only after locating each span.
   const ascii = !/[^\p{ASCII}]/u.test(line);
   const source = ascii
     ? line
-    : line
-        .replace(/[‘’ʼ＇]/gu, "'")
-        .replace(/[‐‑]/gu, '-')
+    : normalizePunctuation(line)
         // A superscript immediately after a stop is a note marker. Keep
         // superscript digits in powers and typeset fractions elsewhere.
         .replace(/\d\ufe0f?\u20e3|(?<=[.!?])[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?=\s|$)/gu, (mark) =>
@@ -87,7 +90,6 @@ export function segmentWords(line: string, offset: number): Word[] {
   const pattern = segmentSpecial.test(source)
     ? segmentToken
     : segmentPlainToken;
-  const hasLayout = /[\u00ad\u2060]/u.test(line);
   const words: Word[] = [];
   // Keep the global expression's cursor local to this line.
   const scan = new RegExp(pattern);
@@ -96,9 +98,7 @@ export function segmentWords(line: string, offset: number): Word[] {
     const raw = match[0];
     const token = match[1] ? raw.slice(0, segmentWebEnd(raw)) : raw;
     const start = offset + match.index;
-    let form = token.toLowerCase();
-    if (hasLayout) form = form.replace(/[\u00ad\u2060]/gu, '');
-    if (!ascii) form = form.normalize('NFC');
+    const form = ascii ? token.toLowerCase() : normalizeWord(token);
     // A stylized name can substitute ! for a letter after its capital initial.
     // Allow mixed case or an all-caps spelling, never a following sentence in title case.
     if (

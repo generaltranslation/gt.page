@@ -1,16 +1,25 @@
-export function usageTerms(list: string): Set<string> {
+export function ruleTerms(list: string): Set<string> {
   return new Set(list.trim().split(/\s+/));
+}
+
+export function rulePairs(
+  table: Map<string, Set<string>>,
+  verbs: string,
+  objects: string
+): void {
+  const choices = ruleTerms(objects);
+  for (const verb of ruleTerms(verbs)) table.set(verb, choices);
 }
 
 // These need a verb in context. Exclude them from the suffix rule even
 // when they also describe a schedule, as in “a weekly meeting”.
-export const usagePositionAdverbs = usageTerms(
+export const rulePositionAdverbs = ruleTerms(
   'hourly daily weekly monthly quarterly yearly early fast hard kindly'
 );
 
 // The suffix rule only sees words of five or more letters. Group exceptions
 // by use so that related forms can be reviewed together.
-const usageNotAdverbs = usageTerms(`
+const ruleNotAdverbs = ruleTerms(`
   assembly belly family folly jelly melancholy
   butterfly dragonfly firefly housefly mayfly
   apply reapply comply imply multiply reply supply resupply bully rally tally
@@ -26,36 +35,36 @@ const usageNotAdverbs = usageTerms(`
   beverly bradly emily italy kimberly
   billy dolly holly kelly milly molly nelly polly sally shelly willy
 `);
-for (const word of usagePositionAdverbs) usageNotAdverbs.add(word);
+for (const word of rulePositionAdverbs) ruleNotAdverbs.add(word);
 
-const usageOtherAdverbs = usageTerms(
+const ruleOtherAdverbs = ruleTerms(
   'always almost already never often seldom sometimes soon still usually'
 );
-export function usageAdverb(form: string): boolean {
+export function ruleAdverb(form: string): boolean {
   return (
-    usageOtherAdverbs.has(form) ||
+    ruleOtherAdverbs.has(form) ||
     (form.length >= 5 &&
       form.endsWith('ly') &&
       /^[\p{L}\p{M}]+$/u.test(form) &&
-      !usageNotAdverbs.has(form))
+      !ruleNotAdverbs.has(form))
   );
 }
 
-export const usageDeterminers = usageTerms(
+export const ruleDeterminers = ruleTerms(
   'a an the this that these those my our your his her its their some any no'
 );
-export const usageAdjuncts = usageTerms(
+export const ruleAdjuncts = ruleTerms(
   'about above across after against along among around as at before behind below between beyond by during for from in into near of off on onto out over past since through throughout to toward under until upon with within without and but or nor so yet if when while because that which who where how whether'
 );
-export const usageTimes = usageTerms(
+export const ruleTimes = ruleTerms(
   'now today tonight yesterday tomorrow later then last next every each again here there monday tuesday wednesday thursday friday saturday sunday'
 );
-export const usageBe = usageTerms(
+export const ruleBe = ruleTerms(
   "am are is was were be been being isn't aren't wasn't weren't i'm he's she's it's that's who's what's we're you're they're"
 );
-export const usageModal = usageTerms(`
+export const ruleModal = ruleTerms(`
   can could will would shall should may might must cannot can't couldn't won't wouldn't shouldn't
   mustn't shan't needn't mightn't i'll you'll he'll she'll it'll they'll we'll i'd you'd he'd she'd we'd they'd
 `);
-export const usageGet = usageTerms('get gets got gotten getting');
-export const usagePronouns = usageTerms('i we you he she it they');
+export const ruleGet = ruleTerms('get gets got gotten getting');
+export const rulePronouns = ruleTerms('i we you he she it they');

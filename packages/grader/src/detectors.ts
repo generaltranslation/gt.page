@@ -1,3 +1,4 @@
+import { ruleNames } from '@gt-grader/en/rules';
 import { errors } from './messages/en-US.js';
 import { validRange } from './range.js';
 import type {
@@ -8,7 +9,6 @@ import type {
   IssueType,
   Target,
 } from './types.js';
-import { usageDetectors } from './usage.js';
 
 // Each target starts a four-grade band of hard sentences.
 export const targets: Record<Target, number> = {
@@ -17,6 +17,7 @@ export const targets: Record<Target, number> = {
   TECHNICAL: 14,
 };
 const hardBandWidth = 4;
+const minWordsForDifficulty = 12;
 
 export function selectDifficulty(
   enabled: ReadonlySet<IssueType>,
@@ -25,7 +26,8 @@ export function selectDifficulty(
   const firstHard = targets[target];
   const hard = enabled.has('hard') ? 'hard' : undefined;
   const veryHard = enabled.has('veryHard') ? 'veryHard' : undefined;
-  return (score: number) => {
+  return (score: number, wordCount: number) => {
+    if (wordCount < minWordsForDifficulty) return;
     const offset = Math.round(score) - firstHard;
     if (offset < 0) return;
     // A disabled finding leaves its band empty.
@@ -36,7 +38,7 @@ export function selectDifficulty(
 export const defaultChecks: ReadonlySet<IssueType> = new Set<IssueType>([
   'hard',
   'veryHard',
-  ...(Object.keys(usageDetectors) as IssueType[]),
+  ...ruleNames,
 ]);
 
 // A replacement callback keeps names containing '$&' or '$`' literal.
