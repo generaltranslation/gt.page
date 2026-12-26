@@ -1,9 +1,34 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { paths, repository } from '../src/navigation.ts';
 
 // Exercise TanStack Start's production entry without binding a port.
 const entry = new URL('../dist/server/server.js', import.meta.url);
 const { default: server } = await import(entry.href);
+
+test('each article footer links to its Markdown editor and a page-specific GitHub issue', async () => {
+  for (const { path, file } of paths) {
+    const response: Response = await server.fetch(
+      new Request('https://docs.example/' + path, {
+        headers: { accept: 'text/html' },
+      })
+    );
+    const html = await response.text();
+    const footer = html.match(
+      /<footer class="article-footer">(.*?)<\/footer>/s
+    )?.[1];
+    assert.ok(footer, path);
+    assert.match(footer, /Edit this page.*Report an issue on GitHub/s);
+    assert.deepEqual(
+      Array.from(footer.matchAll(/href="([^"]+)"/g), (match) => match[1]),
+      [
+        `${repository}/edit/main/apps/docs/content/${file}`,
+        `${repository}/issues/new?title=${encodeURIComponent('/' + path)}`,
+      ],
+      path
+    );
+  }
+});
 
 for (const [path, name] of [
   ['/page', 'gt.page'],

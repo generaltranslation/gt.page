@@ -799,6 +799,29 @@ td {
   opacity: 1;
   translate: 0;
 }
+.article-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-top: 24px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 16px;
+  background: color-mix(in srgb, var(--hover) 40%, var(--bg));
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+.article-footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.article-footer a:is(:hover, :focus-visible) {
+  color: var(--fg);
+}
 .example {
   box-shadow: 0 2px 4px #00000005;
 }
@@ -1019,6 +1042,7 @@ dialog::backdrop {
   }
   .split button,
   .actions .panel a,
+  .article-footer a,
   .sidebar footer a,
   .icon {
     transition:

@@ -1,8 +1,11 @@
+import { PencilSquareIcon } from '@heroicons/react/24/solid';
 import { Link } from '@tanstack/react-router';
 import { ChevronRight, ArrowUpRight, Link2 } from 'lucide-react';
 import type { RootContent } from 'mdast';
 import type { ReactNode } from 'react';
+import { GitHubMark } from '../../page/src/workspace/BrandMarks';
 import { byPath, editorUrl, guides, type Guide } from './guides';
+import { repository } from './navigation';
 import { CopyButton, PageActions } from './Controls';
 import { Example } from './Example';
 
@@ -151,6 +154,24 @@ export function Article({ guide }: { guide: Guide }) {
           </Link>
         ))}
       </nav>
+      <footer className='article-footer'>
+        <a
+          href={`${repository}/edit/main/apps/docs/content/${guide.file}`}
+          target='_blank'
+          rel='noreferrer noopener'
+        >
+          <PencilSquareIcon width={16} height={16} />
+          Edit this page
+        </a>
+        <a
+          href={`${repository}/issues/new?title=${encodeURIComponent('/' + guide.path)}`}
+          target='_blank'
+          rel='noreferrer noopener'
+        >
+          <GitHubMark />
+          Report an issue on GitHub
+        </a>
+      </footer>
     </article>
   );
 }
