@@ -1,0 +1,24 @@
+{"id":"word-probe-rock-hyphens","group":"word-probe","locale":"en-US","text":"They booked a rock-’n’-roll band.","words":5,"sentences":1,"equivalent":"They booked a rock-'n'-roll band.","note":"The modifier is one hyphenated compound."}
+{"id":"word-probe-rock-spaces","group":"word-probe","locale":"en-US","text":"They booked a rock ’n’ roll band.","words":7,"sentences":1,"note":"Spaces separate the three parts of the style name."}
+{"id":"word-probe-mixed-length","group":"word-probe","locale":"en-US","text":"We crossed a 2½-mile bridge.","words":5,"sentences":1,"note":"The attached fraction is part of the measurement in a hyphenated modifier."}
+{"id":"word-probe-decimal-length","group":"word-probe","locale":"en-US","text":"We crossed a 2.5-mile bridge.","words":5,"sentences":1}
+{"id":"word-probe-fraction-glyphs","group":"word-probe","locale":"en-US","text":"Mark ⅜ and ⅝ on the ruler.","words":7,"sentences":1,"equivalent":"Mark 3/8 and 5/8 on the ruler."}
+{"id":"word-probe-fraction-digits","group":"word-probe","locale":"en-US","text":"Mark 3/8 and 5/8 on the ruler.","words":7,"sentences":1}
+{"id":"word-probe-fraction-slash","group":"word-probe","locale":"en-US","text":"Cut 3⁄4-inch strips.","words":3,"sentences":1,"note":"U+2044 is a fraction slash. The measurement forms one compound."}
+{"id":"word-probe-plain-slash","group":"word-probe","locale":"en-US","text":"Cut 3/4-inch strips.","words":3,"sentences":1}
+{"id":"word-probe-roman-glyph","group":"word-probe","locale":"en-US","text":"The title page says Volume Ⅳ.","words":6,"sentences":1,"note":"The numeral is a number even though it uses U+2163."}
+{"id":"word-probe-roman-letters","group":"word-probe","locale":"en-US","text":"The title page says Volume IV.","words":6,"sentences":1}
+{"id":"word-probe-soft-hyphen","group":"word-probe","locale":"en-US","text":"Your docu\u00adment is ready.","words":4,"sentences":1,"note":"A discretionary soft hyphen inside a word is a layout hint."}
+{"id":"word-probe-no-hyphen","group":"word-probe","locale":"en-US","text":"Your document is ready.","words":4,"sentences":1}
+{"id":"word-probe-email-ampersand","group":"word-probe","locale":"en-US","text":"Write to sales&support@example.org today.","words":4,"sentences":1,"note":"The ampersand belongs to the local part of the address."}
+{"id":"word-probe-email-plus","group":"word-probe","locale":"en-US","text":"Write to sales+support@example.org today.","words":4,"sentences":1}
+{"id":"word-probe-url-apostrophe","group":"word-probe","locale":"en-US","text":"See https://example.org/wiki/O'Brien for details.","words":4,"sentences":1,"note":"The apostrophe lies between letters in the path."}
+{"id":"word-probe-url-quotes","group":"word-probe","locale":"en-US","text":"See 'https://example.org/wiki/Obrien' for details.","words":4,"sentences":1,"note":"The single quotes surround the URL."}
+{"id":"word-probe-url-tight","group":"word-probe","locale":"en-US","text":"Check the map (https://example.org)—then turn left.","words":7,"sentences":1,"note":"The closing parenthesis marks the end of the web address."}
+{"id":"word-probe-url-spaced","group":"word-probe","locale":"en-US","text":"Check the map (https://example.org) — then turn left.","words":7,"sentences":1}
+{"id":"word-probe-stage-name","group":"word-probe","locale":"en-US","text":"Her stage name is L!na.","words":5,"sentences":1,"note":"The stylized spelling replaces the i in Lina with an exclamation point."}
+{"id":"word-probe-exclamation","group":"word-probe","locale":"en-US","text":"Her stage name is Lina! Nice choice.","words":7,"sentences":2}
+{"id":"word-probe-region-compounds","group":"word-probe","locale":"en-US","text":"A U.S.-based firm hired a U.K.-based team.","words":7,"sentences":1}
+{"id":"word-probe-region-words","group":"word-probe","locale":"en-US","text":"A firm based in the U.S. hired a team based in the U.K.","words":13,"sentences":1}
+{"id":"word-probe-chained-contractions","group":"word-probe","locale":"en-US","text":"I’d’ve stayed if you’d’ve asked.","words":5,"sentences":1,"equivalent":"I'd've stayed if you'd've asked.","note":"This is conversational English with two double contractions."}
+{"id":"word-probe-expanded-contractions","group":"word-probe","locale":"en-US","text":"I would have stayed if you had asked.","words":8,"sentences":1}

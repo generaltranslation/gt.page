@@ -1,6 +1,6 @@
 # Evaluating readability
 
-`pnpm eval` rebuilds the minified ESM entry point, runs the public cases and writes `reports/dev.json`. The runner checks full output reproducibility by replaying inputs in reverse order. It uses the public function for all counts, grades and findings. It calls the [internal splitter](../src/segment.ts) from the same checkout for exact sentence spans, since the public API returns only the count.
+`pnpm eval` rebuilds the minified ESM entry point, runs the public cases and writes `reports/dev.json`. The runner checks full output reproducibility by replaying inputs in reverse order. It uses the public function for all counts, grades and findings. It calls the [English workspace package](../packages/en) from the same checkout for exact sentence spans, since the public API returns only the count.
 
 One row earns one point when **all** its expectations pass. The report gives totals by group, per-row failures with expected and actual values, Git revision, Node version, SHA-256 hashes of the bundle, evaluation code and public corpus, minified bytes and gzip bytes. Throughput is the median of five warm batches of at least 1,000 calls on the primary texts. Compare timings on the same machine under similar load.
 
@@ -33,19 +33,26 @@ Add one UTF-8 JSON object per line to a `.jsonl` file directly in [dev/](dev). A
 
 Except for seven examples supplied by a reviewer, agents wrote the cases for this repository without inspecting scorer predictions. The labels are provisional and have no independent human validation. These are public development fixtures for contributors with repository access.
 
-| File                                               | Origin and coverage                                                                                                                                      |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [editorial-en-us.jsonl](dev/editorial-en-us.jsonl) | 100 original cases covering counts, Unicode equivalence, boundaries, scoped style checks and paired rewrites.                                            |
-| [contrast-en-us.jsonl](dev/contrast-en-us.jsonl)   | 34 cases in 17 contrasts from a second authoring round. Changes in context distinguish titles, addresses, attribution, negatives and modifiers.          |
-| [rewrites-en-us.jsonl](dev/rewrites-en-us.jsonl)   | 24 pairs from a separate challenge author. They probe embedded clauses, sentence length, vocabulary and short technical expressions for non-specialists. |
-| [round-two-en-us.jsonl](dev/round-two-en-us.jsonl) | 70 cases from an independent agent. The 34 rewrite pairs probe specialist terms, word senses, matched lengths, embedding and formal prose.               |
-| [reviewer-en-us.jsonl](dev/reviewer-en-us.jsonl)   | Seven examples supplied by the user and 20 independently written controls probe passive voice and adverbs.                                               |
+| File                                                     | Origin and coverage                                                                                                                                      |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [editorial-en-us.jsonl](dev/editorial-en-us.jsonl)       | 100 original cases covering counts, Unicode equivalence, boundaries, scoped style checks and paired rewrites.                                            |
+| [contrast-en-us.jsonl](dev/contrast-en-us.jsonl)         | 34 cases in 17 contrasts from a second authoring round. Changes in context distinguish titles, addresses, attribution, negatives and modifiers.          |
+| [rewrites-en-us.jsonl](dev/rewrites-en-us.jsonl)         | 24 pairs from a separate challenge author. They probe embedded clauses, sentence length, vocabulary and short technical expressions for non-specialists. |
+| [round-two-en-us.jsonl](dev/round-two-en-us.jsonl)       | 70 cases from an independent agent. The 34 rewrite pairs probe specialist terms, word senses, matched lengths, embedding and formal prose.               |
+| [reviewer-en-us.jsonl](dev/reviewer-en-us.jsonl)         | Seven examples supplied by the user and 20 independently written controls probe passive voice and adverbs.                                               |
+| [review-split-en-us.jsonl](dev/review-split-en-us.jsonl) | 20 examples from the segmentation review, including 15 reported failures, a country abbreviation and four controls.                                      |
+| [prose-probe-en-us.jsonl](dev/prose-probe-en-us.jsonl)   | 26 original examples in 13 pairs by a challenge agent covering speech, asides, references, initials, time and pauses.                                    |
+| [word-probe-en-us.jsonl](dev/word-probe-en-us.jsonl)     | 24 original examples in 12 pairs by another agent covering numerical typography, optional hyphens, web punctuation, names and contractions.              |
+| [prose-review-en-us.jsonl](dev/prose-review-en-us.jsonl) | 14 original cases by the word challenge author on dates, titles, responses and name boundaries.                                                          |
+| [word-review-en-us.jsonl](dev/word-review-en-us.jsonl)   | 14 original cases by the prose challenge author on degrees, format characters, scientific notation, fractions, versions and web addresses.               |
 
 The author of the 34 rewrite pairs also wrote the remaining 36 cases in `round-two-en-us.jsonl` as punctuation contrasts, Unicode variants and scoped usage checks. All 70 cases are original and available for reuse with the repository. They assume a general US audience and await human review. Notes give the intended readings where context matters.
 
 In `reviewer-en-us.jsonl`, the `reviewer-voice` and `reviewer-adverbs` groups preserve the user’s seven reported examples and judgments for use as development fixtures. An agent wrote the `control-voice` and `control-adverbs` groups for reuse with the repository. The controls vary grammatical roles, verb forms and Unicode composition.
 
 Record authorship, reuse terms, transformations, reviewer status and reasons for any corrected labels when adding data. Keep real private documents outside this directory.
+
+The segmentation review preserves examples whose predictions were already known. Challenge authors inspected the source, then fixed their own paired labels before scoring. These examples are available for reuse with the repository, pending human review. Notes identify intended readings of ambiguous names, quotations and punctuation.
 
 ## Blind evaluation
 

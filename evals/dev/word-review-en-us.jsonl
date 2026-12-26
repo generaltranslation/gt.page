@@ -1,0 +1,14 @@
+{"id":"word-review-degree-dotted","group":"word-review","locale":"en-US","text":"Rosa earned an Ed.D. in May.","words":6,"sentences":1,"note":"The dotted degree abbreviation is a single token, like Ph.D."}
+{"id":"word-review-degree-plain","group":"word-review","locale":"en-US","text":"Rosa earned an EdD in May.","words":6,"sentences":1}
+{"id":"word-review-hyphen-glue","group":"word-review","locale":"en-US","text":"The T-\u2060shirt fits.","words":3,"sentences":1,"note":"A word joiner (U+2060) after a hyphen suppresses a line break in typeset text."}
+{"id":"word-review-hyphen-plain","group":"word-review","locale":"en-US","text":"The T-shirt fits.","words":3,"sentences":1}
+{"id":"word-review-exponent-minus","group":"word-review","locale":"en-US","text":"The meter displayed 1.2E−5 volts.","words":5,"sentences":1,"note":"The minus sign (U+2212) belongs to the exponent of a single number."}
+{"id":"word-review-exponent-ascii","group":"word-review","locale":"en-US","text":"The meter displayed 1.2E-5 volts.","words":5,"sentences":1}
+{"id":"word-review-domain-possessive","group":"word-review","locale":"en-US","text":"We checked example.org’s archives.","words":4,"sentences":1,"note":"The possessive ending attaches to the domain name."}
+{"id":"word-review-domain-plain","group":"word-review","locale":"en-US","text":"We checked the archives at example.org.","words":6,"sentences":1}
+{"id":"word-review-port-short","group":"word-review","locale":"en-US","text":"Open example.org:8443/status in your browser.","words":5,"sentences":1,"note":"The port number and path belong to the same web address."}
+{"id":"word-review-port-scheme","group":"word-review","locale":"en-US","text":"Open https://example.org:8443/status in your browser.","words":5,"sentences":1}
+{"id":"word-review-fraction-typeset","group":"word-review","locale":"en-US","text":"Leave a gap of ¹⁄₈ inch.","words":6,"sentences":1,"note":"The fraction is typeset with a superscript digit, a fraction slash and a subscript digit."}
+{"id":"word-review-fraction-ascii","group":"word-review","locale":"en-US","text":"Leave a gap of 1/8 inch.","words":6,"sentences":1}
+{"id":"word-review-version-prefixed","group":"word-review","locale":"en-US","text":"We upgraded to v2.1.3 last night.","words":6,"sentences":1,"note":"The attached version prefix and dotted number form one release identifier."}
+{"id":"word-review-version-digits","group":"word-review","locale":"en-US","text":"We upgraded to 2.1.3 last night.","words":6,"sentences":1}
