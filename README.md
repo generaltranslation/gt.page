@@ -13,11 +13,11 @@
 
 ## gt-grader: Readability engine in code
 
-gt-grader scores how hard a text is to read, from 1 to 18, and flags phrases to improve. It runs in Node.js and the browser with no network calls or runtime dependencies. Use the built-in checks or [write your own](apps/docs/content/grader/checks.md).
+`gt-grader` scores how hard a text is to read, from 1 to 18, and flags phrases to improve. It runs in Node.js and the browser with no network calls or runtime dependencies. Use the built-in checks or [write your own](apps/docs/content/grader/checks.md).
 
-## [gt.page](https://gt.page/): Open-source document editor
+## gt.page: Open-source, AI-native word processor
 
-gt.page runs gt-grader as you type and highlights phrases to improve. Start a new draft, edit a Google Doc or open Markdown from GitHub. You can also [ask ChatGPT](apps/page/README.md#change-the-editor-through-chat) to change the editor itself.
+[gt.page](https://gt.page/) runs `gt-grader` as you type and highlights phrases to improve. Start a new draft, edit a Google Doc, or open Markdown from GitHub. You can also [ask ChatGPT](apps/page/README.md#change-the-editor-through-chat) to change the editor itself.
 
 ## Apps and Packages
 
