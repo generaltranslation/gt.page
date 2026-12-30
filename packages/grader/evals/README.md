@@ -49,6 +49,8 @@ Of the original 255 cases, seven came from a reviewer and agents wrote the rest 
 | [word-review-en-us.jsonl](dev/word-review-en-us.jsonl)       | 14 original cases by the prose challenge author on degrees, format characters, scientific notation, fractions, versions and web addresses.               |
 | [boundary-audit-en-us.jsonl](dev/boundary-audit-en-us.jsonl) | 14 original cases in seven contrasts about names, quoted commands, place modifiers and sentence starts.                                                  |
 | [token-audit-en-us.jsonl](dev/token-audit-en-us.jsonl)       | 14 original cases in seven contrasts about exponents, URLs, email, numeric ranges, stylized names and possessive speakers.                               |
+| [difficulty-en-us.jsonl](dev/difficulty-en-us.jsonl)         | 10 original cases covering the 12-word minimum, both difficulty thresholds, repeated sentences and UTF-16 offsets.                                       |
+| [term-senses-en-us.jsonl](dev/term-senses-en-us.jsonl)       | Six original sentences contrasting software instructions with legal, publishing and clinical uses.                                                       |
 
 The author of the 34 rewrite pairs also wrote the remaining 36 cases in `round-two-en-us.jsonl` as punctuation contrasts, Unicode variants and scoped usage checks. All 70 cases are original and available for reuse with the repository. They assume a general US audience and await human review. Notes give the intended readings where context matters.
 
@@ -59,6 +61,10 @@ Record authorship, reuse terms, transformations, reviewer status and reasons for
 The segmentation review preserves examples whose predictions were already known. Challenge authors inspected the source, then fixed their own paired labels before scoring. These examples are available for reuse with the repository, pending human review. Notes identify intended readings of ambiguous names, quotations and punctuation.
 
 The same two agents wrote the audit sets after reading the first candidate. The token cases draw on earlier exploratory probes. The authors pinned the new labels before running the comparison. Both files are available for reuse with the repository and await human review.
+
+An independent challenge agent wrote the difficulty cases for reuse with the repository. The agent derived the labels from the documented formula and warning policy before running the grader. Pairs vary length from 11 to 12 words and bracket the rounded score thresholds with 9, 10, 13 and 14. The mixed passage uses both composed and decomposed accents. These checks test the warning policy. They await human review for reading difficulty.
+
+The same agent wrote the term contrasts for reuse with the repository after reading the reported classification errors. The labels assume the specialist cost applies to court writs, a typed manuscript and intensive care. All six examples are long enough for a warning and use simple surrounding prose so that this cost can change the outcome. The agent set the expected spans before grading. The examples await human review.
 
 ## Blind evaluation
 
