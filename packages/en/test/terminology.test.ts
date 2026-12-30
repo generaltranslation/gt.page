@@ -34,3 +34,32 @@ test('specialist plurals and topic cues survive inflection', () => {
   checkTerms('The table shows two indexes.', ['indexes']);
   checkTerms('The two species share a niche.', ['niche']);
 });
+
+test('TypeScript is distinct from a publishing typescript', () => {
+  checkTerms('Use TypeScript to write tests.', []);
+  checkTerms('We write code in typescript.', []);
+  checkTerms('The editor supports the typescript plugin.', []);
+  checkTerms('The editor uses TypeScript.', []);
+  checkTerms('💡 The author uses TypeScript’s editor.', []);
+  checkTerms('The editor uses Type\u00adScript.', []);
+  checkTerms('The editor reviewed two typescripts.', ['typescripts']);
+  checkTerms('The author checked the typescript in TypeScript.', [
+    'typescript',
+  ]);
+});
+
+test('ICU needs a clinical cue outside of software names', () => {
+  checkTerms('ICU MessageFormat', []);
+  checkTerms('We use ICU to format code.', []);
+  checkTerms('The hospital app uses ICU MessageFormat.', []);
+  checkTerms('The nurse tests ICU message format.', []);
+  checkTerms('The hospital uses the ICU library.', []);
+  checkTerms('The hospital software uses ICU for dates.', []);
+  checkTerms('Use a parser from the ICU library.', []);
+  checkTerms('They took her to the ICU.', ['icu']);
+  checkTerms('She spent a night in the ICU.', ['icu']);
+  checkTerms('She was admitted to the ICU.', ['icu']);
+  checkTerms('The ICU nurse helped.', ['icu']);
+  checkTerms('The patient is in the ICU.', ['icu']);
+  checkTerms('He admitted his shock.', []);
+});

@@ -107,9 +107,17 @@ const vocabulary = [
   {
     context:
       'doctor nurse patient hospital surgery blood heart lung clinic surgeon wound disease pulse chest',
-    ambiguous: 'shock stroke shunt arrest discharge clot bypass graft acute',
+    ambiguous:
+      'shock stroke shunt arrest discharge clot bypass graft acute icu',
     specialist:
-      'stent sepsis edema cyst lesion infarct thrombus angina ecg ekg icu biopsy triage suture',
+      'stent sepsis edema cyst lesion infarct thrombus angina ecg ekg biopsy triage suture',
+  },
+  // Admission cues distinguish a hospital unit from a software acronym
+  // without making an unrelated phrase like "admitted his shock" clinical.
+  {
+    context: 'admission admitted intensive ward ventilator',
+    ambiguous: 'icu',
+    specialist: '',
   },
   // Anatomy
   {
@@ -420,9 +428,9 @@ const vocabulary = [
   {
     context:
       'book author editor magazine newspaper article publisher manuscript chapter headline edition caption',
-    ambiguous: 'proof draft galley imprint column sidebar blurb',
+    ambiguous: 'proof draft galley imprint column sidebar blurb typescript',
     specialist:
-      'byline masthead colophon endnote footnote errata bibliography foreword typescript',
+      'byline masthead colophon endnote footnote errata bibliography foreword',
   },
   // Printing and typography
   {

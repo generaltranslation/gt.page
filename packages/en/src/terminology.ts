@@ -52,8 +52,7 @@ function compoundContext(form: string) {
   }
 }
 
-function wordSenses(form: string) {
-  const base = termLemma(form.endsWith("'s") ? form.slice(0, -2) : form);
+function wordSenses(base: string) {
   const exact = termIndex.get(base);
   if (exact || base.length < 5) return exact;
   // Preserve an already technical root in derivatives such as isotope →
@@ -88,13 +87,50 @@ const classicalCompound =
 const pairedTerms =
   /^\s+$|\s(?:and|or|versus|vs\.?)\s+(?:(?:a|an|the|its|their|our|my|your)\s+)?$/iu;
 
+// Prefer local software names over a broader subject cue. A hospital
+// can use a formatting library, and an editor can work with code.
+const softwareNoun =
+  /^(?:library|libraries|parser|plugin|compiler|syntax|api|messageformat|formatter|locale|unicode)$/u;
+
+function softwareName(
+  text: string,
+  words: readonly Readonly<Word>[],
+  i: number,
+  base: string
+) {
+  const { start, end } = words[i]!;
+  if (
+    base === 'typescript' &&
+    /[a-z][\u00ad\u2060]*[A-Z]/u.test(text.slice(start, end))
+  )
+    return true;
+  const next = words[i + 1]?.form;
+  if (!next) return false;
+  if (softwareNoun.test(next)) return true;
+  return (
+    base === 'icu' &&
+    /^(?:message|to|for)$/u.test(next) &&
+    /^(?:format|formatting|dates|localization|translations)$/u.test(
+      words[i + 2]?.form ?? ''
+    )
+  );
+}
+
 // Look for a second *distinct* signal from the same subject. Topic words
 // such as "music" are evidence only and carry no extra cost themselves.
 export function specialistTerms(
   text: string,
   words: readonly Readonly<Word>[]
 ): boolean[] {
-  const senses = words.map((word) => wordSenses(word.form));
+  const senses = words.map(({ form }, i) => {
+    const base = termLemma(form.endsWith("'s") ? form.slice(0, -2) : form);
+    if (
+      (base === 'typescript' || base === 'icu') &&
+      softwareName(text, words, i, base)
+    )
+      return;
+    return wordSenses(base);
+  });
   return words.map(({ form }, i) => {
     const entries = senses[i];
     if (!entries) {
@@ -103,6 +139,13 @@ export function specialistTerms(
         (specialistEnding.test(form) || classicalCompound.test(form))
       );
     }
+    // A location can identify a hospital unit without a second clinical term.
+    if (
+      form === 'icu' &&
+      words[i - 1]?.form === 'the' &&
+      /^(?:in|into|to|from|outside)$/u.test(words[i - 2]?.form ?? '')
+    )
+      return true;
     for (const { field, role } of entries) {
       if (role === 'specialist') return true;
       if (role === 'context') continue;
