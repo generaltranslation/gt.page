@@ -13,17 +13,17 @@ concurrency: ${{ github.workflow }}-${{ github.ref }}
 jobs:
   # Require both checks on the exact release commit, including manual reruns.
   workspace:
-    if: github.ref == 'refs/heads/main' && github.repository == 'gt-workshop/gt.page'
+    if: github.ref == 'refs/heads/main' && github.repository == 'generaltranslation/gt.page'
     uses: ./.github/workflows/check.yml
 
   compatibility:
-    if: github.ref == 'refs/heads/main' && github.repository == 'gt-workshop/gt.page'
+    if: github.ref == 'refs/heads/main' && github.repository == 'generaltranslation/gt.page'
     uses: ./.github/workflows/compatibility.yml
 
   release:
     # Pending changesets open or update the release PR. Otherwise, publish any
     # version that npm does not have yet.
-    if: github.ref == 'refs/heads/main' && github.repository == 'gt-workshop/gt.page'
+    if: github.ref == 'refs/heads/main' && github.repository == 'generaltranslation/gt.page'
     needs: [workspace, compatibility]
     permissions:
       contents: write

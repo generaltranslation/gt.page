@@ -42,7 +42,7 @@ npm only accepts a trusted publisher for a package that exists. An owner of the 
 ```sh
 pnpm --dir packages/en-us pack --out /tmp/en-us.tgz
 npm stage publish /tmp/en-us.tgz --access public
-npm trust github @gt-grader/en-us --repo gt-workshop/gt.page --file release.yml --env release --allow-publish
+npm trust github @gt-grader/en-us --repo generaltranslation/gt.page --file release.yml --env release --allow-publish
 ```
 
 Leave the staged version unapproved, because CI publishes the first real version. A trusted publisher expires if nothing is published with it within two days, so add it shortly before merging the release pull request. Until the package exists, `pnpm check:release-versions` stops the release before anything is published.

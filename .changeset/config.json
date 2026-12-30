@@ -2,7 +2,7 @@
   "$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
   "changelog": [
     "@changesets/changelog-github",
-    { "repo": "gt-workshop/gt.page" }
+    { "repo": "generaltranslation/gt.page" }
   ],
   "commit": false,
   "fixed": [["gt-grader", "@gt-grader/core", "@gt-grader/en", "@gt-grader/en-us"]],
