@@ -31,6 +31,17 @@ test('the first version supersedes an npm staging placeholder', () => {
   validateVersions([{ ...grader, metadata: staged }, core, english], tags());
 });
 
+test('a complete release published by hand needs no tags', () => {
+  validateVersions(
+    [
+      { ...grader, metadata },
+      { ...core, metadata },
+      { ...english, metadata },
+    ],
+    tags()
+  );
+});
+
 test('reject registry collisions, orphan tags and stale versions', () => {
   assert.throws(
     () => validateVersions([{ ...grader, metadata }, core, english], tags()),

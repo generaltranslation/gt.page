@@ -35,8 +35,9 @@ const published = ({ version, metadata }) =>
   Boolean(metadata.versions?.[version]);
 
 export function validateVersions(packages, tags) {
-  // Changesets runs on ordinary pushes too. An existing release can be an
-  // ancestor, but a partial release must finish from the exact same commit.
+  // Changesets runs on ordinary pushes too. A complete release leaves nothing to
+  // publish, so it needs no tags (0.0.0 was published by hand without them).
+  // A partial release must finish from the exact same commit.
   const complete = packages.every(published);
   for (const pkg of packages) {
     const tag = tagOf(pkg);
@@ -51,7 +52,7 @@ export function validateVersions(packages, tags) {
     if (!published(pkg)) {
       if (tags.all.has(tag))
         throw new Error(tag + ' is tagged but absent from npm');
-    } else if (!tags.merged.has(tag)) {
+    } else if (!complete && !tags.merged.has(tag)) {
       throw new Error(
         tag + ' already exists on npm without a matching release tag'
       );

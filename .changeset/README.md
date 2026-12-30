@@ -27,16 +27,32 @@ The [compatibility workflow](../.github/workflows/compatibility.yml) installs th
 
 Use `pnpm bench:grader` to time five runs per document size after warmup. Each size uses a fresh process, repeated English sentences and all checks. Peak RSS includes Node.js, the input and the results. Compare results on the same machine. See the [evaluation protocol](../packages/grader/evals/README.md) for paired grading comparisons and independent evaluation.
 
-## First publication
+## Publishing setup
 
-All three manifests and changelogs start at `0.0.0`. Leave the changeset queue empty for that release. Even a patch note would advance the version. The [release workflow](../.github/workflows/release.yml) stays off until a maintainer opts in. When enabled, it runs the workspace and compatibility checks for the same commit before the release job can request write access. A successful local plan verifies version availability only. It cannot verify npm ownership or publisher permissions.
+All three packages were first published by hand at `0.0.0`. Every push to `main` now runs the [release workflow](../.github/workflows/release.yml). It runs the workspace, compatibility and performance checks for the same commit before the release job can request write access. With pending changesets, it opens or updates the release pull request. Otherwise it publishes any version that npm does not have yet.
 
-1. Review the public README, support link and tarball contents for each package. Verify control of `gt-grader` and the `@gt-grader` npm scope. Check each package for a conflicting `0.0.0` version. If a package needs to be created before setting up its publisher, plan that step with its owner. [Staging a new package](https://docs.npmjs.com/staged-publishing/) creates a publicly visible `0.0.0-stage` placeholder.
-2. In GitHub, allow Actions to create pull requests and set up the `release` environment for `main`. Review who can deploy. Keep the repository variable `GT_GRADER_RELEASES_ENABLED` unset until publication is approved.
-3. Configure an [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/) for **each** package with GitHub owner `gt-workshop`, repository `gt.page`, workflow file `release.yml`, environment `release` and direct publish permission. A new configuration expires without a successful first publication within two days. The workflow uses GitHub OIDC and the built-in GitHub token. Private repositories do not receive automatic npm provenance.
-4. Once the release is approved and both CI workflows pass, set `GT_GRADER_RELEASES_ENABLED` to `true`. Run **Release** on `main` or let the next push to `main` trigger it. With an empty queue, this can publish immediately. Check the npm versions, Git tags and GitHub releases for all three packages afterward.
+The workflow uses GitHub OIDC and the built-in GitHub token, so it needs no npm token. It depends on these settings:
+
+- GitHub Actions can create pull requests, and the `release` environment accepts deployments from `main` only.
+- Each package has an [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/) for this repository, `release.yml` and the `release` environment. A package owner signed in to npm can check with `npm trust list <package>` and add a missing one:
+
+```sh
+for package in gt-grader @gt-grader/core @gt-grader/en; do
+  npm trust github "$package" --repo gt-workshop/gt.page --file release.yml --env release --allow-publish
+done
+```
+
+A new configuration can expire if nothing is published with it within two days, so add it shortly before a release. Private repositories do not receive automatic npm provenance.
 
 `pnpm run release` is a **live** publishing command for CI. It checks npm versions, builds and tests the packages, then runs Changesets with lifecycle scripts disabled for the final publish. This preserves the checked files when Changesets publishes the three packages concurrently. Local packing still runs each package’s prepack script.
+
+## Performance checks
+
+The [performance workflow](../.github/workflows/benchmarks.yml) times grading, editing sessions and async plugins, and measures the memory a session holds. It runs the baseline and the new build alternately on the same machine. It fails when any scenario is more than 25% worse, then worse again in a longer second run. Pull requests compare with their base branch. Releases compare with the latest version on npm, so a failure stops the release pull request and publication.
+
+To check a change locally, close other heavy programs and run `pnpm bench:compare --base origin/main` or `pnpm bench:compare --base npm:latest`.
+
+If a slowdown is worth it, explain why in the changeset. Then run **Release** by hand on `main` with **accept-performance-regression** selected. Until the slower version is on npm, each release run needs this, including the one that publishes.
 
 ## Subsequent changes
 
