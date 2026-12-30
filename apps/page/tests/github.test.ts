@@ -8,8 +8,8 @@ import {
 import { githubErrors, integrationErrors } from '../src/library/errors.ts';
 import { sourceUrl } from '../src/library/sourceUrl.ts';
 
-const repo = 'https://github.com/gt-workshop/gt.page';
-const raw = 'https://raw.githubusercontent.com/gt-workshop/gt.page';
+const repo = 'https://github.com/generaltranslation/gt.page';
+const raw = 'https://raw.githubusercontent.com/generaltranslation/gt.page';
 const file = {
   url: repo + '/blob/main/docs/Guide.md',
   rawUrl: raw + '/main/docs/Guide.md',
@@ -60,9 +60,9 @@ test('GitHub file and raw links share a clean editor URL without queries or line
   for (const input of [
     file.url,
     '  ' + file.url + '?plain=1#L15-L20\n',
-    'github.com/gt-workshop/gt.page/raw/main/docs/Guide.md',
+    'github.com/generaltranslation/gt.page/raw/main/docs/Guide.md',
     file.rawUrl + '?token=private',
-    'raw.githubusercontent.com/gt-workshop/gt.page/main/docs/Guide.md',
+    'raw.githubusercontent.com/generaltranslation/gt.page/main/docs/Guide.md',
   ])
     assert.deepEqual(githubFile(input), file);
   assert.deepEqual(githubFile(raw + '/refs/heads/main/docs/Guide.md'), {

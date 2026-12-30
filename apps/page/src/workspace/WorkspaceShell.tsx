@@ -127,7 +127,7 @@ export function Library({
       <div className='library-footer'>
         <div>
           <a
-            href='https://github.com/gt-workshop/gt.page'
+            href='https://github.com/generaltranslation/gt.page'
             aria-label={workspace.github}
             target='_blank'
             rel='noopener noreferrer'
