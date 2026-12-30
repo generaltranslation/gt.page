@@ -13,17 +13,17 @@ concurrency: ${{ github.workflow }}-${{ github.ref }}
 jobs:
   # Require both checks on the exact release commit, including manual reruns.
   workspace:
-    if: github.ref == 'refs/heads/main' && github.repository == 'gt-workshop/gt.page' && vars.GT_GRADER_RELEASES_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && github.repository == 'gt-workshop/gt.page'
     uses: ./.github/workflows/check.yml
 
   compatibility:
-    if: github.ref == 'refs/heads/main' && github.repository == 'gt-workshop/gt.page' && vars.GT_GRADER_RELEASES_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && github.repository == 'gt-workshop/gt.page'
     uses: ./.github/workflows/compatibility.yml
 
   release:
-    # Changesets can publish the initial 0.0.0 without a version PR.
-    # Leave automation off until maintainers enable releases explicitly.
-    if: github.ref == 'refs/heads/main' && github.repository == 'gt-workshop/gt.page' && vars.GT_GRADER_RELEASES_ENABLED == 'true'
+    # Pending changesets open or update the release PR. Otherwise, publish any
+    # version that npm does not have yet.
+    if: github.ref == 'refs/heads/main' && github.repository == 'gt-workshop/gt.page'
     needs: [workspace, compatibility]
     permissions:
       contents: write

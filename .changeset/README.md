@@ -28,14 +28,24 @@ The [compatibility workflow](../.github/workflows/compatibility.yml) installs th
 
 Use `pnpm bench:grader` to time five runs per document size after warmup. Each size uses a fresh process, repeated English sentences and all checks. Peak RSS includes Node.js, the input and the results. Compare results on the same machine. See the [evaluation protocol](../packages/grader/evals/README.md) for paired grading comparisons and independent evaluation.
 
-## First publication
+## Publishing setup
 
-All four manifests and changelogs start at `0.0.0`. Leave the changeset queue empty for that release. Even a patch note would advance the version. The [release workflow](../.github/workflows/release.yml) stays off until a maintainer opts in. When enabled, it runs the workspace and compatibility checks for the same commit before the release job can request write access. A successful local plan verifies version availability only. It cannot verify npm ownership or publisher permissions.
+Every push to `main` runs the [release workflow](../.github/workflows/release.yml), which first runs the workspace and compatibility checks for the same commit. With pending changesets, it opens or updates the release pull request. Otherwise it publishes any version that npm does not have yet. It uses GitHub OIDC and the built-in GitHub token, so it needs no npm token. It depends on two settings:
 
-1. Review the public README, support link and tarball contents for each package. Verify control of `gt-grader` and the `@gt-grader` npm scope. Check each package for a conflicting `0.0.0` version. If a package needs to be created before setting up its publisher, plan that step with its owner. [Staging a new package](https://docs.npmjs.com/staged-publishing/) creates a publicly visible `0.0.0-stage` placeholder.
-2. In GitHub, allow Actions to create pull requests and set up the `release` environment for `main`. Review who can deploy. Keep the repository variable `GT_GRADER_RELEASES_ENABLED` unset until publication is approved.
-3. Configure an [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/) for **each** package with GitHub owner `gt-workshop`, repository `gt.page`, workflow file `release.yml`, environment `release` and direct publish permission. A new configuration expires without a successful first publication within two days. The workflow uses GitHub OIDC and the built-in GitHub token. Private repositories do not receive automatic npm provenance.
-4. Once the release is approved and both CI workflows pass, set `GT_GRADER_RELEASES_ENABLED` to `true`. Run **Release** on `main` or let the next push to `main` trigger it. With an empty queue, this can publish immediately. Check the npm versions, Git tags and GitHub releases for all four packages afterward.
+- GitHub Actions can create pull requests, and the `release` environment accepts deployments from `main` only.
+- Each package has an [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/) for this repository, `release.yml` and the `release` environment. Check one with `npm trust list <package>`.
+
+### Add a package
+
+npm only accepts a trusted publisher for a package that exists. An owner of the `@gt-grader` scope creates it once with two-factor authentication. [Staging](https://docs.npmjs.com/staged-publishing/) it publishes an empty public `0.0.0-stage` placeholder. For `@gt-grader/en-us`, run this from the workspace root:
+
+```sh
+pnpm --dir packages/en-us pack --out /tmp/en-us.tgz
+npm stage publish /tmp/en-us.tgz --access public
+npm trust github @gt-grader/en-us --repo gt-workshop/gt.page --file release.yml --env release --allow-publish
+```
+
+Leave the staged version unapproved, because CI publishes the first real version. A trusted publisher expires if nothing is published with it within two days, so add it shortly before merging the release pull request. Until the package exists, `pnpm check:release-versions` stops the release before anything is published.
 
 `pnpm run release` is a **live** publishing command for CI. It checks npm versions, builds and tests the packages, then runs Changesets with lifecycle scripts disabled for the final publish. This preserves the checked files when Changesets publishes the four packages concurrently. Local packing still runs each package’s prepack script.
 

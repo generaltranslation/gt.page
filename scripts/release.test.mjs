@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   releasePackages,
+  requireRegistered,
   validateVersions,
 } from './check-release-versions.mjs';
 
@@ -29,6 +30,18 @@ test('the first version supersedes an npm staging placeholder', () => {
     versions: { '0.0.0-stage': {} },
   };
   validateVersions([{ ...grader, metadata: staged }, core, english], tags());
+});
+
+test('stop before a partial release when a new package is not on npm', () => {
+  const placeholder = { versions: { '0.0.0-stage': {} } };
+  requireRegistered([
+    { ...grader, metadata },
+    { ...english, metadata: placeholder },
+  ]);
+  assert.throws(
+    () => requireRegistered([{ ...grader, metadata }, english]),
+    /Not on npm yet: @gt-grader\/en\./
+  );
 });
 
 test('reject registry collisions, orphan tags and stale versions', () => {

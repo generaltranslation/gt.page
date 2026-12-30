@@ -66,6 +66,20 @@ export function validateVersions(packages, tags) {
   }
 }
 
+// A trusted publisher can only be attached to a package that exists. Stop
+// before publishing, or the other packages would release without this one.
+export function requireRegistered(packages) {
+  const missing = packages
+    .filter(({ metadata }) => !Object.keys(metadata.versions ?? {}).length)
+    .map(({ name }) => name);
+  if (missing.length)
+    throw new Error(
+      'Not on npm yet: ' +
+        missing.join(', ') +
+        '. Follow "Add a package" in .changeset/README.md first.'
+    );
+}
+
 function gitTags(...args) {
   return new Set(
     execFileSync('git', ['tag', ...args], { encoding: 'utf8' })
@@ -91,6 +105,7 @@ async function onRegistry({ name, version }) {
 
 if (import.meta.main) {
   const packages = await Promise.all(releasePackages().map(onRegistry));
+  requireRegistered(packages);
   validateVersions(packages, {
     all: gitTags(),
     merged: gitTags('--merged', 'HEAD'),
