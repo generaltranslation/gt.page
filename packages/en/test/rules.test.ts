@@ -1,79 +1,63 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { enUS, issueLabels } from '@gt-grader/en';
 import { segment } from '@gt-grader/en/segmenter';
-import {
-  checkRules,
-  selectRules,
-  ruleNames,
-  type RuleIssue,
-  type RuleType,
-} from '@gt-grader/en/rules';
-import { adverb } from '@gt-grader/en/rules/adverb';
-import { complex } from '@gt-grader/en/rules/complex';
-import { filler } from '@gt-grader/en/rules/filler';
-import { hiddenAction } from '@gt-grader/en/rules/hiddenAction';
-import { intensifier } from '@gt-grader/en/rules/intensifier';
-import { negativeOrIndirect } from '@gt-grader/en/rules/negativeOrIndirect';
-import { passive } from '@gt-grader/en/rules/passive';
-import { qualifier } from '@gt-grader/en/rules/qualifier';
-import { weakVerbUse } from '@gt-grader/en/rules/weakVerbUse';
 
-test('individual rules match the combined checks for each type', () => {
-  const rules = {
-    passive,
-    hiddenAction,
-    weakVerbUse,
-    qualifier,
-    filler,
-    complex,
-    negativeOrIndirect,
-    intensifier,
-    adverb,
+test('each English rule returns its qualified issue type and source spans', () => {
+  const expected: Record<string, string[]> = {
+    passive: ['was very carefully reviewed'],
+    hiddenAction: ['made a decision'],
+    weakVerbUse: ['ran quickly'],
+    qualifier: ['probably'],
+    filler: ['Basically'],
+    complex: ['utilize'],
+    negativeOrIndirect: ['not uncommon'],
+    intensifier: ['very'],
+    adverb: ['quickly', 'carefully'],
   };
-  assert.ok(Object.isFrozen(ruleNames));
-  assert.deepEqual(ruleNames, Object.keys(rules));
+  assert.ok(Object.isFrozen(enUS.rules));
+  assert.deepEqual(Object.keys(enUS.rules), Object.keys(expected));
   const text =
     'Basically, we probably made a decision. She ran quickly. It was very carefully reviewed. It is not uncommon to utilize one.';
   const sentences = segment(text);
-  const all = sentences.flatMap((sentence) => checkRules(text, sentence));
-  for (const type of ruleNames) {
-    const expected = all.filter((issue) => issue.type === type);
-    assert.ok(expected.length, type);
-    const direct = sentences.flatMap<RuleIssue<RuleType>>((sentence) =>
-      rules[type](text, sentence)
-    );
-    assert.deepEqual(direct, expected, type);
+  for (const [name, rule] of Object.entries(enUS.rules)) {
+    const matches: string[] = [];
+    for (const sentence of sentences) {
+      for (const { type, start, end } of rule(text, sentence)) {
+        assert.equal(type, `english.${name}`);
+        assert.ok(issueLabels[type]);
+        matches.push(text.slice(start, end));
+      }
+    }
+    assert.deepEqual(matches, expected[name], name);
   }
 });
 
-test('standalone and selected detectors preserve document offsets and ordering', () => {
+test('overlapping English rules preserve original document offsets', () => {
   const text = '🙂 Go. It’s been quickly reviewed.';
   const sentence = segment(text)[1];
-  const issues: RuleIssue<RuleType>[] = checkRules(text, sentence);
-  assert.deepEqual(
-    issues.map(({ type, start, end }) => [type, text.slice(start, end)]),
-    [
-      ['passive', '’s been quickly reviewed'],
-      ['adverb', 'quickly'],
-    ]
+  const [passive] = enUS.rules.passive(text, sentence);
+  const [adverb] = enUS.rules.adverb(text, sentence);
+  const type: 'english.passive' = passive.type;
+  assert.equal(type, 'english.passive');
+  assert.equal(
+    text.slice(passive.start, passive.end),
+    '’s been quickly reviewed'
   );
-  const selected: RuleIssue<'passive'>[] = passive(text, sentence);
-  assert.deepEqual(adverb(text, sentence), [issues[1]]);
-  assert.deepEqual(selected, [issues[0]]);
+  assert.equal(adverb.type, 'english.adverb');
+  assert.equal(text.slice(adverb.start, adverb.end), 'quickly');
 });
 
-test('a reusable rule selection respects punctuation and phrase boundaries', () => {
+test('a direct English rule respects punctuation and phrase boundaries', () => {
   const text = 'We made, a decision. Generally speaking, we made a decision.';
-  const check = selectRules(new Set(['adverb', 'hiddenAction']));
-  assert.ok(check);
-  const issues: RuleIssue<RuleType>[] = [];
-  for (const sentence of segment(text)) check(text, sentence, issues);
+  const issues = segment(text).flatMap((sentence) =>
+    enUS.rules.hiddenAction(text, sentence)
+  );
   assert.deepEqual(issues, [
     {
-      type: 'hiddenAction',
+      type: 'english.hiddenAction',
       start: text.indexOf('made a decision'),
       end: text.length - 1,
     },
   ]);
-  assert.equal(selectRules(new Set()), undefined);
 });

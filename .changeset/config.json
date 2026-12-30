@@ -1,0 +1,15 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
+  "changelog": [
+    "@changesets/changelog-github",
+    { "repo": "gt-workshop/gt.page" }
+  ],
+  "commit": false,
+  "fixed": [["gt-grader", "@gt-grader/core", "@gt-grader/en"]],
+  "linked": [],
+  "access": "public",
+  "baseBranch": "main",
+  "updateInternalDependencies": "minor",
+  "privatePackages": { "version": true, "tag": false },
+  "ignore": ["gt-page", "gt-page-docs"]
+}

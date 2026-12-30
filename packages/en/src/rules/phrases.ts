@@ -10,13 +10,14 @@ function addRulePhrases(
 ): void {
   for (const item of list.split('|')) {
     const forms = item.trim().split(/\s+/);
-    const bucket = rulePhrases.get(forms[0]) ?? [];
+    const first = forms[0]!;
+    const bucket = rulePhrases.get(first) ?? [];
     // Cached matches are shared with other detectors in the same run.
     bucket.push(
       Object.freeze({ type, forms: Object.freeze(forms), introductory })
     );
     bucket.sort((a, b) => b.forms.length - a.forms.length);
-    rulePhrases.set(forms[0], bucket);
+    rulePhrases.set(first, bucket);
   }
 }
 
@@ -37,7 +38,7 @@ addRulePhrases(
   it is worth noting that | it's worth noting that | it is interesting to note that |
   i would like to point out that | i just wanted to say that | i just want to say that |
   when all is said and done | in actual fact |
-  basically | essentially | actually | literally
+  basically | essentially | actually
 `
 );
 
@@ -114,7 +115,7 @@ function findPhrases(forms: string[]) {
   const matches: (RulePhrase | undefined)[] = [];
   for (let i = 0; i < forms.length; i++) {
     const phrase = rulePhrases
-      .get(forms[i])
+      .get(forms[i]!)
       ?.find(
         ({ forms: pattern, introductory }) =>
           (!introductory || i === 0) &&

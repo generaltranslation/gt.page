@@ -26,10 +26,10 @@ const ruleNotAdverbs = ruleTerms(`
 
   brotherly sisterly fatherly motherly neighborly friendly unfriendly elderly
   cowardly godly kingly manly scholarly
-  burly chilly curly gangly hilly portly prickly sickly smelly sparkly woolly
+  burly chilly curly fiddly gangly hilly portly prickly sickly smelly sparkly woolly
   comely ghastly ghostly jolly lively lonely lovely silly sprightly surly unruly
   costly deadly earthly goodly heavenly homely leisurely lowly stately worldly
-  likely unlikely orderly disorderly timely untimely unholy unsightly
+  likely unlikely orderly disorderly readonly timely untimely unholy unsightly
   easterly northerly southerly westerly
 
   beverly bradly emily italy kimberly
@@ -41,12 +41,14 @@ const ruleOtherAdverbs = ruleTerms(
   'always almost already never often seldom sometimes soon still usually'
 );
 export function ruleAdverb(form: string): boolean {
+  if (!form.endsWith('ly')) return ruleOtherAdverbs.has(form);
+  // Apply the same suffix rules to the head of a compound. "Read-only"
+  // and "user-friendly" still fail the length or adjective test.
+  const head = form.slice(form.lastIndexOf('-') + 1);
   return (
-    ruleOtherAdverbs.has(form) ||
-    (form.length >= 5 &&
-      form.endsWith('ly') &&
-      /^[\p{L}\p{M}]+$/u.test(form) &&
-      !ruleNotAdverbs.has(form))
+    head.length >= 5 &&
+    /^[\p{L}\p{M}-]+$/u.test(form) &&
+    !ruleNotAdverbs.has(head)
   );
 }
 
@@ -68,3 +70,26 @@ export const ruleModal = ruleTerms(`
 `);
 export const ruleGet = ruleTerms('get gets got gotten getting');
 export const rulePronouns = ruleTerms('i we you he she it they');
+
+// “Keep the tests fast” has an object followed by an adjective. With
+// a continuing action, as in “keep running fast”, the adverb still applies.
+export function describesKeptObject(
+  forms: string[],
+  object: number,
+  modifier: string
+): boolean {
+  if (modifier !== 'fast' && modifier !== 'hard') return false;
+  if (object < 1 || forms[object]!.endsWith('ing')) return false;
+  for (let i = object - 1; i >= Math.max(0, object - 3); i--) {
+    const word = forms[i]!;
+    if (/^(?:keep|keeps|kept|keeping)$/u.test(word)) return true;
+    if (
+      word.endsWith('ing') ||
+      ruleAdjuncts.has(word) ||
+      rulePronouns.has(word) ||
+      ruleBe.has(word)
+    )
+      break;
+  }
+  return false;
+}

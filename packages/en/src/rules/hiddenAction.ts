@@ -77,16 +77,16 @@ const ruleActionModifiers = ruleTerms(
 
 function ruleActionEnd(forms: string[], i: number): number {
   let j = i + 1;
-  let verb = forms[i];
+  let verb = forms[i]!;
   if (/^(?:carry|carries|carried|carrying)$/.test(verb) && forms[j] === 'out') {
     verb = 'carry-out';
     j++;
   }
   const nouns = ruleActions.get(verb);
   if (!nouns) return -1;
-  if (ruleDeterminers.has(forms[j])) j++;
-  if (ruleActionModifiers.has(forms[j])) j++;
-  if (!nouns.has(forms[j])) return -1;
+  if (ruleDeterminers.has(forms[j] ?? '')) j++;
+  if (ruleActionModifiers.has(forms[j] ?? '')) j++;
+  if (!nouns.has(forms[j] ?? '')) return -1;
   // A further content word may be the object of the verb. In “make a
   // payment schedule”, payment modifies schedule rather than naming an act.
   const after = forms[j + 1];

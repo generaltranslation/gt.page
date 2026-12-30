@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { segment, type Sentence, type Word } from '@gt-grader/en';
+import { segment, type Sentence, type Word } from '@gt-grader/en/segmenter';
 
 function sentences(...expected: string[]) {
   const text = expected.join(' ');
@@ -33,6 +33,106 @@ test('hesitation and interrupted speech', () => {
   sentences('“I was only trying to—”', 'She stopped herself.');
   sentences('“Well . . . Maya might know,” I said.', 'She nodded.');
   sentences('Wait...', 'Did you hear that?');
+});
+
+test('dotted names and paths keep the surrounding sentence and word offsets', () => {
+  sentences(
+    'Use Node.js or Next.js to load gt.config.json and .env.local.',
+    'Write src/_gt/[locale].json or ./messages/en.json.',
+    'Check ../data/archive.xml.',
+    'Read Intl.DateTimeFormat and the APP.CONFIG_KEY property.',
+    'Save the file.',
+    '.NET can load it now.'
+  );
+  sentences('Set the key.', '.env.local stays on this machine.');
+  sentences(
+    'Edit config.* and files.<type>.include or ../src/**/*.{ts,js}.',
+    'Look in ./.config and dictionary.[js|ts] for ${id}.${index}.',
+    'Run the next step.'
+  );
+  assert.deepEqual(tokens('Write a.bak file in config.settings.json.'), [
+    'Write',
+    'a',
+    'bak',
+    'file',
+    'in',
+    'config',
+    'settings',
+    'json',
+  ]);
+  const text = 'Keep this.This is new.  Now wait... Then go.';
+  assert.deepEqual(
+    segment(text).map((s) => text.slice(s.start, s.end)),
+    ['Keep this.', 'This is new.', 'Now wait...', 'Then go.']
+  );
+});
+
+test('a linked question title can occur in the middle of an instruction', () => {
+  sentences(
+    '(See How do I restore my data? for more details.)',
+    'Read Should I update? to compare versions.',
+    'Which version should I use? explains the options.',
+    'Did you read the instructions?',
+    'Then start the test.'
+  );
+  sentences('Who is coming?', 'iPhone users should register today.');
+});
+
+test('detached literal punctuation and operators stay with their descriptions', () => {
+  sentences(
+    'Patterns starting with ! exclude matching workspaces.',
+    'Characters (trailing ., !, and ? are stripped) can change.',
+    'Use count === 1 ? "item" : "items" for this test.',
+    'Compare the values (!Object.is(a, b)) before saving.',
+    'The type is T extends string ? A : B.',
+    'Are you ready ?',
+    'Go now!'
+  );
+});
+
+test('selectors and lowercase names can start sentences after a period', () => {
+  sentences(
+    'Use the attribute.',
+    ':dir() also handles inherited direction.',
+    '::before creates a pseudo-element.',
+    'Specify the region it is used in.',
+    'en-US represents US English.',
+    'Cut a strip 12 in. long.'
+  );
+});
+
+test('a directory argument or comment prefix is not a sentence ending', () => {
+  sentences(
+    'Run npx eslint . --fix to update the files.',
+    'Use . when you mean the current directory.',
+    'In gettext, #. comments carry notes and #: lines name files.',
+    'These files contain extracted comments (#.) for translators.',
+    'The literal symbol is #.',
+    'Next, read the notes.',
+    'Start with # through ######.',
+    'Now continue.'
+  );
+});
+
+test('optional parameters stay with a description across a dash', () => {
+  sentences(
+    'translateMany(sources, options, timeout?) — translates all entries.',
+    'lookup(key, fallback?) – finds the value.',
+    'Call lookup(key, fallback?).',
+    '(Ready?)',
+    'Begin now.'
+  );
+});
+
+test('operators and query parameters stay in the sentence', () => {
+  sentences(
+    'Use options?.theme ?? fallback when user != null.',
+    'Append ?lang=en to the URL.',
+    'Return { data, code? } from handler?.() on failure.',
+    'Use msg`Hello!` to translate the greeting.',
+    'Are you ready?',
+    'Yes!'
+  );
 });
 
 test('inner punctuation and punctuation after a closing bracket', () => {
@@ -178,4 +278,62 @@ test('URL and email punctuation stays inside the right range', () => {
     ]);
     assert.deepEqual(tokens('Visit <' + token + '>.'), ['Visit', token]);
   }
+});
+
+test('symbols and measurements can finish a sentence while initials and titles continue', () => {
+  sentences(
+    'Put the result in x.',
+    'Repeat the same operation for y.',
+    'Wait 100 ms.',
+    'Retry requests that fail.',
+    'Set the language to fr.',
+    'Visit /fr.',
+    'Check the example in B.',
+    'Add its link here.',
+    'No.',
+    'en-GB uses a different spelling.'
+  );
+  sentences(
+    'In 2020 Ms. Jones met Fr. Brown.',
+    'Ask J. Read about invoice No. 42.',
+    'Wait 100 ms before retrying.'
+  );
+});
+
+test('inline syntax and optional route parameters keep their punctuation', () => {
+  sentences(
+    'Show an image with ![Example](/assets/sample.png).',
+    'Use type List = [First, ...Rest] for a nonempty list.',
+    'The pattern ^/(?!admin/).* excludes a directory.',
+    'An optional :id? parameter can appear in a route.',
+    'Wrap the example in <p>Welcome!</p> and render it.',
+    'Do you need an ID?',
+    'Yes.'
+  );
+});
+
+test('closing delimiters after a placeholder stay with the preceding sentence', () => {
+  sentences(
+    'Return { "rows": [...], "cursor": ... }.',
+    'Call setup({ ... }).',
+    'Render <Label value={compute(...)}>.',
+    'Wrap the type in Partial<...>.',
+    'Check <Label value="…">.',
+    'Wait...',
+    'Do you see it?'
+  );
+});
+
+test('a punctuated example can be embedded in a longer clause', () => {
+  sentences(
+    'Use links (images, text, etc.) in your message.',
+    'Choose {n, plural, one {One car.} other {Many cars.}} for a count.',
+    'The greeting Hello, {user}! with a name is common.',
+    'Using I prefer {warm ? "tea" : "coffee"}. splits the sentence.',
+    'Splitting Enter your name. into three tokens loses context.',
+    'Follow How do I install it? or the setup guide.',
+    'Copy ${user}.',
+    'my-lib supplies a default.'
+  );
+  sentences('We offered snacks (chips, fruit, etc.).', 'Everyone took some.');
 });

@@ -1,9 +1,4 @@
-import type { Sentence } from './segment.js';
-
-interface ScoreAdjustments {
-  sentenceCost: number;
-  wordCost(index: number, lengthCost: number): number;
-}
+import type { GradedSentence, ScoreAdjustments } from './contract.js';
 
 // Count code points without allocating a match for every letter. Check
 // ASCII A-Z and a-z directly and use Unicode letter categories elsewhere.
@@ -39,13 +34,13 @@ function wordEffort(
 
 // Keep full precision until the final word-weighted document average.
 export function sentenceGrade(
-  { words }: Sentence,
+  { words }: GradedSentence,
   adjustments?: ScoreAdjustments
 ): number {
   let effort = 0;
   let squaredEffort = 0;
   for (let i = 0; i < words.length; i++) {
-    const cost = wordEffort(words[i].form, i, adjustments);
+    const cost = wordEffort(words[i]!.form, i, adjustments);
     effort += cost;
     squaredEffort += cost * cost;
   }

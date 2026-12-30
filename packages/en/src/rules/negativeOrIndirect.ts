@@ -11,10 +11,13 @@ const ruleIndirect = ruleTerms(`
 export const negativeOrIndirect = phraseDetector(
   'negativeOrIndirect',
   (forms, i) => {
-    if (forms[i] !== 'not' && !forms[i].endsWith("n't")) return -1;
+    const form = forms[i]!;
+    if (form !== 'not' && !form.endsWith("n't")) return -1;
     let j = i + 1;
     if (forms[j] === 'be') j++;
-    if (ruleIndirect.has(forms[j])) return j;
-    return forms[j] === 'able' && forms[j + 1] === 'to' ? j + 1 : -1;
+    const next = forms[j];
+    if (!next) return -1;
+    if (ruleIndirect.has(next)) return j;
+    return next === 'able' && forms[j + 1] === 'to' ? j + 1 : -1;
   }
 );

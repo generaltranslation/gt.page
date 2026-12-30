@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { segment } from '../src/segment.ts';
+import { segment } from '@gt-grader/en/segmenter';
 
 test('special tokens stay whole even when they are the only one on a line', () => {
   for (const token of [

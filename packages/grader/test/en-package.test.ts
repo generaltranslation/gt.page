@@ -1,25 +1,41 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { enUS } from '@gt-grader/en';
 import { segment } from '@gt-grader/en/segmenter';
-import { checkRules } from '@gt-grader/en/rules';
-import { grade } from 'gt-grader';
+import { Grader, grade } from 'gt-grader';
+import { Grader as CoreGrader, defineLanguage } from '@gt-grader/core';
 import { loadDev } from '../benchmark/corpus.ts';
 
 test('the English package and grader agree on words, sentences and original ranges', () => {
+  const core = new CoreGrader({ languages: [enUS] });
+  const explicit = new Grader({ segmenter: segment });
+  const rules = Object.values(enUS.rules);
   for (const { id, text } of loadDev().rows) {
     const sentences = segment(text);
     const result = grade(text);
-    assert.deepEqual(grade(text, { segmenter: segment }), result, id);
+    assert.deepEqual(core.grade(text), result, id);
+    assert.deepEqual(explicit.grade(text), result, id);
+    const findings = [];
+    for (const sentence of sentences) {
+      for (const rule of rules) {
+        for (const { type, start, end } of rule(text, sentence))
+          findings.push({ type, range: { start, end } });
+      }
+    }
+    findings.sort(
+      (a, b) => a.range.start - b.range.start || b.range.end - a.range.end
+    );
     assert.deepEqual(
-      sentences.flatMap((sentence) => checkRules(text, sentence)),
+      findings,
       result.issues.filter(
-        ({ type }) => type !== 'hard' && type !== 'veryHard'
+        ({ type }) =>
+          type !== 'difficulty.hard' && type !== 'difficulty.veryHard'
       ),
       id
     );
-    assert.equal(result.sentences, sentences.length, id);
+    assert.equal(result.counts.sentences, sentences.length, id);
     assert.equal(
-      result.words,
+      result.counts.words,
       sentences.reduce((n, s) => n + s.words.length, 0),
       id
     );
@@ -39,14 +55,86 @@ test('the English package and grader agree on words, sentences and original rang
 
 test('the locale chooses English scoring and usage even when callers supply the splitter', () => {
   const text = 'The photon was quickly detected.';
-  const english = grade(text, { segmenter: segment });
-  const other = grade(text, { locale: 'fr', segmenter: segment });
-  assert.equal(other.words, english.words);
-  assert.equal(other.sentences, english.sentences);
+  const english = new Grader({ segmenter: segment }).grade(text);
+  const other = new Grader({ locale: 'fr', segmenter: segment }).grade(text);
+  assert.equal(other.counts.words, english.counts.words);
+  assert.equal(other.counts.sentences, english.counts.sentences);
   assert.ok(english.score > other.score);
   assert.deepEqual(other.issues, []);
   assert.deepEqual(
     english.issues.map((issue) => issue.type),
-    ['passive', 'adverb']
+    ['english.passive', 'english.adverb']
   );
+});
+
+test('replacing or adding a named rule leaves the shared English rules intact', () => {
+  const text = 'It was quickly reviewed.';
+  const custom = defineLanguage({
+    ...enUS,
+    rules: {
+      ...enUS.rules,
+      passive: () => [],
+      opening: (_text, { words }) => [words[0]],
+    },
+  });
+  const grader = new CoreGrader({ languages: [custom] });
+  assert.deepEqual(grader.grade(text).issues, [
+    { type: 'language.opening', range: { start: 0, end: 2 } },
+    { type: 'english.adverb', range: { start: 7, end: 14 } },
+  ]);
+  assert.deepEqual(
+    grade(text).issues.map(({ type }) => type),
+    ['english.passive', 'english.adverb']
+  );
+});
+
+test('English names are independent of compilation and cannot be inherited by replacement rules', () => {
+  const text = 'It was quickly reviewed.';
+  const extended = defineLanguage({
+    ...enUS,
+    rules: { ...enUS.rules, custom: () => [] },
+  });
+  assert.deepEqual(
+    new CoreGrader({ languages: [extended] }).grade(text),
+    grade(text)
+  );
+  const replaced = defineLanguage({
+    ...enUS,
+    rules: { ...enUS.rules, passive: (_text, { words }) => [words[0]] },
+  });
+  assert.deepEqual(
+    new CoreGrader({ languages: [replaced] }).grade(text).issues,
+    [
+      { type: 'language.passive', range: { start: 0, end: 2 } },
+      { type: 'english.adverb', range: { start: 7, end: 14 } },
+    ]
+  );
+  assert.throws(
+    () => defineLanguage({ locale: 'en', rules: { 'not.local': () => [] } }),
+    /invalid name/
+  );
+});
+
+test('extending English keeps document context available to custom rules after edits', () => {
+  const language = defineLanguage({
+    ...enUS,
+    rules: {
+      ...enUS.rules,
+      opening(text, { words }) {
+        if (!text.startsWith('Show') || words[0].form !== 'closing') return [];
+        return [words[0]];
+      },
+    },
+  });
+  const grader = new CoreGrader({ languages: [language] });
+  const session = grader.createSession();
+  const text = 'Show.\n' + 'A short line.\n'.repeat(200) + 'Closing words.';
+  const start = text.indexOf('Closing');
+  assert.deepEqual(session.update(text).result.issues, [
+    { type: 'language.opening', range: { start, end: start + 7 } },
+  ]);
+  const changed = session.apply({ from: 0, to: 4, insert: 'Hide' });
+  assert.deepEqual(changed.result, grader.grade(text.replace('Show', 'Hide')));
+  assert.deepEqual(changed.result.issues, []);
+  session.dispose();
 });

@@ -7,7 +7,7 @@ export function vowelEffort(form: string): number {
   let runs = 0;
   let previousVowel = false;
   for (let i = 0; i < base.length; i++) {
-    const vowel = 'aeiouy'.includes(base[i]);
+    const vowel = 'aeiouy'.includes(base.charAt(i));
     if (vowel && !previousVowel) runs++;
     previousVowel = vowel;
   }

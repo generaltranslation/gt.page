@@ -1,4 +1,4 @@
-import { rulePairs } from './words.js';
+import { describesKeptObject, rulePairs } from './words.js';
 import { defineRule } from './run.js';
 
 const ruleWeakPairs = new Map<string, Set<string>>();
@@ -50,10 +50,11 @@ rulePairs(
 
 export const weakVerbUse = defineRule('weakVerbUse', ({ forms }, report) => {
   for (let i = 0; i < forms.length - 1; i++) {
-    const form = forms[i];
-    const next = forms[i + 1];
+    const form = forms[i]!;
+    const next = forms[i + 1]!;
     if (
-      ruleWeakPairs.get(form)?.has(next) ||
+      (ruleWeakPairs.get(form)?.has(next) &&
+        !describesKeptObject(forms, i, next)) ||
       (form !== 'fast' && form !== 'hard' && ruleWeakPairs.get(next)?.has(form))
     )
       report(i, i + 1);

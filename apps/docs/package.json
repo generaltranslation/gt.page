@@ -1,5 +1,6 @@
 {
   "name": "gt-page-docs",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
@@ -16,6 +17,7 @@
     "check": "pnpm lint && pnpm typecheck && pnpm test:built"
   },
   "dependencies": {
+    "@gt-grader/en": "workspace:*",
     "@heroicons/react": "2.2.0",
     "@icons-pack/react-simple-icons": "13.13.0",
     "@tanstack/react-router": "1.172.1",

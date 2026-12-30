@@ -457,7 +457,7 @@ const vocabulary = [
   },
 ];
 
-/** Subject words and specialist terms, shared by all English locales. */
+/** Subject words and specialist terms for English scoring. */
 export const fields = Object.freeze(
   vocabulary.map((field) => Object.freeze(field))
 );

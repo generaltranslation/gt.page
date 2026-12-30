@@ -13,22 +13,25 @@ const ruleThoughtObjects = ruleTerms(
 );
 
 export const qualifier = phraseDetector('qualifier', (forms, i) => {
-  const form = forms[i],
-    next = forms[i + 1],
-    prev = forms[i - 1];
+  const form = forms[i]!;
+  const next = forms[i + 1];
+  const prev = forms[i - 1] ?? '';
+  const after = forms[i + 2] ?? '';
   if (
     form === 'i' &&
     (next === 'think' || next === 'believe') &&
-    !ruleThoughtObjects.has(forms[i + 2])
+    !ruleThoughtObjects.has(after)
   )
     return i + 1;
   if (
     ruleHedges.has(form) &&
     next === 'of' &&
     !ruleDeterminers.has(prev) &&
-    (isGradable(forms[i + 2]) ||
-      ruleAdverb(forms[i + 2] ?? '') ||
-      (forms[i + 2] && (ruleBe.has(prev) || rulePronouns.has(prev))))
+    after &&
+    (isGradable(after) ||
+      ruleAdverb(after) ||
+      ruleBe.has(prev) ||
+      rulePronouns.has(prev))
   )
     return i + 1;
   return -1;

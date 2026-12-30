@@ -25,36 +25,45 @@ export function looksFinite(form: string): boolean {
 // A relative clause can omit “that”. Look for two adjacent noun phrases
 // and separate predicates, as in “the book my friend lent disappeared”.
 // Bound the search and never bridge punctuation or a coordinating conjunction.
-function embeddedSubject(text: string, words: Word[], i: number): boolean {
+function embeddedSubject(
+  text: string,
+  words: readonly Readonly<Word>[],
+  i: number
+): boolean {
+  const introducer = words[i - 2]!;
   if (
-    !nounIntroducers.has(words[i - 2].form) ||
-    !/^\s+$/u.test(text.slice(words[i - 2].end, words[i - 1].start))
+    !nounIntroducers.has(introducer.form) ||
+    !/^\s+$/u.test(text.slice(introducer.end, words[i - 1]!.start))
   )
     return false;
-  const subject = words[i].form;
+  const subject = words[i]!.form;
   if (subject === 'that') return false;
   const predicate = i + (subjectPronouns.has(subject) ? 1 : 2);
-  if (predicate + 1 >= words.length || !looksFinite(words[predicate].form))
+  if (predicate + 1 >= words.length || !looksFinite(words[predicate]!.form))
     return false;
   for (let j = i; j <= Math.min(predicate + 3, words.length - 1); j++) {
+    const word = words[j]!;
     if (
-      coordinators.has(words[j].form) ||
-      !/^\s+$/u.test(text.slice(words[j - 1].end, words[j].start))
+      coordinators.has(word.form) ||
+      !/^\s+$/u.test(text.slice(words[j - 1]!.end, word.start))
     )
       return false;
-    if (j > predicate && looksFinite(words[j].form)) return true;
+    if (j > predicate && looksFinite(word.form)) return true;
   }
   return false;
 }
 
-export function clauseLoad(text: string, words: Word[]): number {
+export function clauseLoad(
+  text: string,
+  words: readonly Readonly<Word>[]
+): number {
   let clauses = 0;
   let lastCue = -2;
   for (let i = 2; i + 2 < words.length && clauses < 4; i++) {
     // Allow two words on either side and count adjacent cues just once.
     if (i === lastCue + 1) continue;
-    const word = words[i];
-    const gap = text.slice(words[i - 1].end, word.start);
+    const word = words[i]!;
+    const gap = text.slice(words[i - 1]!.end, word.start);
     if (subjectStarters.has(word.form) && embeddedSubject(text, words, i)) {
       // The reader must hold the outer subject until the inner clause ends.
       clauses += 2;
@@ -62,7 +71,7 @@ export function clauseLoad(text: string, words: Word[]): number {
     } else if (
       subordinators.has(word.form) ||
       // A fresh subject after “that” suggests an embedded clause.
-      (word.form === 'that' && subjectStarters.has(words[i + 1].form)) ||
+      (word.form === 'that' && subjectStarters.has(words[i + 1]!.form)) ||
       /[;:—(]/u.test(gap) ||
       (gap.includes(',') && coordinators.has(word.form))
     ) {

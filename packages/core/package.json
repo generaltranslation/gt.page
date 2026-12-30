@@ -1,0 +1,48 @@
+{
+  "name": "@gt-grader/core",
+  "license": "MIT",
+  "version": "0.0.0",
+  "description": "Language-independent grading, typed writing plugins and incremental editing sessions.",
+  "homepage": "https://www.npmjs.com/package/@gt-grader/core",
+  "bugs": {
+    "url": "https://generaltranslation.com/contact"
+  },
+  "keywords": [
+    "readability",
+    "text-analysis",
+    "segmentation",
+    "plugins",
+    "typescript",
+    "gt-grader"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist/index.js",
+    "dist/index.d.ts",
+    "CHANGELOG.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --noEmit && tsdown",
+    "test": "pnpm build && node --test test/*.test.ts",
+    "prepack": "pnpm build"
+  },
+  "devDependencies": {
+    "tsdown": "0.23.8",
+    "typescript": "5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gt-workshop/gt.page.git",
+    "directory": "packages/core"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

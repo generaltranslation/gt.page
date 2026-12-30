@@ -1,4 +1,3 @@
-import type { Sentence } from './segmenter.js';
 import { adverb } from './rules/adverb.js';
 import { complex } from './rules/complex.js';
 import { filler } from './rules/filler.js';
@@ -9,15 +8,12 @@ import { passive } from './rules/passive.js';
 import { qualifier } from './rules/qualifier.js';
 import { weakVerbUse } from './rules/weakVerbUse.js';
 import {
-  appendRuleIssues,
-  ruleDefinition,
   runRules,
-  type RuleIssue,
+  type RuleSentence,
+  type RuleDefinition,
 } from './rules/run.js';
 
-export type { RuleIssue } from './rules/run.js';
-
-const definitions = [
+const definitions = {
   passive,
   hiddenAction,
   weakVerbUse,
@@ -27,25 +23,44 @@ const definitions = [
   negativeOrIndirect,
   intensifier,
   adverb,
-].map((rule) => rule[ruleDefinition]);
+};
 
-export const ruleNames = Object.freeze(definitions.map(({ type }) => type));
-export type RuleType = (typeof ruleNames)[number];
+export type RuleType = keyof typeof definitions;
 
-/** Prepare a reusable check that appends to a document's issue list. */
-export function selectRules(enabled?: ReadonlySet<string>) {
-  const checks = enabled
-    ? definitions.filter(({ type }) => enabled.has(type))
-    : definitions;
-  if (!checks.length) return undefined;
-  return (
+// Public matchers return qualified codes. The language compiler keeps the
+// detectors private and shares one scan across the selected rules.
+type Matchers = {
+  readonly [K in RuleType]: (
     text: string,
-    sentence: Sentence,
-    issues: Pick<RuleIssue<RuleType>[], 'push'>
-  ) => appendRuleIssues(text, sentence, checks, issues);
+    sentence: RuleSentence
+  ) => { type: `english.${K}`; start: number; end: number }[];
+};
+
+export const englishRules = Object.freeze(
+  Object.fromEntries(
+    Object.values(definitions).map(({ type, detect }) => {
+      const checks = [{ type: `english.${type}` as const, detect }];
+      return [
+        type,
+        (text: string, sentence: RuleSentence) =>
+          runRules(text, sentence, checks),
+      ];
+    })
+  )
+) as Matchers;
+
+export function isEnglishRule(name: string, rule: unknown): name is RuleType {
+  return (
+    Object.hasOwn(englishRules, name) && englishRules[name as RuleType] === rule
+  );
 }
 
-/** Check all rules in one pass and return findings in document order. */
-export function checkRules(text: string, sentence: Sentence) {
-  return runRules(text, sentence, definitions);
-}
+export const compileRules = (selected: ReadonlyMap<string, unknown>) => {
+  const checks: RuleDefinition<RuleType>[] = [];
+  for (const [name, check] of selected) {
+    if (!isEnglishRule(name, check)) return;
+    checks.push(definitions[name]);
+  }
+  return (text: string, sentence: RuleSentence) =>
+    runRules(text, sentence, checks);
+};

@@ -1,49 +1,80 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as bundle from 'gt-grader';
-import * as standalone from '../dist/grade.ts';
+import { issueLabels } from '@gt-grader/en';
+import { grade, Grader } from 'gt-grader';
+import * as core from '@gt-grader/core';
+import { sentenceDifficulty } from 'gt-grader/plugins';
 
-test('both builds expose the same immutable en-US labels alongside stable codes', () => {
-  assert.deepEqual(bundle.issueLabels, standalone.issueLabels);
-  for (const { grade, issueLabels } of [bundle, standalone]) {
-    assert.ok(Object.isFrozen(issueLabels));
-    const text = 'It was quickly reviewed.';
-    const { issues } = grade(text);
-    assert.deepEqual(
-      issues.map(({ type, start, end }) => [
-        type,
-        issueLabels[type],
-        text.slice(start, end),
-      ]),
-      [
-        ['passive', 'Passive voice', 'was quickly reviewed'],
-        ['adverb', 'Adverb', 'quickly'],
-      ]
-    );
-  }
+test('the English package labels the bundled grader’s stable issue codes', () => {
+  assert.ok(Object.isFrozen(issueLabels));
+  const text = 'It was quickly reviewed.';
+  const { issues } = grade(text);
+  assert.deepEqual(
+    issues.map(({ type, range: { start, end } }) => [
+      type,
+      issueLabels[type],
+      text.slice(start, end),
+    ]),
+    [
+      ['english.passive', 'Passive voice', 'was quickly reviewed'],
+      ['english.adverb', 'Adverb', 'quickly'],
+    ]
+  );
 });
 
-test('validation messages preserve detector names literally for any input locale', () => {
+test('validation messages preserve plugin and issue names literally for any locale', () => {
   const name = 'check $& {name}';
-  for (const { grade } of [bundle, standalone]) {
-    assert.throws(() => grade('', { locale: 'en_US' }), {
-      name: 'RangeError',
-      message: 'Invalid locale',
+  assert.throws(
+    () => new Grader({ locale: 'en_US' }),
+    (error) => {
+      assert.ok(error instanceof RangeError);
+      assert.ok(error.cause instanceof RangeError);
+      assert.equal(
+        error.message,
+        'The locale is not a valid language tag. Use a BCP 47 tag such as “fr-CA”.'
+      );
+      return true;
+    }
+  );
+  const issue = { type: name, range: { start: 0, end: 1 } };
+  const plugin: core.SyncPlugin = {
+    name,
+    mode: 'sync',
+    scope: 'document',
+    // @ts-expect-error A single issue is not an iterable.
+    run: () => issue,
+  };
+  const invalid = new Grader({ plugins: [plugin] });
+  assert.throws(() => invalid.grade('A'), {
+    name: 'TypeError',
+    message:
+      'The plugin “check $& {name}” returned an unsupported result. Return an array or another synchronous iterable of issues.',
+  });
+  const grader = new Grader({
+    locale: 'fr',
+    plugins: [{ name, mode: 'sync', scope: 'document', run: () => [issue] }],
+  });
+  assert.throws(() => grader.grade(''), {
+    name: 'RangeError',
+    message:
+      'Invalid UTF-16 range for “check $& {name}”. Use a nonempty range inside the document with integer offsets that do not split surrogate pairs.',
+  });
+});
+
+test('invalid settings explain how to choose thresholds and segmenters', () => {
+  assert.throws(() => sentenceDifficulty({ hard: 10, veryHard: 10 }), {
+    name: 'RangeError',
+    message: /grades.*1 <= hard < veryHard <= 18/,
+  });
+  const graders: (new (options: { segmenter: 'intl' }) => unknown)[] = [
+    Grader,
+    core.Grader,
+  ];
+  for (const Build of graders) {
+    assert.throws(() => new Build({ segmenter: 'bad' as 'intl' }), {
+      name: 'TypeError',
+      message:
+        'The segmenter option is unsupported. Set segmenter to “intl” or supply a synchronous function.',
     });
-    assert.throws(() => grade('', { builtIns: [name as bundle.IssueType] }), {
-      name: 'RangeError',
-      message: 'Unknown built-in detector: check $& {name}',
-    });
-    assert.throws(
-      () =>
-        grade('', {
-          locale: 'fr',
-          detectors: [() => ({ type: name, start: 0, end: 1 })],
-        }),
-      {
-        name: 'RangeError',
-        message: 'Invalid UTF-16 range for check $& {name}',
-      }
-    );
   }
 });

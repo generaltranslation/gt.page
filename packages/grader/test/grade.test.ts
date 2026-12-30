@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { grade } from '../dist/index.js';
+import { grade } from 'gt-grader';
 
 test('plain and accented words count the same vowel runs and silent endings', () => {
   for (const text of [
@@ -8,7 +8,10 @@ test('plain and accented words count the same vowel runs and silent endings', ()
     'Café résumé.',
     'Cafe\u0301 re\u0301sume\u0301.',
   ]) {
-    const { letters, words, score } = grade(text);
+    const {
+      counts: { letters, words },
+      score,
+    } = grade(text);
     assert.deepEqual(
       { letters, words, score },
       { letters: 10, words: 2, score: 3 }
@@ -66,7 +69,7 @@ test('a change of subject resets evidence for specialist words', () => {
   const low = Math.min(grade(topic).score, grade(everyday).score);
   const high = Math.max(grade(topic).score, grade(everyday).score);
   assert.ok(combined.score >= low && combined.score <= high);
-  assert.equal(combined.sentences, 2);
+  assert.equal(combined.counts.sentences, 2);
 });
 
 test('technical readings have to transfer to other words and settings', () => {

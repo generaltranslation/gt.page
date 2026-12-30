@@ -1,5 +1,6 @@
 {
   "name": "gt-page",
+  "license": "MIT",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -10,8 +11,9 @@
     "typecheck": "pnpm build && tsc --noEmit",
     "test": "pnpm build && pnpm test:built",
     "test:built": "node --test tests/*.test.ts",
-    "lint": "oxlint --type-aware --deny-warnings . && pnpm check:structure && pnpm check:motion && pnpm format",
+    "lint": "oxlint --type-aware --deny-warnings . && pnpm check:structure && pnpm check:errors && pnpm check:motion && pnpm format",
     "lint:fix": "oxlint --fix . && pnpm format:fix && pnpm lint",
+    "check:errors": "node ../../scripts/check-errors.mts src && node --test tests/errors.test.ts",
     "check:motion": "node scripts/check-motion.ts && node --test tests/motion.test.ts",
     "format": "oxfmt --check .",
     "format:fix": "oxfmt .",
@@ -24,6 +26,7 @@
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@tanstack/react-router": "1.172.1",
     "@tanstack/react-start": "1.170.3",
+    "diff": "9.0.0",
     "gt-grader": "workspace:*",
     "jose": "6.3.1",
     "lucide-react": "0.577.0",
@@ -45,7 +48,9 @@
     "quickjs-emscripten-core": "0.32.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "sucrase": "3.35.0"
+    "shiki": "3.23.0",
+    "sucrase": "3.35.0",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@types/mdast": "4.0.4",

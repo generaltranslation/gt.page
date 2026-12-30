@@ -1,30 +1,58 @@
 import assert from 'node:assert/strict';
-import { segment as rootSegment } from '@gt-grader/en';
-import { checkRules, ruleNames } from '@gt-grader/en/rules';
-import { passive } from '@gt-grader/en/rules/passive';
-import { englishScoring } from '@gt-grader/en/scoring';
-import { normalizeWord, segment, type Sentence } from '@gt-grader/en/segmenter';
+import { enUS, issueLabels } from '@gt-grader/en';
+import {
+  normalizeWord,
+  segment,
+  type Sentence,
+  type Word,
+} from '@gt-grader/en/segmenter';
 
 const text = 'The photon was detected because the sensor worked.';
 const [sentence]: Sentence[] = segment(text);
-assert.equal(rootSegment, segment);
+assert.ok(sentence);
+assert.equal(enUS.locale, 'en-US');
+assert.equal(issueLabels['english.passive'], 'Passive voice');
+assert.equal(issueLabels['difficulty.hard'], 'Hard to read');
+assert.deepEqual(enUS.segmenter(text), [sentence]);
 assert.equal(normalizeWord('CAN’T'), "can't");
-assert.equal(englishScoring(text, sentence.words).sentenceCost, 3);
-assert.deepEqual(passive(text, sentence), [
-  { type: 'passive', start: 11, end: 23 },
-]);
-
-const issues = checkRules(text, sentence);
-assert.equal(new Set(ruleNames).size, 9);
-for (const name of ruleNames) {
-  const rule = await import('@gt-grader/en/rules/' + name);
-  assert.deepEqual(
-    rule[name](text, sentence),
-    issues.filter((issue) => issue.type === name),
-    name
-  );
+const words: Word[] = sentence.words;
+assert.equal(enUS.scoring.adjustments(text, words).sentenceCost, 3);
+export const issues = enUS.rules.passive(text, sentence);
+assert.deepEqual(issues, [{ type: 'english.passive', start: 11, end: 23 }]);
+const type: 'english.passive' = issues[0]!.type;
+assert.equal(issueLabels[type], 'Passive voice');
+const ruleNames = Object.keys(enUS.rules);
+assert.deepEqual(
+  new Set(ruleNames),
+  new Set([
+    'passive',
+    'adverb',
+    'complex',
+    'filler',
+    'hiddenAction',
+    'intensifier',
+    'negativeOrIndirect',
+    'qualifier',
+    'weakVerbUse',
+  ])
+);
+for (const [name, rule] of Object.entries(enUS.rules)) {
+  for (const issue of rule(text, sentence)) {
+    assert.equal(issue.type, `english.${name}`);
+    assert.ok(issueLabels[issue.type]);
+  }
 }
 
+await assert.rejects(
+  // @ts-expect-error The matcher collection is available via enUS.rules.
+  import('@gt-grader/en/rules'),
+  { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' }
+);
+await assert.rejects(
+  // @ts-expect-error The scoring adjustments are available via enUS.scoring.
+  import('@gt-grader/en/scoring'),
+  { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' }
+);
 for (const path of [
   'normalization',
   'words',
@@ -35,6 +63,7 @@ for (const path of [
   'rules/run',
   'usage',
   'usage/run',
+  ...ruleNames.map((name) => 'rules/' + name),
   ...ruleNames.map((name) => 'usage/' + name),
 ]) {
   await assert.rejects(

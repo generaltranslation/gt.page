@@ -6,17 +6,29 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
-  id-token: write
+  contents: read
 
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
 jobs:
+  # Require both checks on the exact release commit, including manual reruns.
+  workspace:
+    if: github.ref == 'refs/heads/main' && github.repository == 'gt-workshop/gt.page' && vars.GT_GRADER_RELEASES_ENABLED == 'true'
+    uses: ./.github/workflows/check.yml
+
+  compatibility:
+    if: github.ref == 'refs/heads/main' && github.repository == 'gt-workshop/gt.page' && vars.GT_GRADER_RELEASES_ENABLED == 'true'
+    uses: ./.github/workflows/compatibility.yml
+
   release:
     # Changesets can publish the initial 0.0.0 without a version PR.
     # Leave automation off until maintainers enable releases explicitly.
     if: github.ref == 'refs/heads/main' && github.repository == 'gt-workshop/gt.page' && vars.GT_GRADER_RELEASES_ENABLED == 'true'
+    needs: [workspace, compatibility]
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
     runs-on: ubuntu-latest
     environment: release
     timeout-minutes: 15

@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Grader, grade, type Detector, type IssueType } from 'gt-grader';
-import { Grader as Standalone } from '../dist/grade.ts';
+import { Grader, grade } from 'gt-grader';
+import { enUS, issueLabels } from '@gt-grader/en';
+import { Grader as CoreGrader, type SyncPlugin } from '@gt-grader/core';
+import {
+  adverb,
+  defaultPlugins,
+  definePlugin,
+  sentenceDifficulty,
+} from 'gt-grader/plugins';
 
-test('each built-in can run alone or be disabled without changing other findings', () => {
+test('each default plugin runs alone or can be omitted without changing other findings', () => {
   const text = [
     'Basically, we probably made a decision. She walked slowly.',
     'It was very carefully reviewed. It is not uncommon to utilize one.',
@@ -14,91 +21,115 @@ test('each built-in can run alone or be disabled without changing other findings
   assert.deepEqual(new Grader().grade(text), all);
   const types = new Set(all.issues.map(({ type }) => type));
   assert.equal(types.size, 11);
-  for (const type of types) {
-    assert.deepEqual(new Grader({ builtIns: [type] }).grade(text), {
+  assert.deepEqual(new Set(Object.keys(issueLabels)), types);
+  for (const plugin of defaultPlugins) {
+    const matches =
+      plugin.name === 'difficulty'
+        ? ['difficulty.hard', 'difficulty.veryHard']
+        : [`english.${plugin.name}`];
+    assert.deepEqual(new Grader({ plugins: [plugin] }).grade(text), {
       ...all,
-      issues: all.issues.filter((issue) => issue.type === type),
+      issues: all.issues.filter(({ type }) => matches.includes(type)),
     });
-    assert.deepEqual(new Grader({ builtIns: { [type]: false } }).grade(text), {
+    const plugins = defaultPlugins.filter((other) => other !== plugin);
+    assert.deepEqual(new Grader({ plugins }).grade(text), {
       ...all,
-      issues: all.issues.filter((issue) => issue.type !== type),
+      issues: all.issues.filter(({ type }) => !matches.includes(type)),
     });
   }
-  for (const builtIns of [false, []] as const) {
-    assert.deepEqual(new Grader({ builtIns }).grade(text), {
-      ...all,
-      issues: [],
-    });
-  }
+  assert.deepEqual(new Grader({ plugins: [] }).grade(text), {
+    ...all,
+    issues: [],
+  });
 });
 
-test('detectors see the original document once and merge with built-ins in offset order', () => {
+test('plugins see the original document once and merge findings in offset order', () => {
   const text = '🙂 Cafe\u0301. Quickly, we left.';
   const base = grade(text);
   let calls = 0;
-  const scan: Detector = function* (input, context) {
-    calls++;
-    assert.equal(input, text);
-    assert.equal(context.locale, 'en-US');
-    assert.equal(context.target, 'NORMAL');
-    for (const key of ['letters', 'words', 'sentences', 'score'] as const) {
-      assert.equal(context[key], base[key]);
-    }
-    yield {
-      type: 'opening',
-      start: input.indexOf('Quickly'),
-      end: input.length,
-    };
-    yield { type: 'symbol', start: 0, end: 2 };
-  };
-  const name = Object.freeze({
+  const scan = definePlugin<{ opening: null; symbol: null }>()({
+    name: 'scan',
+    mode: 'sync',
+    scope: 'document',
+    *run(context) {
+      calls++;
+      assert.equal(context.text, text);
+      assert.equal(context.locale, 'en-US');
+      assert.deepEqual(context.counts, base.counts);
+      yield {
+        type: 'opening',
+        range: { start: text.indexOf('Quickly'), end: text.length },
+      };
+      yield { type: 'symbol', range: { start: 0, end: 2 } };
+    },
+  });
+  const brand = Object.freeze({
     type: 'brand',
-    start: 3,
-    end: 8,
+    range: { start: 3, end: 8 },
     text: 'Cafe\u0301',
   });
-  const detectors = [scan, () => name];
+  const plugins = [
+    ...defaultPlugins,
+    scan,
+    definePlugin<{ brand: null }>()({
+      name: 'glossary',
+      mode: 'sync',
+      scope: 'document',
+      run: () => [brand],
+    }),
+  ];
   const expected = {
     ...base,
     issues: [
-      { type: 'symbol', start: 0, end: 2 },
-      { type: 'brand', start: 3, end: 8 },
-      { type: 'opening', start: 10, end: text.length },
-      { type: 'adverb', start: 10, end: 17 },
+      { type: 'scan.symbol', range: { start: 0, end: 2 } },
+      { type: 'glossary.brand', range: { start: 3, end: 8 } },
+      { type: 'scan.opening', range: { start: 10, end: text.length } },
+      { type: 'english.adverb', range: { start: 10, end: 17 } },
     ],
   };
-  assert.deepEqual(new Grader({ detectors }).grade(text), expected);
-  assert.deepEqual(new Standalone({ detectors }).grade(text), expected);
+  assert.deepEqual(new Grader({ plugins }).grade(text), expected);
+  assert.deepEqual(
+    new CoreGrader({ languages: [enUS], plugins }).grade(text),
+    expected
+  );
   assert.equal(calls, 2);
 });
 
-test('custom checks work without words and reusable graders keep independent settings', () => {
-  const calls: string[] = [];
-  const detectors: Detector[] = [
-    (text, { locale, target }) => {
-      calls.push(locale + '/' + target);
-      if (text === '?!') return [{ type: 'tone', start: 0, end: 2 }];
-    },
+test('reusable graders keep independent plugin and threshold settings', () => {
+  let calls = 0;
+  const thresholds = { hard: 13, veryHard: 18, minWords: 1 };
+  const plugins = [
+    sentenceDifficulty(thresholds),
+    definePlugin<{ surprise: null }>()({
+      name: 'tone',
+      mode: 'sync',
+      scope: 'document',
+      *run({ text, locale, range }) {
+        calls++;
+        assert.equal(locale, 'es-MX');
+        if (text === '?!') yield { type: 'surprise', range };
+      },
+    }),
   ];
   const grader = new Grader({
-    builtIns: false,
-    detectors,
+    plugins,
     locale: 'es-mx',
-    target: 'TECHNICAL',
+    scoring: { sentence: () => 10 },
   });
-  detectors.length = 0;
+  thresholds.hard = 5;
+  thresholds.veryHard = 8;
+  plugins.length = 0;
   const first = grader.grade('?!');
-  assert.deepEqual(first.issues, [{ type: 'tone', start: 0, end: 2 }]);
+  assert.deepEqual(first.issues, [
+    { type: 'tone.surprise', range: { start: 0, end: 2 } },
+  ]);
   assert.deepEqual(grader.grade('Hola.').issues, []);
   assert.deepEqual(grader.grade('?!'), first);
-  assert.deepEqual(calls, Array(3).fill('es-MX/TECHNICAL'));
+  assert.equal(calls, 3);
   assert.deepEqual(new Grader().grade('?!').issues, []);
 });
 
-test('unknown built-ins, malformed issues and split surrogate pairs are rejected', () => {
-  const bad = 'constructor' as IssueType;
-  assert.throws(() => new Grader({ builtIns: [bad] }));
-  assert.throws(() => new Grader({ builtIns: { [bad]: false } }));
+test('malformed issues and split surrogate pairs are rejected', () => {
   for (const [start, end] of [
     [-1, 2],
     [0, 4],
@@ -109,26 +140,49 @@ test('unknown built-ins, malformed issues and split surrogate pairs are rejected
     [0, 1],
   ]) {
     const grader = new Grader({
-      detectors: [() => ({ type: 'x', start, end })],
+      plugins: [
+        {
+          name: 'x',
+          mode: 'sync',
+          scope: 'document',
+          run: () => [{ type: 'x', range: { start, end } }],
+        },
+      ],
     });
-    assert.throws(() => grader.grade('🙂!'));
+    assert.throws(() => grader.grade('🙂!'), RangeError);
   }
-  for (const result of [
-    { start: 0, end: 1 },
-    [{ type: 7, start: 0, end: 1 }],
+  for (const issue of [
+    { range: { start: 0, end: 1 } },
+    { type: 7, range: { start: 0, end: 1 } },
+    { type: ' ', range: { start: 0, end: 1 } },
   ]) {
-    const detector = (() => result) as unknown as Detector;
-    assert.throws(() => new Grader({ detectors: [detector] }).grade('A'));
+    const plugin: SyncPlugin<{ probe: null }, 'document', 'invalid'> = {
+      name: 'invalid',
+      mode: 'sync',
+      scope: 'document',
+      // @ts-expect-error A JavaScript plugin may omit or mistype its issue code.
+      run: () => [issue],
+    };
+    assert.throws(
+      () => new Grader({ plugins: [plugin] }).grade('A'),
+      TypeError
+    );
   }
 });
 
-test('detector errors reach the caller and leave the next call unaffected', () => {
-  const failure = new Error('detector failed');
+test('plugin errors reach the caller and leave the next call unaffected', () => {
+  const failure = new Error('plugin failed');
   const grader = new Grader({
-    detectors: [
-      (text) => {
-        if (text === 'Fail.') throw failure;
-        return [];
+    plugins: [
+      ...defaultPlugins,
+      {
+        name: 'probe',
+        mode: 'sync',
+        scope: 'document',
+        run({ text }) {
+          if (text === 'Fail.') throw failure;
+          return [];
+        },
       },
     ],
   });
@@ -142,39 +196,40 @@ test('detector errors reach the caller and leave the next call unaffected', () =
   );
 });
 
-test('a custom-only grader and the one-call API share typed, ordered results', () => {
-  const first: Detector<'first'> = (text, context) => {
-    assert.equal(context.locale, 'de-DE');
-    assert.ok(Object.isFrozen(context));
-    return { type: 'first', start: 0, end: text.length };
-  };
-  const second: Detector<'second'> = (text) => ({
-    type: 'second',
-    start: 0,
-    end: text.length,
+test('core and the bundled grader preserve the issue types and registration order of tied plugins', () => {
+  const first = definePlugin<{ hit: null }>()({
+    name: 'first',
+    mode: 'sync',
+    scope: 'document',
+    run(context) {
+      assert.equal(context.locale, 'de-DE');
+      assert.ok(Object.isFrozen(context));
+      return [{ type: 'hit', range: context.range }];
+    },
   });
-  const options = {
-    locale: 'de-de',
-    builtIns: false,
-    detectors: [first, second],
-  };
+  const second = definePlugin<{ hit: null }>()({
+    name: 'second',
+    mode: 'sync',
+    scope: 'document',
+    run: ({ range }) => [{ type: 'hit', range }],
+  });
+  const options = { locale: 'de-de', plugins: [first, second] };
   const text = 'Etwas '.repeat(90).trim();
   const result = new Grader(options).grade(text);
-  assert.deepEqual(result, grade(text, options));
-  assert.deepEqual(result, new Standalone(options).grade(text));
-  const names: (IssueType | 'first' | 'second')[] = result.issues.map(
-    (issue) => issue.type
+  assert.deepEqual(result, new CoreGrader(options).grade(text));
+  const names: ('first.hit' | 'second.hit')[] = result.issues.map(
+    ({ type }) => type
   );
-  assert.deepEqual(names, ['first', 'second']);
-  assert.equal(result.score, grade(text, { locale: 'de-DE' }).score);
+  assert.deepEqual(names, ['first.hit', 'second.hit']);
+  assert.equal(result.score, new Grader({ locale: 'de-DE' }).grade(text).score);
 });
 
 test('an omitted phrase or degree check cannot expose a new adverb', () => {
   const text = 'Generally speaking, we probably work extremely slowly.';
-  const grader = new Grader({ builtIns: ['adverb'] });
+  const grader = new Grader({ plugins: [adverb()] });
   const { issues } = grader.grade(text);
   assert.deepEqual(
-    issues.map(({ start, end }) => text.slice(start, end)),
+    issues.map(({ range: { start, end } }) => text.slice(start, end)),
     ['slowly']
   );
 });

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { segment as rootSegment } from '@gt-grader/en';
-import { englishScoring } from '@gt-grader/en/scoring';
+import { enUS } from '@gt-grader/en';
 import { normalizeWord, segment } from '@gt-grader/en/segmenter';
 import { clauseLoad } from '../dist/syntax.js';
 import { specialistTerms } from '../dist/terminology.js';
@@ -9,8 +8,9 @@ import { fields } from '../dist/vocabulary.js';
 import { vowelEffort } from '../dist/vowels.js';
 import { segmentWords } from '../dist/words.js';
 
-test('word, sentence and root imports agree on matching forms and original offsets', () => {
-  assert.equal(rootSegment, segment);
+test('the English configuration and segmenter agree on matching forms and original offsets', () => {
+  assert.equal(enUS.segmenter, segment);
+  assert.equal(enUS.normalizeWord, normalizeWord);
   const prefix = '🙂 Go.\r\n';
   const line = 'Noe\u0308l’s CO‑OP re\u00adopens.';
   const words = segmentWords(line, prefix.length);
@@ -31,7 +31,8 @@ test('vowel effort accepts normalized word forms, including accents and silent e
   assert.equal(vowelEffort('landed'), 0.52);
   const text = 'The résumé arrived.';
   const [sentence] = segment(text);
-  assert.equal(englishScoring(text, sentence.words).wordCost(1, 0.36), 0.88);
+  const scoring = enUS.scoring.adjustments(text, sentence.words);
+  assert.equal(scoring.wordCost(1, 0.36), 0.88);
 });
 
 test('syntax and terminology contribute independently to English scoring', () => {
@@ -43,7 +44,7 @@ test('syntax and terminology contribute independently to English scoring', () =>
     ['torque', 'velocity']
   );
   assert.equal(clauseLoad(text, words), 1);
-  const scoring = englishScoring(text, words);
+  const scoring = enUS.scoring.adjustments(text, words);
   assert.equal(scoring.sentenceCost, 3);
   assert.equal(scoring.wordCost(2, 0.36), 2.5);
   assert.equal(scoring.wordCost(0, 0), 0);

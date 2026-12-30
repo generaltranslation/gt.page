@@ -1,18 +1,21 @@
 import { defineConfig } from 'tsdown';
 
-export default defineConfig({
-  entry: ['src/index.ts'],
-  format: 'esm',
-  platform: 'neutral',
-  target: 'es2022',
-  fixedExtension: false,
-  clean: ['dist'],
-  dts: true,
-  minify: true,
-  deps: {
-    alwaysBundle: [/^@gt-grader\/en(?:\/|$)/],
-    onlyBundle: [],
-    onlyImport: [],
-  },
-  report: false,
-});
+// Each public entry and its declarations must work without workspace links.
+export default defineConfig(
+  ['index', 'plugins'].map((name) => ({
+    entry: [`src/${name}.ts`],
+    format: 'esm' as const,
+    platform: 'neutral' as const,
+    target: 'es2022',
+    fixedExtension: false,
+    clean: ['dist'],
+    dts: true,
+    minify: true,
+    report: false,
+    deps: {
+      alwaysBundle: [/^@gt-grader\/(?:core|en)(?:\/|$)/],
+      onlyBundle: [],
+      onlyImport: [],
+    },
+  }))
+);

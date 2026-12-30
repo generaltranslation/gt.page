@@ -11,7 +11,7 @@ const segmentReferences = new Set(
   )
 );
 const segmentAbbreviations = new Set(
-  'etc jr sr inc corp co ltd dept univ ave rd blvd apt approx est misc esp min max oz lb lbs ft in hr hrs sec yrs incl excl mon tue tues wed thu thur thurs fri sat sun'.split(
+  'etc jr sr inc corp co ltd dept univ ave rd blvd apt approx est misc esp min max oz lb lbs ft hr hrs sec yrs incl excl mon tue tues wed thu thur thurs fri sat sun'.split(
     ' '
   )
 );
@@ -45,20 +45,21 @@ function segmentTimeBreak(
   line: string,
   offset: number
 ): boolean {
-  const next = words[i].form;
+  const current = words[i]!;
+  const next = current.form;
   if (/^(?:[acehmp][sd]t|[cemp]t|utc|gmt)$/u.test(next)) return false;
   // In an opening time phrase the subject of the main clause is still ahead.
   if (
     i - first === 3 &&
     /^(?:at|by|until|since|after|before|around|from|about|the|a|an)$/u.test(
-      words[first].form
+      words[first]!.form
     )
   )
     return false;
   if (
     segmentLocation.test(next) &&
     /^\p{Lu}{2,}$/u.test(
-      line.slice(words[i].start - offset, words[i].end - offset)
+      line.slice(current.start - offset, current.end - offset)
     )
   )
     return false;
@@ -71,10 +72,7 @@ function segmentTimeBreak(
   }
   // Keep a following zone or placename ending in "time" with the clock.
   if (segmentStarters.has(next)) return true;
-  const zone = line.slice(
-    words[i].start - offset,
-    words[i].start - offset + 64
-  );
+  const zone = line.slice(current.start - offset, current.start - offset + 64);
   return !/^(?:\p{Lu}[\p{L}\p{M}]*\s+){1,3}(?:(?:standard|daylight)\s+)?[Tt]ime\b/u.test(
     zone
   );
@@ -88,10 +86,13 @@ export function segmentPeriodBreak(
   line: string,
   offset: number
 ): boolean {
-  const previous = words[i - 1].form;
-  const next = words[i].form;
+  // segmentLine only considers gaps between two known words.
+  const prior = words[i - 1]!;
+  const previous = prior.form;
+  const current = words[i]!;
+  const next = current.form;
   const before = i - 2 >= first ? words[i - 2] : undefined;
-  const earlier = i - 3 >= first ? words[i - 3].form : '';
+  const earlier = i - 3 >= first ? words[i - 3]!.form : '';
   // A list marker belongs to the same sentence as the item on its line.
   if (
     i - 1 === first &&
@@ -115,7 +116,15 @@ export function segmentPeriodBreak(
             segmentHasPredicate(words[i + 1], line, offset))))
     );
   }
-  if (segmentPrefixes.has(previous)) return false;
+  if (segmentPrefixes.has(previous)) {
+    // Lowercase locale codes and units can look like titles (Fr. and Ms.).
+    return (
+      capitalized &&
+      line[prior.start - offset] === previous[0] &&
+      (previous === 'fr' ||
+        (previous === 'ms' && /^\p{Nd}/u.test(before?.form ?? '')))
+    );
+  }
   if (segmentReferences.has(previous)) {
     if (
       previous === 'no' &&
@@ -125,21 +134,22 @@ export function segmentPeriodBreak(
     )
       return true;
     if (/^\p{N}/u.test(next)) return false;
+    // A standalone negative answer can precede a lowercase proper name.
+    if (previous === 'no' && !before) return true;
     // Figure and section labels can be letters. The common noun "fig"
     // followed by the start of a sentence is a different reading.
     if (
       capitalized &&
       /^\p{L}$/u.test(next) &&
       /^(?:figs?|eqs?|sec|ch|art)$/u.test(previous) &&
-      segmentCapital.test(
-        line.slice(words[i - 1].start - offset, words[i - 1].end - offset)
-      )
+      segmentCapital.test(line.slice(prior.start - offset, prior.end - offset))
     )
       return false;
     return capitalized;
   }
+  // Treat "in." as inches after a measurement, not after "written in".
   if (
-    /^(?:tsp|tbsp|tbs|pt|qt|gal|fl|yd|mi|kg|mg|ml|cm|mm|km)s?$/u.test(
+    /^(?:tsp|tbsp|tbs|pt|qt|gal|fl|in|yd|mi|kg|mg|ml|cm|mm|km)s?$/u.test(
       previous
     ) &&
     /^\p{Nd}/u.test(before?.form ?? '')
@@ -166,10 +176,19 @@ export function segmentPeriodBreak(
     )
       return true;
     if (
-      line.charAt(words[i].end - offset) === '.' &&
+      line.charAt(current.end - offset) === '.' &&
       /^\p{L}\p{M}*$/u.test(next)
     )
       return false;
+    // A lowercase symbol, or a label followed by a new instruction,
+    // is less likely to be a person's initial.
+    if (
+      previous.length === 1 &&
+      (/^\p{Ll}$/u.test(line[prior.start - offset]!) ||
+        (/^(?:add|list|set|read|use|open|check|select)$/u.test(next) &&
+          /^(?:a|an|the|its|your|this|these)$/u.test(words[i + 1]?.form ?? '')))
+    )
+      return true;
     if (segmentStarters.has(next.split("'", 1)[0]!)) return true;
     if (
       previous.length === 1 &&

@@ -1,5 +1,6 @@
 {
   "name": "gt-page-workspace",
+  "license": "MIT",
   "private": true,
   "packageManager": "pnpm@12.29.0",
   "devEngines": {
@@ -17,16 +18,32 @@
     "lint:fix": "pnpm -r lint:fix",
     "format": "pnpm -r format",
     "format:fix": "pnpm -r format:fix",
+    "check:errors": "node --test scripts/check-errors.test.mts && pnpm --filter gt-grader --filter gt-page check:errors",
     "check:i18n": "pnpm --filter gt-page check:i18n",
     "typecheck": "pnpm --filter gt-grader typecheck && pnpm --filter gt-page typecheck && pnpm --filter gt-page-docs typecheck",
     "test": "pnpm --filter gt-grader test && pnpm --filter gt-page test && pnpm --filter gt-page-docs test",
     "size": "pnpm --filter gt-grader size",
     "eval": "pnpm --filter gt-grader eval",
     "qualify": "pnpm --filter gt-grader qualify",
-    "check": "pnpm --filter gt-grader check && pnpm --filter gt-page check && pnpm --filter gt-page-docs check",
+    "check": "node --test scripts/release.test.mjs scripts/check-errors.test.mts && pnpm --filter gt-grader check && pnpm --filter gt-page check && pnpm --filter gt-page-docs check",
     "check:package": "pnpm --filter gt-grader check:package",
     "dev:docs": "pnpm --filter gt-grader build && pnpm --filter gt-page-docs dev",
     "build:docs": "pnpm --filter gt-grader build && pnpm --filter gt-page-docs build",
-    "preview:docs": "pnpm --filter gt-page-docs preview"
+    "preview:docs": "pnpm --filter gt-page-docs preview",
+    "changeset": "changeset",
+    "version-packages": "changeset version && oxfmt --write packages/*/CHANGELOG.md",
+    "check:release-versions": "node scripts/check-release-versions.mjs",
+    "release:plan": "changeset publish-plan",
+    "build:release": "pnpm --filter gt-grader check && pnpm check:package",
+    "release": "pnpm run check:release-versions && pnpm run build:release && pnpm_config_ignore_scripts=true changeset publish",
+    "bench:sessions": "pnpm --filter gt-grader build && node scripts/bench-sessions.mjs",
+    "bench:grader": "pnpm --filter gt-grader build && node scripts/bench-grader.mjs"
+  },
+  "devDependencies": {
+    "@changesets/changelog-github": "2.0.0",
+    "@changesets/cli": "3.1.0",
+    "oxfmt": "0.47.0",
+    "semver": "7.8.6",
+    "typescript": "5.9.3"
   }
 }

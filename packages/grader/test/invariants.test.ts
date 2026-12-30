@@ -1,27 +1,36 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { grade } from '../dist/index.js';
-import { grade as standalone } from '../dist/grade.ts';
+import { Grader } from 'gt-grader';
+import { Grader as CoreGrader } from '@gt-grader/core';
+import { enUS } from '@gt-grader/en';
+import { withDifficulty } from './difficulty.ts';
 
 const options = [
   undefined,
-  Object.freeze({ locale: 'en-US', target: 'NORMAL' }),
-  Object.freeze({ target: 'ACCESSIBLE' }),
-  Object.freeze({ target: 'TECHNICAL' }),
+  Object.freeze({
+    locale: 'en-US',
+    plugins: withDifficulty({ hard: 10, veryHard: 14 }),
+  }),
+  Object.freeze({ plugins: withDifficulty({ hard: 1, veryHard: 2 }) }),
+  Object.freeze({ plugins: withDifficulty({ hard: 17, veryHard: 18 }) }),
 ] as const;
 
 function check(text: string, settings?: (typeof options)[number]) {
-  const result = grade(text, settings);
+  const grader = new Grader(settings);
+  const result = grader.grade(text);
   const snapshot = structuredClone(result);
-  assert.deepEqual(grade(text, settings), snapshot);
-  assert.deepEqual(standalone(text, settings), snapshot);
+  assert.deepEqual(grader.grade(text), snapshot);
+  const core = settings
+    ? new CoreGrader({ languages: [enUS], ...settings })
+    : new CoreGrader({ languages: [enUS] });
+  assert.deepEqual(core.grade(text), snapshot);
   assert.deepEqual(result, snapshot);
 
-  const { words, letters, sentences, score, issues } = result;
-  assert.deepEqual(Object.keys(result).sort(), [
-    'issues',
+  const { counts, score, issues } = result;
+  const { words, letters, sentences } = counts;
+  assert.deepEqual(Object.keys(result).sort(), ['counts', 'issues', 'score']);
+  assert.deepEqual(Object.keys(counts).sort(), [
     'letters',
-    'score',
     'sentences',
     'words',
   ]);
@@ -35,8 +44,12 @@ function check(text: string, settings?: (typeof options)[number]) {
   assert.ok(Array.isArray(issues));
   let previousStart = 0;
   for (const issue of issues) {
-    const { type, start, end } = issue;
-    assert.deepEqual(Object.keys(issue).sort(), ['end', 'start', 'type']);
+    const {
+      type,
+      range: { start, end },
+    } = issue;
+    assert.deepEqual(Object.keys(issue).sort(), ['range', 'type']);
+    assert.deepEqual(Object.keys(issue.range).sort(), ['end', 'start']);
     assert.equal(typeof type, 'string');
     assert.ok(Number.isInteger(start) && Number.isInteger(end));
     assert.ok(previousStart <= start && start < end && end <= text.length);
@@ -49,7 +62,7 @@ function check(text: string, settings?: (typeof options)[number]) {
   return result;
 }
 
-test('both builds handle empty input, malformed UTF-16 and long runs', () => {
+test('the bundled and explicitly configured English graders handle empty input, malformed UTF-16 and long runs', () => {
   for (const text of [
     '',
     '\0\t\r\n\u00a0',
@@ -67,9 +80,8 @@ test('canonical forms have the same counts and score', () => {
   const text = '𐐀 Café.\r\nZoë sent a résumé to Åsa.';
   const composed = check(text);
   const decomposed = check(text.normalize('NFD'));
-  for (const key of ['words', 'letters', 'sentences', 'score'] as const) {
-    assert.equal(composed[key], decomposed[key], key);
-  }
+  assert.deepEqual(composed.counts, decomposed.counts);
+  assert.equal(composed.score, decomposed.score);
 });
 
 test('findings point into each occurrence in the original UTF-16 text', () => {
@@ -81,11 +93,11 @@ test('findings point into each occurrence in the original UTF-16 text', () => {
   const { issues } = check(text);
   for (const offset of [prefix.length, text.lastIndexOf(sentence)]) {
     assert.ok(
-      reference.some(({ start, end, type }) =>
+      reference.some(({ range: { start, end }, type }) =>
         issues.some(
           (issue) =>
-            issue.start === offset + start &&
-            issue.end === offset + end &&
+            issue.range.start === offset + start &&
+            issue.range.end === offset + end &&
             issue.type === type
         )
       )

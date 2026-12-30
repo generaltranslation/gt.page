@@ -88,11 +88,14 @@ const pairedTerms =
 
 // Look for a second *distinct* signal from the same subject. Topic words
 // such as "music" are evidence only and carry no extra cost themselves.
-export function specialistTerms(text: string, words: Word[]): boolean[] {
+export function specialistTerms(
+  text: string,
+  words: readonly Readonly<Word>[]
+): boolean[] {
   const senses = words.map((word) => wordSenses(word.form));
-  return senses.map((entries, i) => {
+  return words.map(({ form }, i) => {
+    const entries = senses[i];
     if (!entries) {
-      const form = words[i].form;
       return (
         form.length >= 7 &&
         (specialistEnding.test(form) || classicalCompound.test(form))
@@ -105,13 +108,12 @@ export function specialistTerms(text: string, words: Word[]): boolean[] {
       const last = Math.min(words.length - 1, i + 6);
       for (let j = first; j <= last; j++) {
         const other = senses[j];
-        if (!other || other === entries || words[j].form === words[i].form)
-          continue;
+        if (!other || other === entries || words[j]!.form === form) continue;
         for (const cue of other) {
           if (cue.field !== field) continue;
           const between = text.slice(
-            words[Math.min(i, j)].end,
-            words[Math.max(i, j)].start
+            words[Math.min(i, j)]!.end,
+            words[Math.max(i, j)]!.start
           );
           if (/[,;:!?—]/u.test(between)) continue;
           if (cue.role !== 'ambiguous') return true;
