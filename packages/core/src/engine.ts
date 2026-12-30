@@ -6,7 +6,13 @@ import {
 } from './blocks.js';
 import { passageCuts, passageSize, type PassageSize } from './passage.js';
 import { errorMessage } from './errors.js';
-import { countLetters, sentenceGrade } from './grade.js';
+import { countLetters } from './letters.js';
+import {
+  outsideOpaque,
+  readOptions,
+  segmentOpaque,
+  type SourceText,
+} from './opaque.js';
 import { createGradingSession } from './session.js';
 import {
   preparePlugins,
@@ -16,16 +22,18 @@ import {
 import {
   incrementalContext,
   localeSegmenter,
-  registerLanguages,
+  selectLanguage,
 } from './locale.js';
 import type {
   Analysis,
   Language,
+  LocaleResolution,
   CoreIssue,
   CoreOptions,
   CoreResult,
   CanGrade,
   DefaultKinds,
+  GradeOptions,
   QualifiedType,
   ResultIssue,
   PluginList,
@@ -69,7 +77,7 @@ function blockEditor(
 function localCallbacks(language: Language | undefined, useRules: boolean) {
   if (!language) return true;
   const { rules, blockLocal, compileRules, scoring } = language;
-  if (scoring?.adjustments && !blockLocal?.includes(scoring.adjustments))
+  if (scoring?.sentence && !blockLocal?.includes(scoring.sentence))
     return false;
   if (!useRules || !rules) return true;
   if (compileRules && !blockLocal?.includes(compileRules)) return false;
@@ -84,7 +92,7 @@ export abstract class BaseGrader<
   P extends PluginList,
   Default extends QualifiedType = DefaultKinds<Kind>,
 > {
-  readonly #locale: string;
+  readonly #resolution: LocaleResolution;
   readonly #segment;
   readonly #scoreSentence: (text: string, sentence: GradedSentence) => number;
   readonly #scoreDocument: GraderScoring<ResultIssue<Default, P>>['document'];
@@ -97,12 +105,16 @@ export abstract class BaseGrader<
   protected constructor(
     options: CoreOptions<Kind, P, Default>,
     // Only a package's own fixed language can supply engine-owned spans.
-    bundled?: Language<Kind> & { segmenter(text: string): GradedSentence[] }
+    bundled?: Language<Kind> & { segmenter(text: string): GradedSentence[] },
+    bundledAliases?: ReadonlyMap<string, string>
   ) {
     const { segmenter, plugins, scoring = {} } = options;
-    const { locale, language } = registerLanguages(
-      bundled ? [bundled] : options.languages
-    )(options.locale);
+    const { resolution, language } = selectLanguage(
+      bundled ? [bundled] : options.languages,
+      options,
+      bundledAliases
+    );
+    const { locale } = resolution;
     const bundledSegmenter =
       bundled && language === bundled ? bundled.segmenter : undefined;
     if (
@@ -115,7 +127,7 @@ export abstract class BaseGrader<
     )
       throw new TypeError(errorMessage('invalidScoring'));
 
-    this.#locale = locale;
+    this.#resolution = resolution;
     // The bundled splitter already owns fresh, normalized spans. Validate
     // and copy spans from every caller-supplied splitter as usual.
     this.#segment =
@@ -127,10 +139,12 @@ export abstract class BaseGrader<
             language?.normalizeWord
           );
     const sentence = scoring.sentence ?? language?.scoring?.sentence;
-    const adjustments = language?.scoring?.adjustments;
-    this.#scoreSentence = sentence
-      ? (_text, span) => sentence(Object.freeze(span))
-      : (text, span) => sentenceGrade(span, adjustments?.(text, span.words));
+    if (!sentence) throw new RangeError(errorMessage('missingScoring', locale));
+    // Only a package's own fixed scorer can receive mutable spans.
+    const bundledScorer = sentence === bundled?.scoring?.sentence;
+    this.#scoreSentence = bundledScorer
+      ? (text, span) => sentence(span, text)
+      : (text, span) => sentence(Object.freeze(span), text);
     this.#scoreDocument = scoring.document ?? language?.scoring?.document;
     this.#plugins = preparePlugins(language, plugins);
     const { scoped } = this.#plugins;
@@ -151,22 +165,32 @@ export abstract class BaseGrader<
     const context = incrementalContext(segmenter ?? language?.segmenter);
     if (
       context &&
-      !sentence &&
+      !scoring.sentence &&
       !this.#scoreDocument &&
       localCallbacks(language, plugins === undefined)
     ) {
-      this.#edit = blockEditor(scoped, { split: this.#segment, context });
+      this.#edit = blockEditor(scoped, {
+        split: (source) => this.#split(source),
+        context,
+      });
     }
     // Only internal rules can see the default analysis. Core languages,
     // plugins and scoring hooks must always receive immutable inputs.
     this.#exposesAnalysis =
       !bundledSegmenter ||
       scoped.length > 0 ||
-      !!sentence ||
+      !bundledScorer ||
       !!this.#scoreDocument;
   }
 
-  #analyze(text: string, spans = this.#segment(text)) {
+  #split({ text, opaque }: SourceText) {
+    return opaque.length
+      ? segmentOpaque(text, opaque, this.#segment)
+      : this.#segment(text);
+  }
+
+  #analyze(source: SourceText, spans = this.#split(source)) {
+    const { text } = source;
     const protect = this.#exposesAnalysis;
     let total = 0;
     let wordCount = 0;
@@ -189,7 +213,12 @@ export abstract class BaseGrader<
       words: wordCount,
       sentences: sentences.length,
     };
-    const analysis = { text, locale: this.#locale, counts, sentences };
+    const analysis = {
+      text,
+      locale: this.#resolution.locale,
+      counts,
+      sentences,
+    };
     if (protect) {
       Object.freeze(counts);
       Object.freeze(sentences);
@@ -210,6 +239,11 @@ export abstract class BaseGrader<
     return Math.round(checkScore(this.#scoreDocument!(context)));
   }
 
+  /** Inspect language selection without grading a document. */
+  get localeResolution(): LocaleResolution {
+    return this.#resolution;
+  }
+
   createSession(
     options?: SessionOptions
   ): GradingSession<ResultIssue<Default, P>> {
@@ -221,7 +255,7 @@ export abstract class BaseGrader<
       {
         ...this.#plugins,
         throwScoringErrors,
-        analyze: (text, spans) => this.#analyze(text, spans),
+        analyze: (source, spans) => this.#analyze(source, spans),
         edit: this.#edit,
         dependencies: this.#dependencies,
         document: this.#scoreDocument
@@ -232,11 +266,14 @@ export abstract class BaseGrader<
     ) as GradingSession<ResultIssue<Default, P>>;
   }
 
-  async gradeAsync(text: string): Promise<CoreResult<ResultIssue<Default, P>>> {
-    if (!this.#async) return this.#grade(text);
+  async gradeAsync(
+    text: string,
+    options?: GradeOptions
+  ): Promise<CoreResult<ResultIssue<Default, P>>> {
+    if (!this.#async) return this.#grade(text, options);
     const session = this.createSession({ historyBytes: 0 });
     try {
-      session.update(text);
+      session.update(text, options);
       const { result, errors } = await session.flush();
       const first = errors[0];
       if (first)
@@ -251,22 +288,30 @@ export abstract class BaseGrader<
 
   /** A grader with any asynchronous plugin must use gradeAsync or a session. */
   readonly grade = this.#grade as CanGrade<P> extends true
-    ? (text: string) => CoreResult<ResultIssue<Default, P>>
+    ? (
+        text: string,
+        options?: GradeOptions
+      ) => CoreResult<ResultIssue<Default, P>>
     : (...args: never) => never;
 
-  #grade(text: string): CoreResult<ResultIssue<Default, P>> {
+  #grade(
+    text: string,
+    options?: GradeOptions
+  ): CoreResult<ResultIssue<Default, P>> {
     if (this.#async) throw new TypeError(errorMessage('asyncGrade'));
     if (this.#plugins.scoped.length) {
       const session = this.#session({ historyBytes: 0 }, true);
       try {
-        const { result } = session.update(text);
+        const { result } = session.update(text, options);
         return { ...result, score: result.score! };
       } finally {
         session.dispose();
       }
     }
-    const { analysis, total } = this.#analyze(text);
-    const issues = runPlugins(this.#plugins.local, analysis);
+    const opaque = readOptions(text, options);
+    const { analysis, total } = this.#analyze({ text, opaque });
+    const found = runPlugins(this.#plugins.local, analysis);
+    const issues = opaque.length ? outsideOpaque(found, opaque) : found;
     const { counts } = analysis;
     const score = !counts.words
       ? 0

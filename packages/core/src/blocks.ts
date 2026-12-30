@@ -1,8 +1,18 @@
 import type { passageCuts } from './passage.js';
-import type { GradedSentence, IncrementalContext } from './contract.js';
+import type {
+  GradedSentence,
+  IncrementalContext,
+  TextRange,
+} from './contract.js';
+import {
+  hasLength,
+  lineBreaks,
+  rangeReader,
+  shiftRanges,
+  type SourceText,
+} from './opaque.js';
 
-export type BlockText = {
-  text: string;
+export type BlockText = SourceText & {
   /** Original one-character separator before this block, empty for the first. */
   separator: string;
 };
@@ -11,10 +21,10 @@ export type BlockEditor = (
   blocks: readonly BlockText[],
   first: number,
   after: number,
-  text: string
+  source: SourceText
 ) => { first: number; after: number; parts: BlockInput[] };
 export type SplitSentences = {
-  split(text: string): GradedSentence[];
+  split(source: SourceText): GradedSentence[];
   context: IncrementalContext;
 };
 
@@ -26,11 +36,14 @@ function hasContext(
   context: IncrementalContext,
   spans: GradedSentence[],
   first: number,
-  end: number
+  end: number,
+  opaque: readonly TextRange[]
 ) {
   if (context === 'line') return false;
   const word = spans[first]?.words[0];
-  if (!word || end - word.start < context.codeUnits) return false;
+  // The splitter reads a short placeholder in place of each opaque range.
+  if (!word || !hasLength(opaque, word.start, end, context.codeUnits))
+    return false;
   let words = 0;
   for (let i = first; i < spans.length && spans[i]!.start < end; i++) {
     words += spans[i]!.words.length;
@@ -39,15 +52,36 @@ function hasContext(
   return false;
 }
 
+// Copy before growing. The original belongs to a live block.
+function growable({ text, opaque }: SourceText) {
+  return { text, opaque: opaque.slice() };
+}
+
+function append(
+  target: ReturnType<typeof growable>,
+  separator: string,
+  { text, opaque }: SourceText
+) {
+  const offset = target.text.length + separator.length;
+  target.text += separator + text;
+  for (const range of shiftRanges(opaque, offset)) target.opaque.push(range);
+  return target;
+}
+
 function partitionSpans(
   parts: BlockInput[],
-  text: string,
+  source: SourceText,
   separator: string,
   spans: GradedSentence[],
   context: IncrementalContext,
   cuts?: ReadonlySet<number>,
   allowSpaces = true
 ) {
+  const { text, opaque } = source;
+  const ranges = rangeReader(opaque);
+  const breaks = cuts ? Array.from(lineBreaks(source)) : [];
+  let nextBreak = 0;
+  let nextRange = 0;
   let first = 0;
   let from = 0;
   function take(after: number, end: number) {
@@ -64,7 +98,12 @@ function partitionSpans(
         }
       }
     }
-    parts.push({ text: text.slice(from, end), separator, spans: sentences });
+    parts.push({
+      text: text.slice(from, end),
+      opaque: ranges(from, end),
+      separator,
+      spans: sentences,
+    });
     first = after;
     from = end + 1;
     separator = text.charAt(end);
@@ -76,22 +115,25 @@ function partitionSpans(
       // Prefer line breaks. A short paragraph can be part of a passage
       // spanning several lines, so only cut at a confirmed passage boundary.
       const gap = spans[i - 1]!.end;
-      const newline = text
-        .slice(gap, start)
-        .search(/[\r\n\v\f\u0085\u2028\u2029]/u);
-      if (newline >= 0) {
-        take(i, gap + newline);
+      while (nextBreak < breaks.length && breaks[nextBreak]! < gap) nextBreak++;
+      const newline = breaks[nextBreak];
+      if (newline !== undefined && newline < start) {
+        take(i, newline);
         continue;
       }
       if (!allowSpaces || text.length - start < targetSize) continue;
     } else if (text.length - start < targetSize) break;
     // Cut only at an accepted boundary and an ordinary space. Thin and
     // nonbreaking spaces can be part of a single numeric token.
+    while (nextRange < opaque.length && opaque[nextRange]!.end < start)
+      nextRange++;
     if (
       start - from > targetSize &&
       text[start - 1] === ' ' &&
-      hasContext(context, spans, first, start - 1) &&
-      hasContext(context, spans, i, text.length)
+      // The space can be the last character of an opaque range.
+      opaque[nextRange]?.end !== start &&
+      hasContext(context, spans, first, start - 1, opaque) &&
+      hasContext(context, spans, i, text.length, opaque)
     )
       take(i, start - 1);
   }
@@ -103,29 +145,37 @@ export function editBlocks(
   blocks: readonly BlockText[],
   first: number,
   after: number,
-  text: string,
+  source: SourceText,
   splitter?: SplitSentences
 ) {
   // Include one intact block before the edit. Every nonfinal block has
   // enough context to preserve all decisions before its start.
   if (blocks[first]?.separator === ' ')
-    text = blocks[--first]!.text + ' ' + text;
+    source = append(growable(blocks[--first]!), ' ', source);
   const parts: BlockInput[] = [];
   // Capture separators so edits and original UTF-16 offsets survive mixed
   // line endings, including the empty block between CR and LF.
-  const lines = text.split(/([\r\n\v\f\u0085\u2028\u2029])/u);
-  for (let i = 0; i < lines.length; i += 2) {
-    let line = lines[i]!;
+  const { text } = source;
+  const ends = Array.from(lineBreaks(source));
+  ends.push(text.length);
+  const ranges = rangeReader(source.opaque);
+  let from = 0;
+  for (const [i, end] of ends.entries()) {
+    let line: SourceText = {
+      text: text.slice(from, end),
+      opaque: ranges(from, end),
+    };
     const separator =
-      i === 0 ? (blocks[first]?.separator ?? '') : lines[i - 1]!;
-    const last = i === lines.length - 1;
+      i === 0 ? (blocks[first]?.separator ?? '') : text.charAt(from - 1);
+    const last = i === ends.length - 1;
+    from = end + 1;
     if (
       !splitter ||
       splitter.context === 'line' ||
-      (line.length < 2 * targetSize &&
+      (line.text.length < 2 * targetSize &&
         !(last && blocks[after]?.separator === ' '))
     ) {
-      parts.push({ text: line, separator });
+      parts.push({ ...line, separator });
       continue;
     }
     let spans: GradedSentence[] | undefined;
@@ -133,16 +183,22 @@ export function editBlocks(
     while (last && blocks[after]?.separator === ' ') {
       // Use one unchanged block as lookahead. A period may have been
       // removed or become an abbreviation, shifting downstream boundaries.
-      const scan = splitter.split(line + ' ' + blocks[after]!.text);
-      const boundary = scan.findIndex((s) => s.start === line.length + 1);
-      if (boundary > 0 && hasContext(splitter.context, scan, 0, line.length)) {
+      const { length } = line.text;
+      const scan = splitter.split(append(growable(line), ' ', blocks[after]!));
+      const boundary = scan.findIndex((s) => s.start === length + 1);
+      if (
+        boundary > 0 &&
+        hasContext(splitter.context, scan, 0, length, line.opaque)
+      ) {
         scan.length = boundary;
         spans = scan;
         break;
       }
       // Grow geometrically if the edit changed how subsequent sentences join.
+      const longer = growable(line);
       for (let n = 0; n < step && blocks[after]?.separator === ' '; n++)
-        line += ' ' + blocks[after++]!.text;
+        append(longer, ' ', blocks[after++]!);
+      line = longer;
       step *= 2;
     }
     partitionSpans(
@@ -162,7 +218,7 @@ export function editPassageBlocks(
   blocks: readonly BlockText[],
   first: number,
   after: number,
-  text: string,
+  source: SourceText,
   splitter: SplitSentences,
   cutsFor: ReturnType<typeof passageCuts>,
   allowSpaces: boolean
@@ -170,17 +226,18 @@ export function editPassageBlocks(
   // The splitter may need context to the left within a line. At document
   // end, a newly short tail may need to merge into the previous passage.
   if (first && (blocks[first]!.separator === ' ' || after === blocks.length)) {
-    text = blocks[first - 1]!.text + blocks[first]!.separator + text;
-    first--;
+    const { separator } = blocks[first]!;
+    source = append(growable(blocks[--first]!), separator, source);
   }
   let step = 1;
   for (;;) {
     const next = blocks[after];
     // Include one intact passage for lookahead. Its presence also prevents
     // the grouping rule from treating an interior boundary as document end.
-    const scan = next ? text + next.separator + next.text : text;
+    const { text, opaque } = source;
+    const scan = next ? append(growable(source), next.separator, next) : source;
     const spans = splitter.split(scan);
-    const cuts = cutsFor(scan, spans);
+    const cuts = cutsFor(scan.text, spans);
     const boundary = next
       ? spans.findIndex((s) => s.start > text.length)
       : spans.length;
@@ -190,13 +247,13 @@ export function editPassageBlocks(
         cuts.has(boundary) &&
         (next.separator !== ' ' ||
           (spans[boundary]!.start === text.length + 1 &&
-            hasContext(splitter.context, spans, 0, text.length))))
+            hasContext(splitter.context, spans, 0, text.length, opaque))))
     ) {
       spans.length = boundary;
       const parts: BlockInput[] = [];
       partitionSpans(
         parts,
-        text,
+        source,
         blocks[first]?.separator ?? '',
         spans,
         splitter.context,
@@ -207,10 +264,12 @@ export function editPassageBlocks(
     }
     // A word-count change can shift many subsequent passage boundaries.
     // Double the search window so even a full reflow takes linear work.
+    const longer = growable(source);
     for (let n = 0; n < step && after < blocks.length; n++) {
       const block = blocks[after++]!;
-      text += block.separator + block.text;
+      append(longer, block.separator, block);
     }
+    source = longer;
     step *= 2;
   }
 }

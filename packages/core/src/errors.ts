@@ -11,6 +11,14 @@ const errors = {
     whatHappened: 'The locale is not a valid language tag.',
     fix: 'Use a BCP 47 tag such as “fr-CA”.',
   },
+  unconfiguredLocale: {
+    whatHappened: 'No language configuration matches “{name}”.',
+    fix: 'Choose a configured locale or map the tag to one with localeAliases.',
+  },
+  invalidAliases: {
+    whatHappened: 'The localeAliases option is invalid.',
+    fix: 'Pass an object mapping language tags to configured locales.',
+  },
   duplicateLocale: {
     whatHappened: 'Duplicate language locale “{name}”.',
     why: 'Multiple entries resolve to the same language tag.',
@@ -59,7 +67,6 @@ const errors = {
   invalidThresholds: {
     whatHappened: 'The sentence difficulty thresholds are invalid.',
     fix: 'Set both grades to integers with 1 <= hard < veryHard <= 18.',
-    wayOut: 'Omit both thresholds to use 10 and 14.',
   },
   invalidMinWords: {
     whatHappened: 'The minimum sentence length is invalid.',
@@ -68,6 +75,11 @@ const errors = {
   invalidScoring: {
     whatHappened: 'The grader’s scoring configuration is invalid.',
     fix: 'Pass an object with a sentence function, a document function or both.',
+  },
+  missingScoring: {
+    whatHappened: 'No sentence scoring is configured for “{name}”.',
+    why: 'Reading grades depend on the language.',
+    fix: 'Choose a configured locale, map the tag to one with localeAliases or supply scoring.sentence.',
   },
   invalidPlugins: {
     whatHappened: 'The plugins option is not an array.',
@@ -152,6 +164,14 @@ const errors = {
   invalidWord: {
     whatHappened: 'A word range is invalid or out of order.',
     fix: 'Use nonempty, ordered UTF-16 ranges inside the sentence without overlaps or split surrogate pairs.',
+  },
+  invalidGradeOptions: {
+    whatHappened: 'The grading options are not an object.',
+    fix: 'Pass an object with an opaque array, or omit the options.',
+  },
+  invalidOpaque: {
+    whatHappened: 'The opaque ranges are invalid or out of order.',
+    fix: 'Pass an array of nonempty, nonoverlapping UTF-16 ranges in document order without splitting surrogate pairs.',
   },
   invalidForm: {
     whatHappened: 'The normalized word form is invalid.',

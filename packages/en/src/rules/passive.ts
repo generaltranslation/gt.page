@@ -30,6 +30,7 @@ const ruleParticiples = ruleTerms(`
   hung heard held hidden hit hurt kept known laid led left lent let lit lost made
   meant met mistaken overcome overridden overwritten paid put read rebuilt redone rethrown rewritten ridden rung run
   rate-limited said seen sent set sewn shaken shot shown shut slain sold sought sung sunk spoken
+  learnt spelt spilt spoilt dreamt
   spent split spun spread stolen struck stuck sued swept taken taught thought thrown tied told torn understood
   undone upset used owed dyed iced worn won wound woven written withdrawn withheld
 `);

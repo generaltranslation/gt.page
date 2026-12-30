@@ -1,6 +1,6 @@
 # Working on en-US readability
 
-Read [the function contract](README.md) and [evaluation protocol](evals/README.md). Work within the role assigned for this round. Keep algorithm, corpus and evaluator changes in separate commits. The public evaluation locale is `en-US`. The package accepts other language tags and defaults to `en-US`.
+Read [the function contract](README.md) and [evaluation protocol](evals/README.md). Work within the role assigned for this round. Keep algorithm, corpus and evaluator changes in separate commits. The public evaluation locale is `en-US`. The package defaults to `en-US`, accepts `en` for the same configuration and needs a caller's sentence formula for any other tag.
 
 ## Start a round
 

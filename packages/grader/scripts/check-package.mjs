@@ -20,7 +20,7 @@ function manifest(directory) {
   return JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'));
 }
 
-// The core and the default grader are both bundled. Inspect declarations
+// Every package except the shared English one is bundled. Inspect declarations
 // as well as JavaScript so an ambient workspace import cannot slip through.
 function checkBundle(root, pkg) {
   const core = pkg.name === '@gt-grader/core';
@@ -150,10 +150,12 @@ try {
   const grader = pack('.', 'gt-grader.tgz');
   const core = pack('../core', 'gt-grader-core.tgz');
   const english = pack('../en', 'gt-grader-en.tgz');
+  const usEnglish = pack('../en-us', 'gt-grader-en-us.tgz');
   await checkPackage([grader], 'consumer.mts');
   await checkPackage([core], 'core-consumer.mts');
   await checkPackage([english], 'english-consumer.mts');
-  await checkPackage([grader, core, english], 'joint-consumer.mts');
+  await checkPackage([usEnglish], 'us-english-consumer.mts');
+  await checkPackage([grader, core, english, usEnglish], 'joint-consumer.mts');
 } finally {
   rmSync(output, { recursive: true, force: true });
 }

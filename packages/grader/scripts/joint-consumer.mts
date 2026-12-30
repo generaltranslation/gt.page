@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { enUS, issueLabels } from '@gt-grader/en';
+import { en } from '@gt-grader/en';
+import { enUS, issueLabels } from '@gt-grader/en-us';
 import { grade, Grader as EnglishGrader } from 'gt-grader';
 import { Grader, defineLanguage, defineSegmenter } from '@gt-grader/core';
 
@@ -7,6 +8,7 @@ const text = 'It was quickly reviewed.';
 const standard = new Grader({ languages: [enUS] });
 const report = grade(text);
 assert.deepEqual(standard.grade(text), report);
+assert.deepEqual(new Grader({ languages: [en] }).grade(text), report);
 for (const result of [report, standard.grade(text)]) {
   assert.deepEqual(
     result.issues.map((issue) => issueLabels[issue.type]),

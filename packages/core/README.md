@@ -21,6 +21,7 @@ const placeholders = definePlugin<{ todo: null }>()({
 const grader = new Grader({
   plugins: [placeholders],
   scoring: {
+    sentence: () => 1,
     document: ({ issues }) => Math.min(18, 1 + issues.length),
   },
 });
@@ -28,26 +29,30 @@ const { score, counts, issues } = grader.grade('Write TODO here.');
 // score is 2. issues[0] has type 'draft.todo' and range { start: 6, end: 10 }.
 ```
 
-Each result includes a score, counts of letters, words and sentences, and findings in source order. Ranges use UTF-16 offsets with an exclusive end. A plugin returns a local name such as `todo` and a range relative to its input. The grader qualifies the type as `draft.todo` and maps the range back to the document. Use the full type for labels, filtering and scoring. The default formula estimates difficulty from word and sentence length. Scores range from 1 to 18, with 0 for text without words.
+Each result includes a score, counts of letters, words and sentences, and findings in source order. Ranges use UTF-16 offsets with an exclusive end. A plugin returns a local name such as `todo` and a range relative to its input. The grader qualifies the type as `draft.todo` and maps the range back to the document. Use the full type for labels, filtering and scoring. Reading grades depend on the language, so you or a language configuration must supply `scoring.sentence`. By default, the document score is the average sentence score weighted by word count. Scores range from 1 to 18, with 0 for text without words.
+
+To read inline code or placeholders as single words, [pass `opaque` ranges](https://www.npmjs.com/package/gt-grader#skipping-inline-code) as in `grader.grade(text, { opaque: [{ start, end }] })`.
 
 ## Languages
 
-`new Grader()` uses `Intl.Segmenter`, the locale tag `und` and the two sentence difficulty checks. An explicit `plugins` list replaces all default checks. Use `plugins: []` for scoring alone.
+Without a language, the grader uses `Intl.Segmenter`, the locale tag `und` and no default checks. The constructor throws unless you supply `scoring.sentence`. An explicit `plugins` list replaces all default checks. Use `plugins: []` for scoring alone.
 
-Pass configurations in `languages`. The first supplies the default locale. Setting `locale` selects an exact canonical tag. An unregistered locale uses native segmentation and structural scoring. Use `defineLanguage` to validate a configuration or pass it directly.
+Pass configurations in `languages`. The first supplies the default locale. Setting `locale` selects an exact canonical tag. An unregistered locale uses native segmentation and also needs your own `scoring.sentence`. Set `difficulty: { hard, veryHard, minWords }` on a language to enable its default sentence difficulty checks. Use `defineLanguage` to validate a configuration or pass it directly.
 
-To use US English, install `@gt-grader/en` alongside core and pass its `enUS` configuration.
+Inspect the frozen `grader.localeResolution` to get the original `requested` tag (or `null` for the default), the canonical `locale` used by callbacks and the matched `language` tag. A `null` language means no configuration matched, so the grader relies on your own `scoring.sentence`. To share a registered configuration, pass `localeAliases: { en: 'en-US' }` with `languages: [enUS]`. Alias keys must be unique after canonicalization and cannot override a registered locale or point to another alias.
+
+To use US English, install `@gt-grader/en-us` alongside core and pass its `enUS` configuration.
 
 ```ts
 import { Grader } from '@gt-grader/core';
-import { enUS } from '@gt-grader/en';
+import { enUS } from '@gt-grader/en-us';
 
 const grader = new Grader({ languages: [enUS] });
 grader.grade('The letter was written by Sam.').issues;
 // [{ type: 'english.passive', range: { start: 11, end: 22 } }]
 ```
 
-The [gt-grader package](https://www.npmjs.com/package/gt-grader) bundles this configuration and offers individual English plugin factories. Its plugin and session examples also apply to core. Import `definePlugin`, `passages`, `sentenceDifficulty`, `defaultDifficulty` and shared types directly from `@gt-grader/core`.
+The [gt-grader package](https://www.npmjs.com/package/gt-grader) bundles this configuration and offers individual English plugin factories. Its plugin and session examples also apply to core. In core, `sentenceDifficulty` requires `hard`, `veryHard` and `minWords`. Import `definePlugin`, `passages`, `sentenceDifficulty` and shared types directly from `@gt-grader/core`.
 
 ## Incremental segmentation
 
@@ -66,8 +71,16 @@ const identifiers = defineSegmenter(function* (text) {
   }
 });
 
+const sentence = () => 1;
 const grader = new Grader({
-  languages: [{ locale: 'und', segmenter: identifiers }],
+  languages: [
+    {
+      locale: 'und',
+      segmenter: identifiers,
+      scoring: { sentence },
+      blockLocal: [sentence],
+    },
+  ],
 });
 const session = grader.createSession();
 session.update('A123\nB456\nC789');
@@ -79,8 +92,8 @@ session.dispose();
 - `defineSegmenter(split)` declares that CR, LF, VT, FF, NEL, line separators and paragraph separators reset all segmentation state. Input fragments may be empty. The same guarantee applies to the native segmenter.
 - `defineSegmenter(split, { words, codeUnits })` also permits restarting at a confirmed sentence start after an ordinary space. Supply nonnegative bounds on how far the splitter looks into the following text. The engine preserves both bounds and checks the join before reusing the suffix. Use line mode if there is no reliable bound.
 - You can supply the segmenter on a language or override it on a grader. An override carries its own guarantees. Plain functions fall back to analyzing the whole document.
-- Rules, rule compilers and `scoring.adjustments` may inspect the entire document. Only list functions in a language’s `blockLocal` array if they always produce equivalent results on fragments with relative offsets. Replacing a listed callback requires a fresh opt-in. Rule names default to `language.<name>`. Only the full codes `difficulty.hard` and `difficulty.veryHard` collide with the default sentence checks. A language may supply `ruleNamespace(name, rule)` to choose a nonblank prefix without dots.
-- A document plugin, custom scope, `cache: false`, or custom sentence or document scorer requires full analysis. The built-in `passages()` scope can resume at a shared passage boundary. Word count changes may shift several later passages. Identical plugin inputs can still reuse cached results during full analysis.
+- Rules, rule compilers and a language’s `scoring.sentence` may inspect the entire document. Only list functions in a language’s `blockLocal` array if they always produce equivalent results on fragments with relative offsets. Replacing a listed callback requires a fresh opt-in. Rule names default to `language.<name>`. Only the full codes `difficulty.hard` and `difficulty.veryHard` collide with the default sentence checks. A language may supply `ruleNamespace(name, rule)` to choose a nonblank prefix without dots.
+- A document plugin, custom scope, `cache: false`, a document scorer, or a sentence scorer passed to the grader requires full analysis. The built-in `passages()` scope can resume at a shared passage boundary. Word count changes may shift several later passages. Identical plugin inputs can still reuse cached results during full analysis.
 
 ## Async checks
 

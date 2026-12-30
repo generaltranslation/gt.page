@@ -6,7 +6,7 @@ import {
   defineSegmenter,
   passages,
 } from '@gt-grader/core';
-import { enUS } from '@gt-grader/en';
+import { enUS } from '@gt-grader/en-us';
 
 // Count the text passed to the real splitter, including lookahead. A wrapper
 // explicitly opts into the same boundary guarantees as the original.

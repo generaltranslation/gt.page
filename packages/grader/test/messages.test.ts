@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { issueLabels } from '@gt-grader/en';
+import { issueLabels } from '@gt-grader/en-us';
 import { grade, Grader } from 'gt-grader';
 import * as core from '@gt-grader/core';
 import { sentenceDifficulty } from 'gt-grader/plugins';
@@ -52,6 +52,7 @@ test('validation messages preserve plugin and issue names literally for any loca
   });
   const grader = new Grader({
     locale: 'fr',
+    scoring: { sentence: () => 1 },
     plugins: [{ name, mode: 'sync', scope: 'document', run: () => [issue] }],
   });
   assert.throws(() => grader.grade(''), {

@@ -9,7 +9,7 @@ import type {
   Settings,
   Snapshot,
 } from './document.ts';
-import { mapReport, prepare, projectEdit, textEdit } from './projection.ts';
+import { mapReport, prepare, projectEdit } from './projection.ts';
 import type { ValueRange } from './values.ts';
 
 type GradingState = { settings: Settings; decorations: DecorationSet };
@@ -156,13 +156,13 @@ export function createGradingPlugin(
         );
         const snapshot = pending.snapshot;
         const id = ++revision;
-        const request: GradeRequest = prior
-          ? {
-              id,
-              edit:
-                partial?.edit ?? textEdit(prior.snapshot.text, snapshot.text),
-            }
-          : { id, settings: current, text: snapshot.text };
+        const { text, opaque } = snapshot;
+        // The session compares a full snapshot with its previous version.
+        const request: GradeRequest = partial
+          ? { id, edit: partial.edit }
+          : prior
+            ? { id, text, opaque }
+            : { id, settings: current, text, opaque };
         previous = { settings: current, doc, snapshot };
         let result: ReadabilityResult | undefined;
         let custom: Awaited<ReturnType<RuleRunner>> | undefined;

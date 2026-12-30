@@ -5,7 +5,7 @@ import {
   Grader as CoreGrader,
 } from '@gt-grader/core';
 import { adverb, passive } from 'gt-grader/plugins';
-import { enUS, issueLabels } from '@gt-grader/en';
+import { enUS, issueLabels } from '@gt-grader/en-us';
 import { segment } from '@gt-grader/en/segmenter';
 
 // The emoji occupies two UTF-16 code units before the first finding.
@@ -38,13 +38,18 @@ for (const result of [
   }
 }
 
-if (new CoreGrader({ locale: enUS.locale }).grade(text).issues.length) {
-  throw new Error('Unconfigured core applied English rules');
+let unconfigured = false;
+try {
+  new CoreGrader({ locale: enUS.locale });
+} catch {
+  unconfigured = true;
 }
+if (!unconfigured) throw new Error('Core accepted a language it cannot score');
 
 const focused = defineLanguage({
   locale: enUS.locale,
   segmenter: segment,
+  scoring: enUS.scoring,
   rules: { passive: enUS.rules.passive },
 });
 const { issues } = new CoreGrader({ languages: [focused] }).grade(text);

@@ -37,6 +37,8 @@ test('bundled English spans match the validated segmenter on the public corpus',
   }
 });
 
+const scoring = { sentence: () => 10 };
+
 test('intl uses native sentence and word boundaries without changing the grading language', () => {
   const text = 'Dr. Lee’s co-op was quickly reviewed.';
   const sentences = new Intl.Segmenter('en-US', { granularity: 'sentence' });
@@ -57,8 +59,8 @@ test('intl uses native sentence and word boundaries without changing the grading
   assert.deepEqual(grader.grade('1️⃣\r\nGo\u2028Now'), grade('Go\nNow'));
   assert.deepEqual(grader.grade(text), result);
   assert.deepEqual(
-    new Grader({ locale: 'fr', segmenter: 'intl' }).grade(text),
-    new Grader({ locale: 'fr' }).grade(text)
+    new Grader({ locale: 'fr', segmenter: 'intl', scoring }).grade(text),
+    new Grader({ locale: 'fr', scoring }).grade(text)
   );
 });
 
@@ -82,6 +84,7 @@ test('a custom segmenter controls scoring, difficulty ranges and plugin counts',
   const grader = new Grader({
     locale: 'en-gb',
     segmenter,
+    scoring,
     plugins: [
       sentenceDifficulty(),
       {
@@ -102,8 +105,7 @@ test('a custom segmenter controls scoring, difficulty ranges and plugin counts',
   });
   const result = grader.grade(text);
   assert.equal(calls, 1);
-  assert.equal(result.score, grade('Go '.repeat(50)).score);
-  assert.ok(result.score > grade(text).score);
+  assert.equal(result.score, 10);
   assert.deepEqual(result.issues, [
     { type: 'probe.prefix', range: { start: 0, end: prefix.length } },
     {
@@ -161,6 +163,7 @@ test('a custom segmenter runs for empty input, skips wordless spans and can repl
   assert.deepEqual(calls, ['', 'abc']);
   const result = new Grader({
     locale: 'es',
+    scoring,
     segmenter: segment,
   }).grade('It was quickly re-written.');
   assert.equal(result.counts.words, 4);

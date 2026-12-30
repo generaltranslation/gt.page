@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   releasePackages,
+  requireRegistered,
   validateVersions,
 } from './check-release-versions.mjs';
 
@@ -19,7 +20,7 @@ function tags(merged = [], head = []) {
   return { all: new Set(merged), merged: new Set(merged), head: new Set(head) };
 }
 
-test('all workspace projects are MIT and only the three grader packages release together', () => {
+test('all workspace projects are MIT and only the four grader packages release together', () => {
   releasePackages();
 });
 
@@ -29,6 +30,29 @@ test('the first version supersedes an npm staging placeholder', () => {
     versions: { '0.0.0-stage': {} },
   };
   validateVersions([{ ...grader, metadata: staged }, core, english], tags());
+});
+
+test('a complete release published by hand needs no tags', () => {
+  validateVersions(
+    [
+      { ...grader, metadata },
+      { ...core, metadata },
+      { ...english, metadata },
+    ],
+    tags()
+  );
+});
+
+test('stop before a partial release when a new package is not on npm', () => {
+  const placeholder = { versions: { '0.0.0-stage': {} } };
+  requireRegistered([
+    { ...grader, metadata },
+    { ...english, metadata: placeholder },
+  ]);
+  assert.throws(
+    () => requireRegistered([{ ...grader, metadata }, english]),
+    /Not on npm yet: @gt-grader\/en\./
+  );
 });
 
 test('reject registry collisions, orphan tags and stale versions', () => {

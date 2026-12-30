@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {
   Grader,
-  defaultDifficulty,
   defineLanguage,
   definePlugin,
   defineSegmenter,
@@ -11,12 +10,16 @@ import {
 
 // A locale tag alone must never activate language-specific rules in core.
 const text = 'The report was quickly reviewed.';
-const neutral = new Grader({ locale: 'en-US' }).grade(text);
+const scoring = { sentence: () => 1 };
+assert.throws(() => new Grader(), /No sentence scoring is configured/);
+assert.throws(() => new Grader({ locale: 'en-US' }), RangeError);
+const neutral = new Grader({ locale: 'en-US', scoring }).grade(text);
 assert.deepEqual(neutral.issues, []);
-assert.deepEqual(new Grader().grade(text), neutral);
+assert.deepEqual(new Grader({ scoring }).grade(text), neutral);
 
 const language = defineLanguage({
   locale: 'en-US',
+  scoring,
   rules: {
     probe: (_text, sentence) => [{ start: sentence.start, end: sentence.end }],
   },
@@ -36,8 +39,10 @@ const segmenter = defineSegmenter(function* (input) {
   }
 });
 const local = new Grader({
-  segmenter,
-  plugins: [sentenceDifficulty(defaultDifficulty)],
+  languages: [
+    { locale: 'und', segmenter, scoring, blockLocal: [scoring.sentence] },
+  ],
+  plugins: [sentenceDifficulty({ hard: 10, veryHard: 14, minWords: 12 })],
 });
 const session = local.createSession();
 session.update('Uno\nDos\nTres');
@@ -58,6 +63,7 @@ const reviewer = definePlugin<{ flag: { confidence: number } }>()({
 export const remote = new Grader({
   plugins: [reviewer],
   scoring: {
+    ...scoring,
     document: ({ issues }) => (issues[0]?.data.confidence ?? 0) * 10,
   },
 });

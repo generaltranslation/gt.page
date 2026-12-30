@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { issueLabels } from '@gt-grader/en';
+import { issueLabels } from '@gt-grader/en-us';
 import { grade } from 'gt-grader';
 import { RotateCcw } from 'lucide-react';
 import { DocumentTextIcon } from '@heroicons/react/16/solid';

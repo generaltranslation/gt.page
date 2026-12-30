@@ -1,4 +1,4 @@
-import { countLetters } from './grade.js';
+import { countLetters } from './letters.js';
 import { errorMessage } from './errors.js';
 import { validRange } from './range.js';
 import type {
@@ -30,14 +30,18 @@ function* unitSpans(scope: Scope, analysis: Analysis): Iterable<TextRange> {
     ))
       yield { start: match.index!, end: match.index! + match[0].length };
   } else if (scope === 'sentence') yield* analysis.sentences;
-  else for (const sentence of analysis.sentences) yield* sentence.words;
+  else {
+    // Never look up or send an opaque word on its own.
+    for (const { words } of analysis.sentences)
+      for (const word of words) if (!word.opaque) yield word;
+  }
 }
 
 function localWord(word: GradedWord, offset: number) {
   return Object.freeze({
+    ...word,
     start: word.start - offset,
     end: word.end - offset,
-    form: word.form,
   });
 }
 
@@ -142,9 +146,14 @@ function sameSentence(a: ScoredSentence, b: ScoredSentence) {
     a.end === b.end &&
     a.score === b.score &&
     a.words.length === b.words.length &&
-    a.words.every(({ start, end, form }, i) => {
+    a.words.every(({ start, end, form, opaque }, i) => {
       const word = b.words[i]!;
-      return word.start === start && word.end === end && word.form === form;
+      return (
+        word.start === start &&
+        word.end === end &&
+        word.form === form &&
+        word.opaque === opaque
+      );
     })
   );
 }

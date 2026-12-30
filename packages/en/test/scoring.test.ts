@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { enUS } from '@gt-grader/en';
+import { en } from '@gt-grader/en';
 import { normalizeWord, segment } from '@gt-grader/en/segmenter';
+import { scoreAdjustments } from '../dist/scoring.js';
 import { clauseLoad } from '../dist/syntax.js';
-import { specialistTerms } from '../dist/terminology.js';
-import { fields } from '../dist/vocabulary.js';
+import { createSpecialistTerms } from '../dist/terminology.js';
 import { vowelEffort } from '../dist/vowels.js';
 import { segmentWords } from '../dist/words.js';
 
+const specialistTerms = createSpecialistTerms();
+
 test('the English configuration and segmenter agree on matching forms and original offsets', () => {
-  assert.equal(enUS.segmenter, segment);
-  assert.equal(enUS.normalizeWord, normalizeWord);
+  assert.equal(en.segmenter, segment);
+  assert.equal(en.normalizeWord, normalizeWord);
   const prefix = '🙂 Go.\r\n';
   const line = 'Noe\u0308l’s CO‑OP re\u00adopens.';
   const words = segmentWords(line, prefix.length);
@@ -31,7 +33,11 @@ test('vowel effort accepts normalized word forms, including accents and silent e
   assert.equal(vowelEffort('landed'), 0.52);
   const text = 'The résumé arrived.';
   const [sentence] = segment(text);
-  const scoring = enUS.scoring.adjustments(text, sentence.words);
+  const scoring = scoreAdjustments(
+    text,
+    sentence.words,
+    specialistTerms(text, sentence.words)
+  );
   assert.equal(scoring.wordCost(1, 0.36), 0.88);
 });
 
@@ -44,10 +50,21 @@ test('syntax and terminology contribute independently to English scoring', () =>
     ['torque', 'velocity']
   );
   assert.equal(clauseLoad(text, words), 1);
-  const scoring = enUS.scoring.adjustments(text, words);
+  const scoring = scoreAdjustments(text, words, terms);
   assert.equal(scoring.sentenceCost, 3);
   assert.equal(scoring.wordCost(2, 0.36), 2.5);
   assert.equal(scoring.wordCost(0, 0), 0);
-  assert.ok(Object.isFrozen(fields));
-  assert.ok(fields.every((field) => Object.isFrozen(field)));
+});
+
+test('sentence grades use offsets into the supplied text and keep their calibration', () => {
+  const prefix = 'Go. ';
+  const text = 'The photon was detected because the sensor worked.';
+  const [sentence] = segment(text);
+  const grade = en.scoring.sentence(sentence, text);
+  assert.equal(grade.toFixed(6), '10.026427');
+  assert.equal(
+    en.scoring.sentence(segment(prefix + text)[1], prefix + text),
+    grade
+  );
+  assert.deepEqual(en.difficulty, { hard: 10, veryHard: 14, minWords: 12 });
 });

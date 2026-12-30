@@ -73,7 +73,7 @@ test('the indicator stays hidden until the first report, even for an empty draft
 
   const report = analyze({
     settings: props.settings,
-    snapshot: { text: '', runs: [] },
+    snapshot: { text: '', opaque: [], runs: [] },
   });
   const empty = renderToStaticMarkup(
     createElement(module.Writing, { ...summary, report })
@@ -175,7 +175,11 @@ test('custom and English adverb rules have separate suggestion groups and margin
   const settings = { ...props.settings, rules: [rule] };
   const report = analyze({
     settings,
-    snapshot: { text: 'Foxes quickly left.', runs: [{ start: 0, pos: 1 }] },
+    snapshot: {
+      text: 'Foxes quickly left.',
+      opaque: [],
+      runs: [{ start: 0, pos: 1 }],
+    },
   });
   assert.equal(report.issues[0]?.type, 'english.adverb');
   report.issues.push({ ...report.issues[0]!, type: rule.id });
@@ -225,6 +229,7 @@ test('each match gets its own card in document order, including repeats', async 
     settings: props.settings,
     snapshot: {
       text: 'We are really sure. He ran quickly. We are very late. We are really tired.',
+      opaque: [],
       runs: [{ start: 0, pos: 1 }],
     },
   });
