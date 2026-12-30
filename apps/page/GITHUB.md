@@ -18,10 +18,10 @@ The deployment owner registers a [GitHub OAuth App](https://docs.github.com/en/a
 | Setting                    | Production                             | Local development                            |
 | -------------------------- | -------------------------------------- | -------------------------------------------- |
 | Application name           | gt.page                                | gt.page local                                |
-| Homepage URL               | `https://gt.page`                      | `http://127.0.0.1:3010`                      |
-| Authorization callback URL | `https://gt.page/auth/github/callback` | `http://127.0.0.1:3010/auth/github/callback` |
+| Homepage URL               | `https://gt.page`                      | `http://localhost:3010`                      |
+| Authorization callback URL | `https://gt.page/auth/github/callback` | `http://localhost:3010/auth/github/callback` |
 
-Use a separate OAuth App for development to keep production credentials off developer machines. In the workspace, add the two server values to the ignored `apps/page/.env.local` file alongside any existing settings. See [.env.example](.env.example) for the variable names. Restart `pnpm dev` and open the exact origin above. For `pnpm preview`, add `http://127.0.0.1:3011/auth/github/callback` to the development app’s callbacks.
+Use a separate OAuth App for development to keep production credentials off developer machines. In the workspace, add the two server values to the ignored `apps/page/.env.local` file alongside any existing settings. See [.env.example](.env.example) for the variable names. Restart `pnpm dev` and open the exact origin above. For `pnpm preview`, add `http://localhost:3011/auth/github/callback` to the development app’s callbacks.
 
 Self-hosters can register an OAuth App with their own HTTPS origin and the same callback path. Serve the editor and `/auth/github/*` on the same origin. The server must see the public origin when constructing the callback. Keep the secret out of Git, client bundles and all `VITE_` variables. Exclude callback query strings and sign-in request and response bodies from logs.
 

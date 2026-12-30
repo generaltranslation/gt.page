@@ -5,9 +5,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/vendor.mjs && vite dev --host 127.0.0.1 --port 3010 --strictPort",
+    "dev": "node scripts/vendor.mjs && vite dev --host localhost --port 3010 --strictPort",
     "build": "node scripts/vendor.mjs && vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 3011 --strictPort",
+    "preview": "vite preview --host localhost --port 3011 --strictPort",
     "typecheck": "pnpm build && tsc --noEmit",
     "test": "pnpm build && pnpm test:built",
     "test:built": "node --test tests/*.test.ts",

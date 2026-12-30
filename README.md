@@ -18,7 +18,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [gt.page locally](http://127.0.0.1:3010/) and choose **New document**. Your browser saves your draft and checks your writing as you type. No account or API key is required.
+Open [gt.page locally](http://localhost:3010/) and choose **New document**. Your browser saves your draft and checks your writing as you type. No account or API key is required.
 
 Type “The letter **was written** by Sam.” Click the blue highlight to see the passive voice suggestion. Change the sentence to “Sam wrote the letter.” The highlight disappears and the reading grade drops from 4 to 3.
 
@@ -88,7 +88,7 @@ Run `pnpm check:errors` at the root to check both projects. Each project also ru
 
 `pnpm dev` builds all four libraries before starting Vite. Restart it after editing a library. The editor, customization preview and grading worker use the public `gt-grader` and `gt-grader/plugins` exports. Customize the grader in [grading/analyze.ts](apps/page/src/grading/analyze.ts).
 
-Put [Google Docs settings](apps/page/GOOGLE.md) in `apps/page/.env.local`. Run `pnpm build` and `pnpm preview` to [preview the editor](http://127.0.0.1:3011/).
+Put [Google Docs settings](apps/page/GOOGLE.md) in `apps/page/.env.local`. Run `pnpm build` and `pnpm preview` to [preview the editor](http://localhost:3011/).
 
 </details>
 

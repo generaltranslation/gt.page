@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [gt.page locally](http://127.0.0.1:3010/). The root command builds [gt-grader](../../packages/grader) and starts the editor. Restart it after changing grader sources. Paths below are relative to `apps/page`.
+Open [gt.page locally](http://localhost:3010/). The root command builds [gt-grader](../../packages/grader) and starts the editor. Restart it after changing grader sources. Paths below are relative to `apps/page`.
 
 ## Try it
 
@@ -35,7 +35,7 @@ Open [gt.page locally](http://127.0.0.1:3010/). The root command builds [gt-grad
 
 ## Change the editor through chat
 
-In the [local editor](http://127.0.0.1:3010/), click **Connect ChatGPT** in the left sidebar. Approve opening the desktop app if prompted. Check the draft, append a request and send it. For example, try
+In the [local editor](http://localhost:3010/), click **Connect ChatGPT** in the left sidebar. Approve opening the desktop app if prompted. Check the draft, append a request and send it. For example, try
 
 > Make the section headings teal and show me a preview.
 
@@ -74,7 +74,7 @@ The first test or active custom check loads Sucrase and QuickJS WebAssembly in a
 
 ### Controls, storage and recovery
 
-WebMCP and the authenticated local MCP route share the tools in [toolDefinitions.ts](src/remix/toolDefinitions.ts). Use `get_editor_state` and `read_editor_source` to inspect virtual editor files. `preview_editor_changes` accepts exact replacements or complete files and runs a trial on sample text. A later edit builds on that trial. `save_editor_preview` requires its exact ready revision ID. `discard_editor_preview` drops it. `undo_editor_change` restores the previous saved build once in the same tab, including after reload. The file menu also offers **Undo editor change** and **Restore default editor** when available. [Safe mode](http://127.0.0.1:3010/?safe=1) skips saved code, including custom rules, and disables ChatGPT tools.
+WebMCP and the authenticated local MCP route share the tools in [toolDefinitions.ts](src/remix/toolDefinitions.ts). Use `get_editor_state` and `read_editor_source` to inspect virtual editor files. `preview_editor_changes` accepts exact replacements or complete files and runs a trial on sample text. A later edit builds on that trial. `save_editor_preview` requires its exact ready revision ID. `discard_editor_preview` drops it. `undo_editor_change` restores the previous saved build once in the same tab, including after reload. The file menu also offers **Undo editor change** and **Restore default editor** when available. [Safe mode](http://localhost:3010/?safe=1) skips saved code, including custom rules, and disables ChatGPT tools.
 
 The tools expose virtual source, status and compiler feedback. They have no document, disk or credential tools. Your AI service can receive prompts, requested source and other browser context it can see. Keep secrets out of source. Only save code you trust because a saved editor can read and change local documents. When paired, compilation, draft storage and the saved editor stay in the original browser.
 
@@ -139,4 +139,4 @@ pnpm preview
 
 The baseline comes from [generaltranslation/gt at 035431b3](https://github.com/generaltranslation/gt/tree/035431b38928eaa60a488602e414067fa43cb533). This app uses the same versions of Oxlint, its type-aware engine and Oxfmt, with browser and React rules for the app. Lint also checks module boundaries, icon imports, [default dialog actions](tests/dialogs.test.ts), [picker selection and shared motion](src/editor/surfaces.css), and formatting. Use `pnpm lint:fix` to apply safe fixes or `pnpm format:fix` for formatting alone. See [AGENTS.md](AGENTS.md) for module ownership and the [UI skill](.agents/skills/gt-page-ui/SKILL.md) for icons, dropdowns and sidebars.
 
-The production preview runs on [port 3011](http://127.0.0.1:3011/) with separate browser storage. The dev and build scripts generate `public/vendor.js` locally. Restart the server after adding imports for new sandbox icons.
+The production preview runs on [port 3011](http://localhost:3011/) with separate browser storage. The dev and build scripts generate `public/vendor.js` locally. Restart the server after adding imports for new sandbox icons.
