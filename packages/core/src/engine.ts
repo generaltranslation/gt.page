@@ -7,6 +7,12 @@ import {
 import { passageCuts, passageSize, type PassageSize } from './passage.js';
 import { errorMessage } from './errors.js';
 import { countLetters, sentenceGrade } from './grade.js';
+import {
+  outsideOpaque,
+  readOptions,
+  segmentOpaque,
+  type SourceText,
+} from './opaque.js';
 import { createGradingSession } from './session.js';
 import {
   preparePlugins,
@@ -26,6 +32,7 @@ import type {
   CoreResult,
   CanGrade,
   DefaultKinds,
+  GradeOptions,
   QualifiedType,
   ResultIssue,
   PluginList,
@@ -155,7 +162,10 @@ export abstract class BaseGrader<
       !this.#scoreDocument &&
       localCallbacks(language, plugins === undefined)
     ) {
-      this.#edit = blockEditor(scoped, { split: this.#segment, context });
+      this.#edit = blockEditor(scoped, {
+        split: (source) => this.#split(source),
+        context,
+      });
     }
     // Only internal rules can see the default analysis. Core languages,
     // plugins and scoring hooks must always receive immutable inputs.
@@ -166,7 +176,14 @@ export abstract class BaseGrader<
       !!this.#scoreDocument;
   }
 
-  #analyze(text: string, spans = this.#segment(text)) {
+  #split({ text, opaque }: SourceText) {
+    return opaque.length
+      ? segmentOpaque(text, opaque, this.#segment)
+      : this.#segment(text);
+  }
+
+  #analyze(source: SourceText, spans = this.#split(source)) {
+    const { text } = source;
     const protect = this.#exposesAnalysis;
     let total = 0;
     let wordCount = 0;
@@ -221,7 +238,7 @@ export abstract class BaseGrader<
       {
         ...this.#plugins,
         throwScoringErrors,
-        analyze: (text, spans) => this.#analyze(text, spans),
+        analyze: (source, spans) => this.#analyze(source, spans),
         edit: this.#edit,
         dependencies: this.#dependencies,
         document: this.#scoreDocument
@@ -232,11 +249,14 @@ export abstract class BaseGrader<
     ) as GradingSession<ResultIssue<Default, P>>;
   }
 
-  async gradeAsync(text: string): Promise<CoreResult<ResultIssue<Default, P>>> {
-    if (!this.#async) return this.#grade(text);
+  async gradeAsync(
+    text: string,
+    options?: GradeOptions
+  ): Promise<CoreResult<ResultIssue<Default, P>>> {
+    if (!this.#async) return this.#grade(text, options);
     const session = this.createSession({ historyBytes: 0 });
     try {
-      session.update(text);
+      session.update(text, options);
       const { result, errors } = await session.flush();
       const first = errors[0];
       if (first)
@@ -251,22 +271,30 @@ export abstract class BaseGrader<
 
   /** A grader with any asynchronous plugin must use gradeAsync or a session. */
   readonly grade = this.#grade as CanGrade<P> extends true
-    ? (text: string) => CoreResult<ResultIssue<Default, P>>
+    ? (
+        text: string,
+        options?: GradeOptions
+      ) => CoreResult<ResultIssue<Default, P>>
     : (...args: never) => never;
 
-  #grade(text: string): CoreResult<ResultIssue<Default, P>> {
+  #grade(
+    text: string,
+    options?: GradeOptions
+  ): CoreResult<ResultIssue<Default, P>> {
     if (this.#async) throw new TypeError(errorMessage('asyncGrade'));
     if (this.#plugins.scoped.length) {
       const session = this.#session({ historyBytes: 0 }, true);
       try {
-        const { result } = session.update(text);
+        const { result } = session.update(text, options);
         return { ...result, score: result.score! };
       } finally {
         session.dispose();
       }
     }
-    const { analysis, total } = this.#analyze(text);
-    const issues = runPlugins(this.#plugins.local, analysis);
+    const opaque = readOptions(text, options);
+    const { analysis, total } = this.#analyze({ text, opaque });
+    const found = runPlugins(this.#plugins.local, analysis);
+    const issues = opaque.length ? outsideOpaque(found, opaque) : found;
     const { counts } = analysis;
     const score = !counts.words
       ? 0

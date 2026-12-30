@@ -153,6 +153,14 @@ const errors = {
     whatHappened: 'A word range is invalid or out of order.',
     fix: 'Use nonempty, ordered UTF-16 ranges inside the sentence without overlaps or split surrogate pairs.',
   },
+  invalidGradeOptions: {
+    whatHappened: 'The grading options are not an object.',
+    fix: 'Pass an object with an opaque array, or omit the options.',
+  },
+  invalidOpaque: {
+    whatHappened: 'The opaque ranges are invalid or out of order.',
+    fix: 'Pass an array of nonempty, nonoverlapping UTF-16 ranges in document order without splitting surrogate pairs.',
+  },
   invalidForm: {
     whatHappened: 'The normalized word form is invalid.',
     fix: 'Use a nonblank string for the normalized word.',

@@ -2,6 +2,13 @@ export type Difficulty = 'hard' | 'veryHard';
 
 /** Half-open UTF-16 offsets in the original text, relative to the current unit. */
 export type TextRange = { readonly start: number; readonly end: number };
+
+export interface GradeOptions {
+  /** Ordered, nonoverlapping ranges to read as one word each, such as inline
+   * code. Their contents add no difficulty, sentence breaks or findings. */
+  readonly opaque: readonly TextRange[];
+}
+
 export type IssueMap<K extends PropertyKey = string> = Record<K, object | null>;
 // Only unprocessed plugin findings carry local names.
 export type QualifiedType = `${string}.${string}`;
@@ -350,9 +357,16 @@ export type SessionSnapshot<I extends CoreIssue = CoreIssue> = {
 };
 
 export type GradingSession<I extends CoreIssue = CoreIssue> = {
-  update(text: string): SessionSnapshot<I>;
+  /** Replace the document and all its opaque ranges. */
+  update(text: string, options?: GradeOptions): SessionSnapshot<I>;
   /** Replace [from, to) in the previous text, using UTF-16 offsets. */
-  apply(edit: { from: number; to: number; insert: string }): SessionSnapshot<I>;
+  apply(edit: {
+    from: number;
+    to: number;
+    insert: string;
+    /** Ranges within insert. Omit to extend a range when typing inside it. */
+    opaque?: readonly TextRange[];
+  }): SessionSnapshot<I>;
   subscribe(listener: (snapshot: SessionSnapshot<I>) => void): () => void;
   /** Retry failed asynchronous checks for the current document. */
   retryFailed(): SessionSnapshot<I>;

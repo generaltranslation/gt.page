@@ -68,6 +68,7 @@ test('the two difficulty controls hide their own findings independently', () => 
     'The committee unanimously recommended postponing the implementation of the regional development plan.';
   const snapshot = {
     text: hard + '\n' + veryHard,
+    opaque: [],
     runs: [{ start: 0, pos: 1 }],
   };
   const target = { hard: 8, veryHard: 11 };
@@ -98,7 +99,7 @@ test('the two difficulty controls hide their own findings independently', () => 
 
 test('projection preserves distinct plugin, built-in and custom IDs with the same suffix', () => {
   const text = '🌲 We quickly left.';
-  const snapshot = { text, runs: [{ start: 0, pos: 3 }] };
+  const snapshot = { text, opaque: [], runs: [{ start: 0, pos: 3 }] };
   const result = grade(text);
   const builtIn = result.issues[0]!;
   assert.equal(builtIn.type, 'english.adverb');
@@ -198,7 +199,7 @@ test('known source languages are excluded and untagged or prose fences stay read
     return project(parseMarkdown('~~~' + info + '\n' + text + '\n~~~', 'md')!);
   }
   for (const info of ['typescript', 'js', 'python', 'bash', 'c++']) {
-    assert.deepEqual(block(info), { text: '', runs: [] }, info);
+    assert.deepEqual(block(info), { text: '', opaque: [], runs: [] }, info);
   }
   for (const info of [
     '',
@@ -256,7 +257,7 @@ test('preserve overlapping findings, and change checks without changing the scor
   const text =
     'The report was quickly reviewed by the committee.\n' +
     'The details were discussed by members of the committee over several months.';
-  const snapshot = { text, runs: [{ start: 0, pos: 1 }] };
+  const snapshot = { text, opaque: [], runs: [{ start: 0, pos: 1 }] };
   const before = analyze({ snapshot, settings });
   const after = analyze({
     snapshot,
@@ -301,6 +302,47 @@ test('a one-block projection shifts following runs and falls back for structured
     projectEdit({ doc, snapshot }, state.tr.split(3).doc),
     undefined
   );
+});
+
+test('inline code counts as one word while ordinary edits stay incremental', (t) => {
+  const { reports, worker, view } = mountGrading(t);
+  worker.respond();
+  function show(source: string) {
+    const { doc } = view.state;
+    const { content } = parseMarkdown(source, 'md')!;
+    view.dispatch(view.state.tr.replaceWith(0, doc.content.size, content));
+    t.mock.timers.tick(200);
+    const job = worker.jobs[0]!;
+    worker.respond();
+    // Each reply matches a fresh grade with highlights at the same places.
+    const report = reports.at(-1)!;
+    const fresh = analyze({ snapshot: project(view.state.doc), settings });
+    assert.deepEqual(report, fresh);
+    return { job, report };
+  }
+  const plain = show('We utilize it.\n\nThen utilize this.');
+  assert.equal(plain.report.issues.length, 2);
+  const code = show('We `utilize` it.\n\nThen utilize this.');
+  assert.deepEqual(code.job, {
+    id: code.job.id,
+    text: 'We utilize it.\nThen utilize this.',
+    opaque: [{ start: 3, end: 10 }],
+  });
+  assert.equal(code.report.issues.length, 1);
+  // Typing after the code moves its range and sends only the new text.
+  const typed = show('We `utilize` it.\n\nThen we utilize this.');
+  assert.ok('edit' in typed.job);
+  // Typing before it does too.
+  const before = show('New.\n\nWe `very.really()` left.');
+  assert.deepEqual(before.report.issues, []);
+  const earlier = show('Brand new.\n\nWe `very.really()` left.');
+  assert.ok('edit' in earlier.job);
+  // A paragraph made only of code has a single text node.
+  assert.equal(show('utilize').report.issues.length, 1);
+  assert.equal(show('`utilize`').report.issues.length, 0);
+  // Other formatting can divide a range without adding a word.
+  const divided = show('Use `a`**`b`** now.');
+  assert.equal(divided.report.counts.words, 3);
 });
 
 test('inserting between identical paragraphs is a structural edit', () => {
@@ -393,7 +435,7 @@ function mountGrading(
 test('discard stale worker responses, coalesce typing, and remap decorations during edits', (t) => {
   const { reports, worker, view, plugin } = mountGrading(t);
   const { jobs } = worker;
-  assert.deepEqual(jobs[0], { id: 1, settings, text: '' });
+  assert.deepEqual(jobs[0], { id: 1, settings, text: '', opaque: [] });
   view.dispatch(view.state.tr.insertText('We '));
   view.dispatch(view.state.tr.insertText('quickly left.'));
   t.mock.timers.tick(200);
@@ -402,7 +444,8 @@ test('discard stale worker responses, coalesce typing, and remap decorations dur
   assert.equal(reports.length, 0);
   assert.deepEqual(jobs[0], {
     id: 2,
-    edit: { from: 0, to: 0, insert: 'We quickly left.' },
+    text: 'We quickly left.',
+    opaque: [],
   });
   const next: Settings = { ...settings, target: { hard: 12, veryHard: 18 } };
   updateGrading(view, next);
@@ -413,6 +456,7 @@ test('discard stale worker responses, coalesce typing, and remap decorations dur
     id: 3,
     settings: next,
     text: 'We quickly left.',
+    opaque: [],
   });
   worker.respond();
   assert.equal(reports[0]?.score, grade('We quickly left.').score);

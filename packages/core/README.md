@@ -30,6 +30,8 @@ const { score, counts, issues } = grader.grade('Write TODO here.');
 
 Each result includes a score, counts of letters, words and sentences, and findings in source order. Ranges use UTF-16 offsets with an exclusive end. A plugin returns a local name such as `todo` and a range relative to its input. The grader qualifies the type as `draft.todo` and maps the range back to the document. Use the full type for labels, filtering and scoring. The default formula estimates difficulty from word and sentence length. Scores range from 1 to 18, with 0 for text without words.
 
+To read inline code or placeholders as single words, [pass `opaque` ranges](https://www.npmjs.com/package/gt-grader#skipping-inline-code) as in `grader.grade(text, { opaque: [{ start, end }] })`.
+
 ## Languages
 
 `new Grader()` uses `Intl.Segmenter`, the locale tag `und` and the two sentence difficulty checks. An explicit `plugins` list replaces all default checks. Use `plugins: []` for scoring alone.

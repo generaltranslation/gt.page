@@ -86,14 +86,19 @@ export function textEdit(before: string, after: string) {
   return { from, to, insert: after.slice(from, end) };
 }
 
+function isCode(node: Node) {
+  return node.marks.some(({ type }) => type.name === 'code');
+}
+
 // Ordinary typing changes a single text block. ProseMirror's diff skips
 // unchanged subtrees by identity. Reproject fully for structural changes,
-// empty blocks, inline atoms or structured data with disjoint text runs.
+// empty blocks, inline atoms, inline code or structured data with disjoint
+// text runs.
 export function projectEdit(
   previous: { doc: Node; snapshot: Snapshot },
   doc: Node
 ) {
-  const { text, runs } = previous.snapshot;
+  const { text, opaque, runs } = previous.snapshot;
   const start = previous.doc.content.findDiffStart(doc.content);
   if (start === null)
     return {
@@ -110,6 +115,8 @@ export function projectEdit(
     !before.parent.firstChild?.isText ||
     after.parent.childCount !== 1 ||
     !after.parent.firstChild?.isText ||
+    isCode(before.parent.firstChild) ||
+    isCode(after.parent.firstChild) ||
     blockFormat(before.parent) ||
     blockFormat(after.parent)
   )
@@ -137,6 +144,12 @@ export function projectEdit(
     edit: { from, to, insert },
     snapshot: {
       text: text.slice(0, from) + insert + text.slice(to),
+      // The edited block has no inline code, so no range contains the edit.
+      opaque: delta
+        ? opaque.map((r) =>
+            r.start < to ? r : { start: r.start + delta, end: r.end + delta }
+          )
+        : opaque,
       runs: delta
         ? runs.map((r) =>
             r.start <= run.start
@@ -165,6 +178,7 @@ export function projectWith(
   read: (block: DataBlock, node: Node) => ValueRange[] | undefined
 ): Snapshot {
   const runs: Snapshot['runs'] = [];
+  const opaque: { start: number; end: number }[] = [];
   let text = '';
   let end = -1;
   let remaining = maxDocumentSize;
@@ -184,6 +198,11 @@ export function projectWith(
   doc.descendants((node, pos) => {
     if (node.isText) {
       append(node.text!, pos);
+      if (isCode(node))
+        opaque.push({
+          start: text.length - node.text!.length,
+          end: text.length,
+        });
       return;
     }
     const format = blockFormat(node);
@@ -210,7 +229,7 @@ export function projectWith(
       append(source.slice(range.start, range.end), pos + 1 + range.start);
     return false;
   });
-  return { text, runs };
+  return { text, opaque, runs };
 }
 
 // Only new blocks travel to the worker. Ordinary edits need one synchronous

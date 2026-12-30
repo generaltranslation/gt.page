@@ -12,6 +12,26 @@ const text = 'The report was quickly reviewed.';
 // Consumers can expose inferred results and wrappers from their own libraries.
 export const result = grade(text) satisfies bundle.ReadabilityResult;
 export const fromInstance = new Grader().grade(text);
+// Only valid opaque ranges are accepted, never an array index or a typo.
+// @ts-expect-error The second argument is not an index.
+assert.throws(() => [text].map(grade), TypeError);
+// @ts-expect-error Options require an opaque array.
+assert.throws(() => grade(text, {}), TypeError);
+// @ts-expect-error Unknown options are rejected.
+assert.throws(() => grade(text, { opaqe: [] }), TypeError);
+// @ts-expect-error Each range needs both offsets.
+assert.throws(() => grade(text, { opaque: [{ start: 0 }] }), RangeError);
+const live = new Grader().createSession();
+// @ts-expect-error Sessions require an opaque array too.
+assert.throws(() => live.update(text, {}), TypeError);
+assert.throws(
+  // @ts-expect-error An edit takes an array of ranges.
+  () => live.apply({ from: 0, to: 0, insert: 'A', opaque: 'A' }),
+  TypeError
+);
+const options: bundle.GradeOptions = { opaque: [{ start: 4, end: 10 }] };
+assert.deepEqual(new Grader().grade(text, options), grade(text, options));
+assert.deepEqual(live.update(text, options).result, grade(text, options));
 // Consumers must be able to emit declarations for inferred inline contexts.
 export const inline = new Grader({
   plugins: [

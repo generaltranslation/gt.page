@@ -14,6 +14,8 @@ In your document, click a highlight to read the suggestion. Keep the original wo
 
 Writing checks and the reading grade skip Markdown code blocks tagged with programming languages such as `ts` or `python`. To check a whole passage inside a code block, leave it untagged or label it `text`.
 
+Inline code counts as one simple word. It gets no suggestions of its own, and a long name won’t raise the grade of a sentence.
+
 In YAML frontmatter and blocks tagged `yaml`, `yml` or `json`, gt.page checks text values that look like prose, even inside lists and nested objects. It skips field names, comments and single words. Highlights appear in the original source.
 
 ## Reading grade

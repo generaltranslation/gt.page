@@ -20,6 +20,7 @@ export type {
   CoreGraderOptions as GraderOptions,
   CoreResult as ReadabilityResult,
   Counts,
+  GradeOptions,
   GraderScoring,
   GradingSession,
   IncrementalContext,

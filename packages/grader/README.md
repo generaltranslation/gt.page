@@ -32,7 +32,7 @@ Use `grade(text)` for the defaults. To customize grading, pass `locale`, `segmen
 
 | Import                    | Use it for                                                                                                               |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `gt-grader`               | `grade`, `Grader`, `GraderOptions`, `ReadabilityResult`, `GradingSession` and `SessionSnapshot`                          |
+| `gt-grader`               | `grade`, `Grader`, `GradeOptions`, `GraderOptions`, `ReadabilityResult`, `GradingSession` and `SessionSnapshot`          |
 | `gt-grader/plugins`       | `definePlugin`, `passages`, defaults, factories and the `Plugin`, `PluginContext`, `Issue` and `DifficultyOptions` types |
 | `@gt-grader/core`         | Language-independent `Grader`, `defineLanguage`, `defineSegmenter` and custom plugin APIs                                |
 | `@gt-grader/en`           | The `enUS` configuration and `issueLabels`                                                                               |
@@ -118,6 +118,32 @@ A plain function receives the original text and canonical locale once per docume
 - Use nonempty, ordered, nonoverlapping ranges at each level. Both sentence and word offsets are absolute UTF-16 indices into the document, with an exclusive end. Words must fit inside their sentence. Invalid ranges and split surrogate pairs throw.
 - The callback controls line breaks and sentence trimming. The grader skips sentences without words. It derives each word's lowercase, NFC-normalized form from its range unless you supply a nonblank `form` for scoring and matching.
 - Changing boundaries can change counts, scores and issue ranges. The locale still controls vocabulary and writing checks. The letter count always covers the original document.
+
+## Skipping inline code
+
+Pass `opaque` ranges to read inline code, product names or placeholders as single words. The grader takes plain text, so your Markdown parser or editor supplies the ranges.
+
+```ts
+import { grade } from 'gt-grader';
+
+const text = 'We utilize parse.utilize() here.';
+const start = text.indexOf('parse');
+const end = text.indexOf(' here');
+
+const { counts, issues } = grade(text, { opaque: [{ start, end }] });
+counts.words; // 4
+issues; // [{ type: 'english.complex', range: { start: 3, end: 10 } }]
+```
+
+Each range has the same low reading cost, whatever it contains. It can't end a sentence, and the grader drops any finding that lies entirely inside it. A finding can still span a range. Letters or digits that touch a range join its word, as in the plural “`id`s”.
+
+- Use nonempty, ordered, nonoverlapping UTF-16 ranges with an exclusive end. Invalid ranges throw.
+- `grade`, `gradeAsync` and `session.update` take the same options. Each `update` replaces all the ranges.
+- `session.apply` moves existing ranges as the text changes. Pass `opaque` with offsets relative to `insert` to mark new text. If you omit it, text typed inside a range joins that range.
+- `counts.letters` and the plugin `text` still cover the original document. An opaque word has the `form` `'\uFFFC'`, and plugins with `scope: 'word'` skip it.
+- A custom segmenter receives a short placeholder in place of each range. The grader maps its spans back to the original text.
+
+Import the `GradeOptions` type from `gt-grader` to type these options.
 
 ## Choosing plugins
 

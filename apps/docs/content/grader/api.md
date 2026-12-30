@@ -34,16 +34,16 @@ const result = grader.grade('The report was quickly reviewed.');
 
 ## TypeScript imports
 
-| Import              | Types                                                                     |
-| ------------------- | ------------------------------------------------------------------------- |
-| `gt-grader`         | `GraderOptions`, `ReadabilityResult`, `GradingSession`, `SessionSnapshot` |
-| `gt-grader/plugins` | `Plugin`, `PluginContext`, `Issue`, `DifficultyOptions`                   |
+| Import              | Types                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| `gt-grader`         | `GradeOptions`, `GraderOptions`, `ReadabilityResult`, `GradingSession`, `SessionSnapshot` |
+| `gt-grader/plugins` | `Plugin`, `PluginContext`, `Issue`, `DifficultyOptions`                                   |
 
 Both paths come with `gt-grader`. If you need more specific annotations, install `@gt-grader/core` for `Counts`, `TextRange`, `GraderScoring`, `SessionOptions`, `Scope`, `SyncPlugin`, `AsyncPlugin` and `BatchPlugin`.
 
 ## Parameters
 
-The grading methods take a single plain text string. Pass all settings to `new Grader(options)`. Import `GraderOptions` from `gt-grader` to type a reusable configuration. TypeScript infers the scoring callbacks from the plugins you select.
+The grading methods take a plain text string and optional [opaque ranges](/grader/api#inline-code). Pass all other settings to `new Grader(options)`. Import `GraderOptions` from `gt-grader` to type a reusable configuration. TypeScript infers the scoring callbacks from the plugins you select.
 
 | Option      | Default         | Purpose                                                                                                |
 | ----------- | --------------- | ------------------------------------------------------------------------------------------------------ |
@@ -53,6 +53,32 @@ The grading methods take a single plain text string. Pass all settings to `new G
 | `scoring`   | Locale default  | Replace sentence scoring, document scoring or both                                                     |
 
 An explicit `plugins` array replaces the defaults. Use `plugins: []` to get a score and counts without findings.
+
+## Inline code
+
+Pass `opaque` ranges to read inline code, product names or placeholders as single words. The grader takes plain text, so your Markdown parser or editor supplies the ranges.
+
+```ts
+import { grade } from 'gt-grader';
+
+const text = 'We utilize parse.utilize() here.';
+const start = text.indexOf('parse');
+const end = text.indexOf(' here');
+
+const { counts, issues } = grade(text, { opaque: [{ start, end }] });
+counts.words; // 4
+issues; // [{ type: 'english.complex', range: { start: 3, end: 10 } }]
+```
+
+Each range has the same low reading cost, whatever it contains. It can't end a sentence, and the grader drops any finding that lies entirely inside it. A finding can still span a range. Letters or digits that touch a range join its word, as in the plural “`id`s”.
+
+- Use nonempty, ordered, nonoverlapping UTF-16 ranges with an exclusive end. Invalid ranges throw.
+- `grade`, `gradeAsync` and `session.update` take the same options. Each `update` replaces all the ranges.
+- `session.apply` moves existing ranges as the text changes. Pass `opaque` with offsets relative to `insert` to mark new text. If you omit it, text typed inside a range joins that range.
+- `counts.letters` and the plugin `text` still cover the original document. An opaque word has the `form` `'\uFFFC'`, and plugins with `scope: 'word'` skip it.
+- A custom segmenter receives a short placeholder in place of each range. The grader maps its spans back to the original text.
+
+Import the `GradeOptions` type from `gt-grader` to type these options.
 
 ## Plugin options
 
@@ -109,14 +135,14 @@ The default score is independent of asynchronous plugins. A custom `scoring.docu
 
 Create one session per document with `grader.createSession(options)`. A session reuses plugin results across edits. See the [working example](/grader/checks#grade-as-you-type).
 
-| Method                                | Behavior                                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `session.update(text)`                | Replace the document and return an immediate snapshot.                                      |
-| `session.apply({ from, to, insert })` | Replace the UTF-16 range `[from, to)` in the current text and return an immediate snapshot. |
-| `session.subscribe(listener)`         | Receive snapshots on edits and as async results arrive. Returns an unsubscribe function.    |
-| `session.retryFailed()`               | Reschedule only failed async inputs and return a snapshot for the same revision.            |
-| `await session.flush()`               | Skip remaining debounce delays and wait for the latest snapshot with no pending work.       |
-| `session.dispose()`                   | Abort outstanding work, clear the cache and remove listeners.                               |
+| Method                                | Behavior                                                                                                                                 |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `session.update(text, options)`       | Replace the document and return an immediate snapshot.                                                                                   |
+| `session.apply({ from, to, insert })` | Replace the UTF-16 range `[from, to)` in the current text and return an immediate snapshot. Accepts [`opaque`](/grader/api#inline-code). |
+| `session.subscribe(listener)`         | Receive snapshots on edits and as async results arrive. Returns an unsubscribe function.                                                 |
+| `session.retryFailed()`               | Reschedule only failed async inputs and return a snapshot for the same revision.                                                         |
+| `await session.flush()`               | Skip remaining debounce delays and wait for the latest snapshot with no pending work.                                                    |
+| `session.dispose()`                   | Abort outstanding work, clear the cache and remove listeners.                                                                            |
 
 Each `SessionSnapshot` contains `revision`, `result`, `pending` and `errors`. The revision advances on edits. Later snapshots for the same revision add findings or errors. `pending` lists async plugin names. If async work fails, inspect `errors` for `{ plugin, message }` entries. Successful findings remain available. To recover after a service interruption, call `session.retryFailed()` and then `await session.flush()`. This preserves successful results and work in progress.
 

@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 
 const graderTypes = [
+  'GradeOptions',
   'GraderOptions',
   'GradingSession',
   'ReadabilityResult',
