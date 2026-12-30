@@ -30,7 +30,9 @@ function termLemma(form: string) {
     return form;
   if (form.endsWith('ies') && termIndex.has(form.slice(0, -3) + 'y'))
     return form.slice(0, -3) + 'y';
-  if (form.endsWith('es') && termIndex.has(form.slice(0, -2)))
+  // Only strip both letters after a stem that takes -es. Otherwise
+  // "writes" and "tortes" would inherit the legal senses of writ and tort.
+  if (/(?:[sxzo]|ch|sh)es$/u.test(form) && termIndex.has(form.slice(0, -2)))
     return form.slice(0, -2);
   return form.slice(0, -1);
 }
