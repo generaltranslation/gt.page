@@ -2,6 +2,13 @@ export type Difficulty = 'hard' | 'veryHard';
 
 /** Half-open UTF-16 offsets in the original text, relative to the current unit. */
 export type TextRange = { readonly start: number; readonly end: number };
+
+export interface GradeOptions {
+  /** Ordered, nonoverlapping ranges to read as one word each, such as inline
+   * code. Their contents add no difficulty, sentence breaks or findings. */
+  readonly opaque: readonly TextRange[];
+}
+
 export type IssueMap<K extends PropertyKey = string> = Record<K, object | null>;
 // Only unprocessed plugin findings carry local names.
 export type QualifiedType = `${string}.${string}`;
@@ -68,7 +75,10 @@ export type Segmenter = ((
 };
 
 /** Validated spans supplied to sentence rules and scoring functions. */
-export type GradedWord = Required<WordSpan>;
+export type GradedWord = Required<WordSpan> & {
+  /** Set on a word read from an `opaque` range. Absent on other words. */
+  opaque?: true;
+};
 
 export interface GradedSentence extends SentenceSpan {
   words: GradedWord[];
@@ -103,23 +113,18 @@ export interface ScoringContext<
 export interface GraderScoring<I extends CoreIssue = CoreIssue> {
   /** Async plugin names needed by document(). Defaults to all of them. */
   dependsOn?: readonly string[];
-  /** Return a finite score from 1 to 18 for each nonempty sentence. */
-  sentence?: (sentence: AnalyzedSentence) => number;
+  /** Return a finite score from 1 to 18 for each nonempty sentence. Offsets
+   * address the supplied text, which is normally the whole document. */
+  sentence?: (sentence: AnalyzedSentence, text: string) => number;
   /** Grade the document once after plugins finish. Skipped for zero words. */
   document?: (context: ScoringContext<I>) => number;
 }
 
-export interface ScoreAdjustments {
-  sentenceCost: number;
-  wordCost(index: number, lengthCost: number): number;
-}
-
-/** Language defaults use the same hooks as the grader and may tune its formula. */
-export interface LanguageScoring extends GraderScoring {
-  adjustments?: (
-    text: string,
-    words: AnalyzedSentence['words']
-  ) => ScoreAdjustments;
+/** Grades and minimum length for flagging a sentence as hard to read. */
+export interface DifficultyOptions {
+  readonly hard: number;
+  readonly veryHard: number;
+  readonly minWords: number;
 }
 
 export type Rule = (
@@ -133,14 +138,17 @@ export interface Language<Kind extends string = string> {
   /** Select each rule's public namespace independently of compilation. */
   readonly ruleNamespace?: (name: string, rule: Rule) => string;
   /** Callbacks safe to run on a fragment with offsets relative to that fragment.
-   * Unlisted rules, compilers and score adjustments need the whole document. */
+   * Unlisted rules, compilers and sentence scorers need the whole document. */
   readonly blockLocal?: readonly (
     | Rule
-    | NonNullable<LanguageScoring['adjustments']>
+    | NonNullable<GraderScoring['sentence']>
     | NonNullable<Language['compileRules']>
   )[];
   readonly normalizeWord?: (token: string, locale: string) => string;
-  readonly scoring?: LanguageScoring;
+  /** Reading grades are language-specific, so core supplies no formula. */
+  readonly scoring?: GraderScoring;
+  /** Enable the default sentence difficulty checks at these grades. */
+  readonly difficulty?: DifficultyOptions;
   readonly rules?: Readonly<Partial<Record<Kind, Rule>>>;
   /** Optionally run the selected rules together. Return undefined to run them separately. */
   readonly compileRules?: (
@@ -310,12 +318,24 @@ export type CanGrade<P extends PluginList> =
     ? true
     : false;
 
+/** Language selection before any per-grader plugin, segmenter or scoring overrides. */
+export interface LocaleResolution {
+  /** Original tag, or null when the caller chose the default. */
+  readonly requested: string | null;
+  /** Canonical tag used by the grader and passed to callbacks. */
+  readonly locale: string;
+  /** Matched configuration's canonical tag. Null means the caller's own scoring is in use. */
+  readonly language: string | null;
+}
+
 export interface CoreOptions<
   Kind extends string = string,
   P extends PluginList = PluginList,
   Default extends QualifiedType = DefaultKinds<Kind>,
 > {
   locale?: string;
+  /** Map additional tags directly to registered language configurations. */
+  localeAliases?: Readonly<Record<string, string>>;
   languages?: readonly Language<Kind>[];
   segmenter?: 'intl' | Segmenter;
   /** Replaces the locale's plugins. An empty list disables all findings. */
@@ -350,9 +370,16 @@ export type SessionSnapshot<I extends CoreIssue = CoreIssue> = {
 };
 
 export type GradingSession<I extends CoreIssue = CoreIssue> = {
-  update(text: string): SessionSnapshot<I>;
+  /** Replace the document and all its opaque ranges. */
+  update(text: string, options?: GradeOptions): SessionSnapshot<I>;
   /** Replace [from, to) in the previous text, using UTF-16 offsets. */
-  apply(edit: { from: number; to: number; insert: string }): SessionSnapshot<I>;
+  apply(edit: {
+    from: number;
+    to: number;
+    insert: string;
+    /** Ranges within insert. Omit to extend a range when typing inside it. */
+    opaque?: readonly TextRange[];
+  }): SessionSnapshot<I>;
   subscribe(listener: (snapshot: SessionSnapshot<I>) => void): () => void;
   /** Retry failed asynchronous checks for the current document. */
   retryFailed(): SessionSnapshot<I>;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { enUS, issueLabels } from '@gt-grader/en';
+import { en } from '@gt-grader/en';
 import {
   normalizeWord,
   segment,
@@ -10,18 +10,16 @@ import {
 const text = 'The photon was detected because the sensor worked.';
 const [sentence]: Sentence[] = segment(text);
 assert.ok(sentence);
-assert.equal(enUS.locale, 'en-US');
-assert.equal(issueLabels['english.passive'], 'Passive voice');
-assert.equal(issueLabels['difficulty.hard'], 'Hard to read');
-assert.deepEqual(enUS.segmenter(text), [sentence]);
+assert.equal(en.locale, 'en');
+assert.deepEqual(en.segmenter(text), [sentence]);
 assert.equal(normalizeWord('CAN’T'), "can't");
 const words: Word[] = sentence.words;
-assert.equal(enUS.scoring.adjustments(text, words).sentenceCost, 3);
-export const issues = enUS.rules.passive(text, sentence);
+assert.equal(Math.round(en.scoring.sentence({ words }, text)), 10);
+assert.deepEqual(en.difficulty, { hard: 10, veryHard: 14, minWords: 12 });
+export const issues = en.rules.passive(text, sentence);
 assert.deepEqual(issues, [{ type: 'english.passive', start: 11, end: 23 }]);
-const type: 'english.passive' = issues[0]!.type;
-assert.equal(issueLabels[type], 'Passive voice');
-const ruleNames = Object.keys(enUS.rules);
+export const type: 'english.passive' = issues[0]!.type;
+const ruleNames = Object.keys(en.rules);
 assert.deepEqual(
   new Set(ruleNames),
   new Set([
@@ -36,20 +34,19 @@ assert.deepEqual(
     'weakVerbUse',
   ])
 );
-for (const [name, rule] of Object.entries(enUS.rules)) {
+for (const [name, rule] of Object.entries(en.rules)) {
   for (const issue of rule(text, sentence)) {
     assert.equal(issue.type, `english.${name}`);
-    assert.ok(issueLabels[issue.type]);
   }
 }
 
 await assert.rejects(
-  // @ts-expect-error The matcher collection is available via enUS.rules.
+  // @ts-expect-error The matcher collection is available via en.rules.
   import('@gt-grader/en/rules'),
   { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' }
 );
 await assert.rejects(
-  // @ts-expect-error The scoring adjustments are available via enUS.scoring.
+  // @ts-expect-error The scoring adjustments are available via en.scoring.
   import('@gt-grader/en/scoring'),
   { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' }
 );

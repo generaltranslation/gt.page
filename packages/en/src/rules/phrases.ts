@@ -1,9 +1,10 @@
 import { ruleTerms } from './words.js';
 import { defineRule, type RulePhrase } from './run.js';
 
-const rulePhrases = new Map<string, RulePhrase[]>();
+type PhraseTable = Map<string, RulePhrase[]>;
 
 function addRulePhrases(
+  table: PhraseTable,
   type: RulePhrase['type'],
   list: string,
   introductory = false
@@ -11,24 +12,28 @@ function addRulePhrases(
   for (const item of list.split('|')) {
     const forms = item.trim().split(/\s+/);
     const first = forms[0]!;
-    const bucket = rulePhrases.get(first) ?? [];
+    const bucket = table.get(first) ?? [];
     // Cached matches are shared with other detectors in the same run.
     bucket.push(
       Object.freeze({ type, forms: Object.freeze(forms), introductory })
     );
     bucket.sort((a, b) => b.forms.length - a.forms.length);
-    rulePhrases.set(first, bucket);
+    table.set(first, bucket);
   }
 }
 
+const sharedPhrases: PhraseTable = new Map();
+
 // These discourse markers have literal readings inside a clause.
 addRulePhrases(
+  sharedPhrases,
   'filler',
   'as a matter of fact | at the end of the day | to be honest',
   true
 );
 
 addRulePhrases(
+  sharedPhrases,
   'filler',
   `
   the fact of the matter is | it goes without saying |
@@ -43,6 +48,7 @@ addRulePhrases(
 );
 
 addRulePhrases(
+  sharedPhrases,
   'qualifier',
   `
   to some extent | to a certain extent | to some degree | in some respects |
@@ -56,6 +62,7 @@ addRulePhrases(
 );
 
 addRulePhrases(
+  sharedPhrases,
   'negativeOrIndirect',
   `
   not without | not unlike | not at all uncommon | not at all unusual |
@@ -69,6 +76,7 @@ addRulePhrases(
 );
 
 addRulePhrases(
+  sharedPhrases,
   'complex',
   `
   a large number of | a great deal of | at the present time | at this point in time |
@@ -85,16 +93,42 @@ addRulePhrases(
   was able to | were able to | make use of | makes use of | made use of | making use of |
   aforementioned | approximately | consequently | currently | furthermore | henceforth |
   heretofore | nevertheless | notwithstanding | numerous | previously | subsequently |
-  sufficient | sufficiently | thereafter | utilization | commencement | termination
+  sufficient | sufficiently | thereafter | commencement | termination
 `
 );
 
-for (const verb of ruleTerms(`
-  ascertain commence demonstrate discontinue endeavor facilitate implement indicate
-  initiate obtain participate procure purchase retain terminate utilize
-`)) {
-  const stem = verb.endsWith('e') ? verb.slice(0, -1) : verb;
-  addRulePhrases('complex', `${verb}|${verb}s|${stem}ed|${stem}ing`);
+function addComplexVerbs(table: PhraseTable, verbs: Iterable<string>) {
+  for (const verb of verbs) {
+    const stem = verb.endsWith('e') ? verb.slice(0, -1) : verb;
+    addRulePhrases(table, 'complex', `${verb}|${verb}s|${stem}ed|${stem}ing`);
+  }
+}
+addComplexVerbs(
+  sharedPhrases,
+  ruleTerms(`
+  ascertain commence demonstrate discontinue facilitate implement indicate
+  initiate obtain participate procure purchase retain terminate
+`)
+);
+
+/** Complex wording to flag in one dialect, in addition to the shared phrases. */
+export interface DialectWording {
+  /** Regular verbs in their base form. Inflected forms are added. */
+  readonly complexVerbs?: readonly string[];
+  readonly complexPhrases?: readonly string[];
+}
+
+export function createPhrases({
+  complexVerbs = [],
+  complexPhrases = [],
+}: DialectWording = {}): PhraseTable {
+  // Copy each list so one dialect cannot change another's.
+  const table: PhraseTable = new Map(
+    Array.from(sharedPhrases, ([first, list]) => [first, [...list]])
+  );
+  addComplexVerbs(table, complexVerbs);
+  for (const phrase of complexPhrases) addRulePhrases(table, 'complex', phrase);
+  return table;
 }
 
 const ruleGradable = ruleTerms(`
@@ -111,10 +145,10 @@ export function isGradable(form: string): boolean {
 
 // Resolve the longest phrases once. A disabled filler check must not turn
 // "generally speaking" into an adverb finding, for example.
-function findPhrases(forms: string[]) {
+function findPhrases(forms: string[], table: PhraseTable) {
   const matches: (RulePhrase | undefined)[] = [];
   for (let i = 0; i < forms.length; i++) {
-    const phrase = rulePhrases
+    const phrase = table
       .get(forms[i]!)
       ?.find(
         ({ forms: pattern, introductory }) =>
@@ -134,7 +168,7 @@ export function phraseDetector<
 >(type: Kind, match?: (forms: string[], i: number) => number) {
   return defineRule(type, (run, report) => {
     const { forms } = run;
-    const phrases = (run.phrases ??= findPhrases(forms));
+    const phrases = (run.phrases ??= findPhrases(forms, run.table));
     for (let i = 0; i < forms.length; i++) {
       const phrase = phrases[i];
       if (phrase) {

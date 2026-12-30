@@ -42,6 +42,7 @@ test('the preview and its isolated worker use the public grader packages offline
   const request: Request = {
     snapshot: {
       text: 'The museum will offer free admission to all visitors on Saturday morning.\nIt was quickly reviewed.',
+      opaque: [],
       runs: [{ start: 0, pos: 1 }],
     },
     settings: {
@@ -89,7 +90,7 @@ test('the preview and its isolated worker use the public grader packages offline
   const packages = runInContext(
     (await workerBlob.text()) +
       `
-    self.onmessage({data: {id: 1, settings: request.settings, text: request.snapshot.text}});
+    self.onmessage({data: {id: 1, settings: request.settings, text: request.snapshot.text, opaque: []}});
     self.onmessage({data: {id: 2, edit: {from: 0, to: 0, insert: '🌲 '}}});
     Object.keys(vendor).sort();
   `,

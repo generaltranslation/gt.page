@@ -56,6 +56,17 @@ test('formatting and case alone cannot make a sentence more technical', () => {
   }
 });
 
+test('writing to a file carries no legal penalty or difficulty warning', () => {
+  const text =
+    'The CLI writes the results to your files so you can review them alongside your code in Git.';
+  const result = grade(text);
+  assert.equal(result.counts.words, 18);
+  assert.equal(result.score, 8);
+  assert.deepEqual(result.issues, []);
+  assert.equal(grade('She writes.').score, 3);
+  assert.equal(grade('The court issued two writs.').score, 8);
+});
+
 test('embedded subjects add a delay before the main verb', () => {
   const nested = 'The map the guide drew showed the path.';
   const direct = 'The guide drew a map of the path.';

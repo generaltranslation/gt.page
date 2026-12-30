@@ -5,6 +5,8 @@ export interface Word {
   start: number;
   end: number;
   form: string;
+  /** The grader sets this on text such as inline code. */
+  opaque?: true;
 }
 
 // Leave the final period available for sentence detection except inside

@@ -56,7 +56,8 @@ Use each issue’s `range` to highlight the exact words with `text.slice(range.s
 | [gt.page](apps/page)         | Document editor, library, Google Docs integration and previews |
 | [gt-grader](packages/grader) | Readability scoring and configurable writing checks            |
 | [@gt-grader/core](packages/core) | Language-independent grading, incremental sessions and plugin APIs |
-| [@gt-grader/en](packages/en) | English segmentation, scoring rules and writing checks         |
+| [@gt-grader/en](packages/en) | Dialect-neutral English segmentation, scoring and writing checks |
+| [@gt-grader/en-us](packages/en-us) | US English configuration and issue labels |
 | [gt.page Docs](apps/docs)    | TanStack Start site for the editor and grader guides           |
 
 ## Contributing
@@ -68,7 +69,7 @@ pnpm check
 pnpm check:package
 ```
 
-`pnpm check` runs lint, formatting, type checks, tests, [readability evaluations](packages/grader/evals/README.md) and production builds. `pnpm check:package` tests offline installs of the three libraries, separately and together, including their JavaScript and TypeScript declarations.
+`pnpm check` runs lint, formatting, type checks, tests, [readability evaluations](packages/grader/evals/README.md) and production builds. `pnpm check:package` tests offline installs of the four libraries, separately and together, including their JavaScript and TypeScript declarations.
 
 <details>
 <summary><strong>Write error messages</strong></summary>
@@ -85,7 +86,7 @@ Run `pnpm check:errors` at the root to check both projects. Each project also ru
 <details>
 <summary><strong>Develop the editor</strong></summary>
 
-`pnpm dev` builds all three libraries before starting Vite. Restart it after editing a library. The editor, customization preview and grading worker use the public `gt-grader` and `gt-grader/plugins` exports. Customize the grader in [grading/analyze.ts](apps/page/src/grading/analyze.ts).
+`pnpm dev` builds all four libraries before starting Vite. Restart it after editing a library. The editor, customization preview and grading worker use the public `gt-grader` and `gt-grader/plugins` exports. Customize the grader in [grading/analyze.ts](apps/page/src/grading/analyze.ts).
 
 Put [Google Docs settings](apps/page/GOOGLE.md) in `apps/page/.env.local`. Run `pnpm build` and `pnpm preview` to [preview the editor](http://localhost:3011/).
 
@@ -109,11 +110,11 @@ Run `pnpm build:docs` and `pnpm preview:docs` to [preview the docs](http://127.0
 
 Run `pnpm --filter gt-grader check` to check the grader alone. The evaluation report goes to `packages/grader/reports/dev.json`.
 
-The [grader](packages/grader/package.json), [core](packages/core/package.json) and [English package](packages/en/package.json) are independently installable and released together. See the [Changesets release guide](.changeset/README.md) for the version policy, local checks and the initial release procedure.
+The [grader](packages/grader/package.json), [core](packages/core/package.json), [English](packages/en/package.json) and [US English](packages/en-us/package.json) packages are independently installable and released together. See the [Changesets release guide](.changeset/README.md) for the version policy, local checks and npm publishing setup.
 
-Run `pnpm bench:grader` to measure median elapsed time and peak process memory on long documents. The [compatibility workflow](.github/workflows/compatibility.yml) exercises packed consumers in Node.js and browser bundles.
+Run `pnpm bench:grader` to measure [warm throughput, cold starts and package sizes](packages/grader/evals/README.md#performance-benchmarks). The command also measures median time, words per second and peak process memory on long documents. Use `pnpm size` for just the bundle and package sizes. Pull requests and releases fail on [large performance regressions](.changeset/README.md#performance-checks). The [compatibility workflow](.github/workflows/compatibility.yml) exercises packed consumers in Node.js and browser bundles.
 
-The grader bundles US English and includes individual checks in `gt-grader/plugins`. Import `Grader` from `@gt-grader/core` to configure your own languages. The `@gt-grader/en` package exports `enUS` and `issueLabels`. Use `enUS.rules` for sentence checks, `enUS.scoring.adjustments` for scoring, and `@gt-grader/en/segmenter` for segmentation alone.
+The grader bundles US English and includes individual checks in `gt-grader/plugins`. Import `Grader` from `@gt-grader/core` to configure your own languages. The `@gt-grader/en-us` package exports `enUS` and `issueLabels`, built on the shared `en` configuration in `@gt-grader/en`. Use `enUS.rules` for sentence checks, `enUS.scoring.sentence` for scoring, and `@gt-grader/en/segmenter` for segmentation alone.
 
 </details>
 

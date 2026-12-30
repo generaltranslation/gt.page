@@ -4,7 +4,7 @@ Run the commands below from `packages/grader`.
 
 `pnpm eval` rebuilds the minified ESM entry point, runs the public cases and writes `reports/dev.json`. The runner checks full output reproducibility by replaying inputs in reverse order. It uses the public function for all counts, grades and findings. It calls the [English workspace package](../../en) from the same checkout for exact sentence spans, since the public API returns only the count.
 
-One row earns one point when **all** its expectations pass. The report gives totals by group, per-row failures with expected and actual values, Git revision, Node version, SHA-256 hashes of the bundle, evaluation code and public corpus, minified bytes and gzip bytes. Throughput is the median of five warm batches of at least 1,000 calls on the primary texts. Compare timings on the same machine under similar load.
+One row earns one point when **all** its expectations pass. The report gives totals by group, per-row failures with expected and actual values, Git revision, Node version, SHA-256 hashes of the bundle, evaluation code and public corpus, and [performance measurements](#performance-benchmarks).
 
 ```sh
 pnpm eval
@@ -13,7 +13,26 @@ cp reports/dev.json /tmp/readability-incumbent.json
 pnpm eval --compare /tmp/readability-incumbent.json
 ```
 
-Comparison reports list IDs gained and lost. The runner rejects a different corpus or benchmark hash. The public hash uses filename order, strips trailing whitespace at each file end and joins files with one newline. Preserve the original JSON string content, including decomposed characters. Invalid data, a build failure or nondeterministic output fails the run. Individual misses stay visible as diagnostics so authors can add hard cases without weakening their labels.
+Comparison reports list IDs gained and lost. A comparison exits with status 1 after saving the report if any previously passing row fails, even when gains offset the loss. Review each loss before accepting a new baseline. A run without `--compare` leaves individual misses visible as diagnostics. The runner rejects a different corpus or benchmark hash. Rerun both builds against the same fixtures and evaluator after either changes. The public hash uses filename order, strips trailing whitespace at each file end and joins files with one newline. Preserve the original JSON string content, including decomposed characters. Invalid data, a build failure or nondeterministic output fails the run.
+
+The public report also breaks down two kinds of checks.
+
+- `rules` counts checked rows and exact spans by qualified type. Only rows that name the rule in `check` contribute. Each matching type and UTF-16 range earns credit once. Extra predictions count as false positives and missed labels count as false negatives. `partial` counts extra predictions overlapping a missed label of the same type. These earn no credit. Precision divides exact matches by predictions and recall divides them by labels. A zero denominator gives `null`.
+- `pairs` counts correct, tied and reversed `harder` comparisons by group. Only a strictly higher score for the harder passage passes.
+
+## Performance benchmarks
+
+Run `pnpm bench:grader` at the workspace root for the full benchmark. `pnpm eval` records the same short-text, startup and size measurements in `reports/dev.json`. With `--compare`, `comparison.performanceDelta` shows the candidate minus the baseline in calls per second, milliseconds and bytes. Positive throughput means faster grading. Positive times and sizes mean more time or bytes. Performance differences are diagnostic and do not affect case scores or the exit status.
+
+| Measurement    | Method                                                                                                                                                                                                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Warm grading   | After two warmup batches, run 21 timed batches. Each batch grades all primary public texts in order, repeating complete passes until it includes at least 1,000 calls. `callsPerSecond` uses the median batch duration. `warm.batchMs` reports median and p95 for a whole batch.                                                |
+| Cold start     | In each of 21 fresh Node processes, dynamically import `gt-grader` and call `grade` once on the same ten-word sample. `coldStart` reports median and p95 for import, first grade and their combined time. `processToResultMs` also includes Node startup through the first result. Each total is timed within a single process. |
+| JavaScript     | `jsBytes` and `gzipBytes` measure the built main entry and its level-9 gzip size. `plugins` measures the separate plugin entry.                                                                                                                                                                                                 |
+| Distribution   | `packages` gives each of the four libraries’ compressed tarball bytes and the sum of its unpacked file lengths, including types and documentation. `pnpm pack --ignore-scripts` uses the existing build and system `tar` streams the contents. The bundled grader installs independently.                                       |
+| Long documents | `pnpm bench:grader` also grades 10,000, 100,000 and 500,000 words in separate processes. Each reports median time over five warmed calls, words per second and peak process memory including input and results.                                                                                                                 |
+
+The cold processes disable Node's compile cache and clear `NODE_OPTIONS`. Each first result must match the parent grader. Timings exclude installation, download and process shutdown. The operating system may cache files. Percentiles use nearest rank. Compare repeated runs on the same machine with the same Node and pnpm versions under similar load. Use `pnpm size` to skip timings or `pnpm bench:sessions` at the workspace root to measure edits. Blind qualification skips the public benchmarks.
 
 ## Writing cases
 
@@ -27,7 +46,7 @@ Add one UTF-8 JSON object per line to a `.jsonl` file directly in [dev/](dev). A
 ```
 
 - `letters`, `words` and `sentences` check nonnegative integer totals. `segments` checks exact strings in order, including trailing punctuation and closing quotes.
-- Supply `check` and `issues` together. Expect every occurrence for the listed types, including overlapping issues. Omit unrelated types. Use an empty array for a negative control. `match` is an exact substring in the original text. `occurrence` counts nonoverlapping literal matches from one and defaults to the first. The evaluator converts these to half-open UTF-16 ranges and compares all checked types and positions.
+- Supply `check` and `issues` together. Expect every occurrence for the listed types, including overlapping issues. Omit unrelated types. Use an empty array for a negative control. `match` is an exact substring in the original text. `occurrence` counts nonoverlapping literal matches from one and defaults to the first. The evaluator converts these to half-open UTF-16 ranges. It expects the `difficulty.` prefix for `hard` and `veryHard` and the `english.` prefix for the other checks.
 - `equivalent` requires identical word, letter and sentence counts and an identical score. Offsets may legitimately change.
 - `harder` requires a strictly higher integer score than `text`. A tie fails. A rewrite should keep the meaning close enough for a reader to compare the two.
 
@@ -49,6 +68,8 @@ Of the original 255 cases, seven came from a reviewer and agents wrote the rest 
 | [word-review-en-us.jsonl](dev/word-review-en-us.jsonl)       | 14 original cases by the prose challenge author on degrees, format characters, scientific notation, fractions, versions and web addresses.               |
 | [boundary-audit-en-us.jsonl](dev/boundary-audit-en-us.jsonl) | 14 original cases in seven contrasts about names, quoted commands, place modifiers and sentence starts.                                                  |
 | [token-audit-en-us.jsonl](dev/token-audit-en-us.jsonl)       | 14 original cases in seven contrasts about exponents, URLs, email, numeric ranges, stylized names and possessive speakers.                               |
+| [difficulty-en-us.jsonl](dev/difficulty-en-us.jsonl)         | 10 original cases covering the 12-word minimum, both difficulty thresholds, repeated sentences and UTF-16 offsets.                                       |
+| [term-senses-en-us.jsonl](dev/term-senses-en-us.jsonl)       | Six original sentences contrasting software instructions with legal, publishing and clinical uses.                                                       |
 
 The author of the 34 rewrite pairs also wrote the remaining 36 cases in `round-two-en-us.jsonl` as punctuation contrasts, Unicode variants and scoped usage checks. All 70 cases are original and available for reuse with the repository. They assume a general US audience and await human review. Notes give the intended readings where context matters.
 
@@ -59,6 +80,10 @@ Record authorship, reuse terms, transformations, reviewer status and reasons for
 The segmentation review preserves examples whose predictions were already known. Challenge authors inspected the source, then fixed their own paired labels before scoring. These examples are available for reuse with the repository, pending human review. Notes identify intended readings of ambiguous names, quotations and punctuation.
 
 The same two agents wrote the audit sets after reading the first candidate. The token cases draw on earlier exploratory probes. The authors pinned the new labels before running the comparison. Both files are available for reuse with the repository and await human review.
+
+An independent challenge agent wrote the difficulty cases for reuse with the repository. The agent derived the labels from the documented formula and warning policy before running the grader. Pairs vary length from 11 to 12 words and bracket the rounded score thresholds with 9, 10, 13 and 14. The mixed passage uses both composed and decomposed accents. These checks test the warning policy. They await human review for reading difficulty.
+
+The same agent wrote the term contrasts for reuse with the repository after reading the reported classification errors. The labels assume the specialist cost applies to court writs, a typed manuscript and intensive care. All six examples are long enough for a warning and use simple surrounding prose so that this cost can change the outcome. The agent set the expected spans before grading. The examples await human review.
 
 ## Blind evaluation
 

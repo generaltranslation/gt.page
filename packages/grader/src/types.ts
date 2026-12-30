@@ -1,4 +1,4 @@
-import type { enUS } from '@gt-grader/en';
+import type { enUS } from '@gt-grader/en-us';
 import type {
   CoreOptions,
   CoreResult,

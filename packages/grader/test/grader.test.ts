@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Grader, grade } from 'gt-grader';
-import { enUS, issueLabels } from '@gt-grader/en';
+import { enUS, issueLabels } from '@gt-grader/en-us';
 import { Grader as CoreGrader, type SyncPlugin } from '@gt-grader/core';
 import {
   adverb,
@@ -213,7 +213,11 @@ test('core and the bundled grader preserve the issue types and registration orde
     scope: 'document',
     run: ({ range }) => [{ type: 'hit', range }],
   });
-  const options = { locale: 'de-de', plugins: [first, second] };
+  const options = {
+    locale: 'de-de',
+    plugins: [first, second],
+    scoring: { sentence: () => 7 },
+  };
   const text = 'Etwas '.repeat(90).trim();
   const result = new Grader(options).grade(text);
   assert.deepEqual(result, new CoreGrader(options).grade(text));
@@ -221,7 +225,7 @@ test('core and the bundled grader preserve the issue types and registration orde
     ({ type }) => type
   );
   assert.deepEqual(names, ['first.hit', 'second.hit']);
-  assert.equal(result.score, new Grader({ locale: 'de-DE' }).grade(text).score);
+  assert.equal(result.score, 7);
 });
 
 test('an omitted phrase or degree check cannot expose a new adverb', () => {

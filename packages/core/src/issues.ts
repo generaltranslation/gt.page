@@ -1,4 +1,4 @@
-import { classifyDifficulty, defaultDifficulty } from './difficulty.js';
+import { classifyDifficulty } from './difficulty.js';
 import { errorMessage } from './errors.js';
 import { validRange } from './range.js';
 import type {
@@ -26,17 +26,18 @@ export type LocalPlugin = (analysis: Analysis) => Iterable<CoreIssue>;
 
 /** A locale can run all its sentence rules over a shared set of token runs. */
 function localePlugins(language?: Language): LocalPlugin[] {
-  const plugins: LocalPlugin[] = [
-    ({ sentences }) => {
+  const plugins: LocalPlugin[] = [];
+  const difficulty = language?.difficulty;
+  if (difficulty)
+    plugins.push(({ sentences }) => {
       const issues: CoreIssue[] = [];
       for (const { start, end, score, words } of sentences) {
-        const type = classifyDifficulty(score, words.length, defaultDifficulty);
+        const type = classifyDifficulty(score, words.length, difficulty);
         if (type)
           issues.push({ type: `difficulty.${type}`, range: { start, end } });
       }
       return issues;
-    },
-  ];
+    });
   if (!language?.rules) return plugins;
   const rules = new Map(Object.entries(language.rules) as [string, Rule][]);
   if (!rules.size) return plugins;

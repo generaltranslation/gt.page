@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { enUS } from '@gt-grader/en';
+import { enUS } from '@gt-grader/en-us';
 import { segment } from '@gt-grader/en/segmenter';
 import { Grader, grade } from 'gt-grader';
 import { Grader as CoreGrader, defineLanguage } from '@gt-grader/core';
@@ -56,7 +56,11 @@ test('the English package and grader agree on words, sentences and original rang
 test('the locale chooses English scoring and usage even when callers supply the splitter', () => {
   const text = 'The photon was quickly detected.';
   const english = new Grader({ segmenter: segment }).grade(text);
-  const other = new Grader({ locale: 'fr', segmenter: segment }).grade(text);
+  const other = new Grader({
+    locale: 'fr',
+    segmenter: segment,
+    scoring: { sentence: () => 1 },
+  }).grade(text);
   assert.equal(other.counts.words, english.counts.words);
   assert.equal(other.counts.sentences, english.counts.sentences);
   assert.ok(english.score > other.score);

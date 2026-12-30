@@ -34,25 +34,52 @@ const result = grader.grade('The report was quickly reviewed.');
 
 ## TypeScript imports
 
-| Import              | Types                                                                     |
-| ------------------- | ------------------------------------------------------------------------- |
-| `gt-grader`         | `GraderOptions`, `ReadabilityResult`, `GradingSession`, `SessionSnapshot` |
-| `gt-grader/plugins` | `Plugin`, `PluginContext`, `Issue`, `DifficultyOptions`                   |
+| Import              | Types                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `gt-grader`         | `GradeOptions`, `GraderOptions`, `LocaleResolution`, `ReadabilityResult`, `GradingSession`, `SessionSnapshot` |
+| `gt-grader/plugins` | `Plugin`, `PluginContext`, `Issue`, `DifficultyOptions`                                                       |
 
 Both paths come with `gt-grader`. If you need more specific annotations, install `@gt-grader/core` for `Counts`, `TextRange`, `GraderScoring`, `SessionOptions`, `Scope`, `SyncPlugin`, `AsyncPlugin` and `BatchPlugin`.
 
 ## Parameters
 
-The grading methods take a single plain text string. Pass all settings to `new Grader(options)`. Import `GraderOptions` from `gt-grader` to type a reusable configuration. TypeScript infers the scoring callbacks from the plugins you select.
+The grading methods take a plain text string and optional [opaque ranges](/grader/api#inline-code). Pass all other settings to `new Grader(options)`. Import `GraderOptions` from `gt-grader` to type a reusable configuration. TypeScript infers the scoring callbacks from the plugins you select.
 
-| Option      | Default         | Purpose                                                                                                |
-| ----------- | --------------- | ------------------------------------------------------------------------------------------------------ |
-| `locale`    | `'en-US'`       | Input language                                                                                         |
-| `segmenter` | Locale default  | Word and sentence boundaries                                                                           |
-| `plugins`   | Locale defaults | [Select plugins](/grader/checks#select-checks) or [write your own](/grader/checks#add-a-custom-plugin) |
-| `scoring`   | Locale default  | Replace sentence scoring, document scoring or both                                                     |
+| Option          | Default         | Purpose                                                                                                |
+| --------------- | --------------- | ------------------------------------------------------------------------------------------------------ |
+| `locale`        | `'en-US'`       | Input language                                                                                         |
+| `localeAliases` | None            | Map additional tags to [configured languages](/grader/api#languages)                                   |
+| `segmenter`     | Locale default  | Word and sentence boundaries                                                                           |
+| `plugins`       | Locale defaults | [Select plugins](/grader/checks#select-checks) or [write your own](/grader/checks#add-a-custom-plugin) |
+| `scoring`       | Locale default  | Replace sentence scoring, document scoring or both                                                     |
 
 An explicit `plugins` array replaces the defaults. Use `plugins: []` to get a score and counts without findings.
+
+## Inline code
+
+Pass `opaque` ranges to read inline code, product names or placeholders as single words. The grader takes plain text, so your Markdown parser or editor supplies the ranges.
+
+```ts
+import { grade } from 'gt-grader';
+
+const text = 'We utilize parse.utilize() here.';
+const start = text.indexOf('parse');
+const end = text.indexOf(' here');
+
+const { counts, issues } = grade(text, { opaque: [{ start, end }] });
+counts.words; // 4
+issues; // [{ type: 'english.complex', range: { start: 3, end: 10 } }]
+```
+
+Each range has the same low reading cost, whatever it contains. It can't end a sentence, and the grader drops any finding that lies entirely inside it. A finding can still span a range. Letters or digits that touch a range join its word, as in the plural “`id`s”.
+
+- Use nonempty, ordered, nonoverlapping UTF-16 ranges with an exclusive end. Invalid ranges throw.
+- `grade`, `gradeAsync` and `session.update` take the same options. Each `update` replaces all the ranges.
+- `session.apply` moves existing ranges as the text changes. Pass `opaque` with offsets relative to `insert` to mark new text. If you omit it, text typed inside a range joins that range.
+- `counts.letters` and the plugin `text` still cover the original document. Words from these ranges have `opaque: true`, and plugins with `scope: 'word'` skip them.
+- A custom segmenter receives a short placeholder in place of each range. The grader maps its spans back to the original text.
+
+Import the `GradeOptions` type from `gt-grader` to type these options.
 
 ## Plugin options
 
@@ -75,7 +102,7 @@ An async plugin can supply `batchSize` and `runBatch({ texts, locale, signal })`
 
 The grader shares sentence scores with plugins and validates and sorts findings before calling the document scorer. The scorer can use these findings without rerunning any plugins.
 
-- `scoring.sentence(sentence)` receives `start`, `end` and a `words` array. Each word includes its original offsets and normalized `form`. You can supply a sentence scorer alone and keep the default word-weighted document average.
+- `scoring.sentence(sentence, text)` receives `start`, `end` and a `words` array, followed by the document text. Each word includes its original offsets and normalized `form`. You can supply a sentence scorer alone and keep the default word-weighted document average.
 - `scoring.document(context)` receives `text`, `locale`, `counts`, `sentences` and the `issues` array from the plugins it depends on. Use `context.counts.sentences` for the total and `context.sentences` for the array of sentences with their unrounded scores. The default formula ignores issues.
 
 Both functions return finite numbers from 1 to 18. The grader rounds the document score once. For text without words, the grader returns 0 without calling the scoring functions. Plugins can still report issues.
@@ -109,14 +136,14 @@ The default score is independent of asynchronous plugins. A custom `scoring.docu
 
 Create one session per document with `grader.createSession(options)`. A session reuses plugin results across edits. See the [working example](/grader/checks#grade-as-you-type).
 
-| Method                                | Behavior                                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `session.update(text)`                | Replace the document and return an immediate snapshot.                                      |
-| `session.apply({ from, to, insert })` | Replace the UTF-16 range `[from, to)` in the current text and return an immediate snapshot. |
-| `session.subscribe(listener)`         | Receive snapshots on edits and as async results arrive. Returns an unsubscribe function.    |
-| `session.retryFailed()`               | Reschedule only failed async inputs and return a snapshot for the same revision.            |
-| `await session.flush()`               | Skip remaining debounce delays and wait for the latest snapshot with no pending work.       |
-| `session.dispose()`                   | Abort outstanding work, clear the cache and remove listeners.                               |
+| Method                                | Behavior                                                                                                                                 |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `session.update(text, options)`       | Replace the document and return an immediate snapshot.                                                                                   |
+| `session.apply({ from, to, insert })` | Replace the UTF-16 range `[from, to)` in the current text and return an immediate snapshot. Accepts [`opaque`](/grader/api#inline-code). |
+| `session.subscribe(listener)`         | Receive snapshots on edits and as async results arrive. Returns an unsubscribe function.                                                 |
+| `session.retryFailed()`               | Reschedule only failed async inputs and return a snapshot for the same revision.                                                         |
+| `await session.flush()`               | Skip remaining debounce delays and wait for the latest snapshot with no pending work.                                                    |
+| `session.dispose()`                   | Abort outstanding work, clear the cache and remove listeners.                                                                            |
 
 Each `SessionSnapshot` contains `revision`, `result`, `pending` and `errors`. The revision advances on edits. Later snapshots for the same revision add findings or errors. `pending` lists async plugin names. If async work fails, inspect `errors` for `{ plugin, message }` entries. Successful findings remain available. To recover after a service interruption, call `session.retryFailed()` and then `await session.flush()`. This preserves successful results and work in progress.
 
@@ -128,23 +155,38 @@ Choose `concurrency` to limit simultaneous requests across plugins (default 4). 
 
 ## Languages
 
-`gt-grader` includes only US English. The default `en-US` and equivalent spellings such as `EN-us` select the same configuration. Other tags, including `en` and `en-GB`, use native word and sentence boundaries, structural scoring and the two sentence difficulty checks.
+`gt-grader` includes only US English. The default `en-US`, equivalent spellings such as `EN-us` and plain `en` select the same configuration. For any other tag, including `en-GB`, the constructor throws unless you supply `scoring.sentence`. With your own formula, the grader uses native word and sentence boundaries and only the plugins you list.
 
-The `Grader` from `@gt-grader/core` accepts an additional `languages` option. Pass an array of language configurations. Each grader uses the first configuration by default. An explicit `locale` selects an exact canonical tag. With no configurations, core uses native segmentation and structural scoring.
+Read `grader.localeResolution` to see which configuration a grader selected. The frozen object records the original `requested` tag (or `null` when omitted), the canonical `locale` used by callbacks and the matched `language` tag. If no configuration matched and the grader relies on your own formula, `language` is `null`.
 
-For direct access to `enUS` and its components, run `npm install @gt-grader/core @gt-grader/en`. Use matching versions of both packages.
+Use `localeAliases` to grade other tags as US English. Alias keys must be unique after canonicalization. Each must point directly to a registered locale and leave registered tags unchanged.
 
 ```ts
-import { enUS } from '@gt-grader/en';
+import { Grader } from 'gt-grader';
+
+const grader = new Grader({
+  locale: 'en-CA',
+  localeAliases: { 'en-CA': 'en-US' },
+});
+grader.localeResolution;
+// { requested: 'en-CA', locale: 'en-US', language: 'en-US' }
+```
+
+The `Grader` from `@gt-grader/core` accepts an additional `languages` option. Pass an array of language configurations. Each grader uses the first configuration by default. An explicit `locale` selects an exact canonical tag. With no matching configuration, core uses native segmentation and requires your own `scoring.sentence`.
+
+For direct access to `enUS` and its components, run `npm install @gt-grader/core @gt-grader/en-us`. Use matching versions of both packages.
+
+```ts
+import { enUS } from '@gt-grader/en-us';
 import { Grader } from '@gt-grader/core';
 
 const grader = new Grader({ languages: [enUS] });
 grader.grade('The letter was written by Sam.');
 ```
 
-Use `defineLanguage` from `@gt-grader/core` to combine a locale tag with a segmenter, word normalization, scoring functions and named sentence rules. Language configurations use the same `scoring.sentence(sentence)` and `scoring.document(context)` callbacks as the grader. Separate locales can share any of these functions. Custom rule names must be nonblank and contain no dots. The default checks reserve the full codes `difficulty.hard` and `difficulty.veryHard`. A rule named `hard` can emit `language.hard`. A new rule named `probe` produces `language.probe`. When you extend `enUS` with `{ ...enUS, rules: { ...enUS.rules, probe } }`, the original rules retain their `english.` prefix.
+Use `defineLanguage` from `@gt-grader/core` to combine a locale tag with a segmenter, word normalization, scoring functions and named sentence rules. Language configurations use the same `scoring.sentence(sentence, text)` and `scoring.document(context)` callbacks as the grader. Set `difficulty` to `{ hard, veryHard, minWords }` to enable the default sentence difficulty checks. Separate locales can share any of these functions. Custom rule names must be nonblank and contain no dots. The default checks reserve the full codes `difficulty.hard` and `difficulty.veryHard`. A rule named `hard` can emit `language.hard`. A new rule named `probe` produces `language.probe`. When you extend `enUS` with `{ ...enUS, rules: { ...enUS.rules, probe } }`, the original rules retain their `english.` prefix.
 
-Access English rules through `enUS.rules`, for example `enUS.rules.passive`. The English scoring adjustments are available as `enUS.scoring.adjustments`. For word and sentence boundaries alone, import `segment`, `normalizeWord` and the `Sentence` and `Word` types from `@gt-grader/en/segmenter`.
+Access English rules through `enUS.rules`, for example `enUS.rules.passive`. The English formula is available as `enUS.scoring.sentence`. To support another dialect of English, use `defineEnglish` from `@gt-grader/en`. For word and sentence boundaries alone, import `segment`, `normalizeWord` and the `Sentence` and `Word` types from `@gt-grader/en/segmenter`.
 
 Import the `Segmenter`, `SentenceSpan` and `WordSpan` types from `@gt-grader/core` to write a custom splitter. A splitter receives text and a locale and returns an iterable of sentence spans. Each sentence includes its start and end offsets and an iterable of word spans. If the splitter can process lines independently, use `defineSegmenter` from the same package to enable incremental segmentation.
 
@@ -167,7 +209,7 @@ Each custom plugin returns a local type. The grader prefixes it with the plugin 
 For built-in issues, use the full type, such as `english.passive` or `difficulty.hard`, to look up the display name in `issueLabels`.
 
 ```ts
-import { issueLabels } from '@gt-grader/en';
+import { issueLabels } from '@gt-grader/en-us';
 import { grade } from 'gt-grader';
 
 for (const issue of grade('The letter was written by Sam.').issues) {
@@ -177,6 +219,6 @@ for (const issue of grade('The letter was written by Sam.').issues) {
 
 ## Version compatibility
 
-Patch releases keep the public imports, issue codes, result fields and UTF-16 offset conventions stable. Fixes can change individual matches or scores. During 0.x, intentional scoring or threshold changes and breaking API changes require at least a minor release with migration notes. For reproducible results, pin both the package and runtime versions, including ICU data for native segmentation.
+From 0.1.0, patch releases keep the public imports, issue codes, result fields and UTF-16 offset conventions stable. Fixes can change individual matches or scores. Until then, any 0.0.x release can break compatibility, with migration notes in the changelog. During later 0.x versions, intentional scoring or threshold changes and breaking API changes require at least a minor release with migration notes. For reproducible results, pin both the package and runtime versions, including ICU data for native segmentation.
 
 Default scores are estimates of relative difficulty. They have no established correspondence to US school grades or reader comprehension.
