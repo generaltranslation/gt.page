@@ -7,6 +7,7 @@ import { negativeOrIndirect } from './rules/negativeOrIndirect.js';
 import { passive } from './rules/passive.js';
 import { qualifier } from './rules/qualifier.js';
 import { weakVerbUse } from './rules/weakVerbUse.js';
+import { createPhrases, type DialectWording } from './rules/phrases.js';
 import {
   runRules,
   type RuleSentence,
@@ -36,31 +37,40 @@ type Matchers = {
   ) => { type: `english.${K}`; start: number; end: number }[];
 };
 
-export const englishRules = Object.freeze(
-  Object.fromEntries(
-    Object.values(definitions).map(({ type, detect }) => {
-      const checks = [{ type: `english.${type}` as const, detect }];
-      return [
-        type,
-        (text: string, sentence: RuleSentence) =>
-          runRules(text, sentence, checks),
-      ];
-    })
-  )
-) as Matchers;
+/** Build the matchers for one dialect. Only the phrase lists differ. */
+export function createRules(wording?: DialectWording) {
+  const phrases = createPhrases(wording);
+  const rules = Object.freeze(
+    Object.fromEntries(
+      Object.values(definitions).map(({ type, detect }) => {
+        const checks = [{ type: `english.${type}` as const, detect }];
+        return [
+          type,
+          (text: string, sentence: RuleSentence) =>
+            runRules(text, sentence, checks, phrases),
+        ];
+      })
+    )
+  ) as Matchers;
 
-export function isEnglishRule(name: string, rule: unknown): name is RuleType {
-  return (
-    Object.hasOwn(englishRules, name) && englishRules[name as RuleType] === rule
-  );
-}
-
-export const compileRules = (selected: ReadonlyMap<string, unknown>) => {
-  const checks: RuleDefinition<RuleType>[] = [];
-  for (const [name, check] of selected) {
-    if (!isEnglishRule(name, check)) return;
-    checks.push(definitions[name]);
+  function isEnglishRule(name: string, rule: unknown): name is RuleType {
+    return Object.hasOwn(rules, name) && rules[name as RuleType] === rule;
   }
-  return (text: string, sentence: RuleSentence) =>
-    runRules(text, sentence, checks);
-};
+
+  return {
+    rules,
+    // Extensions can mix original and custom rules even without compileRules.
+    ruleNamespace(name: string, rule: unknown): 'english' | 'language' {
+      return isEnglishRule(name, rule) ? 'english' : 'language';
+    },
+    compileRules(selected: ReadonlyMap<string, unknown>) {
+      const checks: RuleDefinition<RuleType>[] = [];
+      for (const [name, check] of selected) {
+        if (!isEnglishRule(name, check)) return;
+        checks.push(definitions[name]);
+      }
+      return (text: string, sentence: RuleSentence) =>
+        runRules(text, sentence, checks, phrases);
+    },
+  };
+}

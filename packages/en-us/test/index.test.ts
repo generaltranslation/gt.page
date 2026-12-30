@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { en } from '@gt-grader/en';
 import { enUS, issueLabels } from '@gt-grader/en-us';
+import { subjectTerms } from '../../en/dist/vocabulary.js';
+import { americanTerms } from '../src/terms.ts';
 
 test('US English extends the shared configuration with its own tag', () => {
   assert.equal(en.locale, 'en');
@@ -28,4 +30,27 @@ test('every built-in check has a US English label', () => {
       ...Object.keys(en.rules).map((name) => 'english.' + name),
     ].sort()
   );
+});
+
+test('American words count only in US English', () => {
+  const text = 'We utilize the photon polarization.';
+  const [sentence] = en.segmenter(text);
+  assert.deepEqual(en.rules.complex(text, sentence), []);
+  assert.deepEqual(enUS.rules.complex(text, sentence), [
+    { type: 'english.complex', start: 3, end: 10 },
+  ]);
+  const shape = 'The trapezoid is blue.';
+  const [other] = en.segmenter(shape);
+  assert.ok(
+    enUS.scoring.sentence(other, shape) > en.scoring.sentence(other, shape)
+  );
+});
+
+test('the shared vocabulary does not repeat an American term', () => {
+  const shared = new Set(
+    subjectTerms().flatMap((s) => Object.values(s).flat())
+  );
+  for (const terms of Object.values(americanTerms))
+    for (const word of Object.values(terms).flat())
+      assert.ok(!shared.has(word), word);
 });

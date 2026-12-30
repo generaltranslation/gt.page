@@ -1,5 +1,5 @@
 // Bundle only the matchers here, keeping segmentation and scoring out.
-import { difficulty, englishRules } from '../../en-us/src/checks.js';
+import { difficulty, rules } from '../../en-us/src/checks.js';
 import {
   sentenceDifficulty as difficultyPlugin,
   type DifficultyOptions as Thresholds,
@@ -25,7 +25,7 @@ export function sentenceDifficulty({
 }
 
 function englishPlugin<Kind extends RuleType>(name: Kind) {
-  const rule = englishRules[name];
+  const rule = rules[name];
   return () =>
     Object.freeze({
       name,

@@ -36,7 +36,7 @@ Use `grade(text)` for the defaults. To customize grading, pass `locale`, `segmen
 | `gt-grader/plugins`       | `definePlugin`, `passages`, defaults, factories and the `Plugin`, `PluginContext`, `Issue` and `DifficultyOptions` types |
 | `@gt-grader/core`         | Language-independent `Grader`, `defineLanguage`, `defineSegmenter` and custom plugin APIs                                |
 | `@gt-grader/en-us`        | The `enUS` configuration and `issueLabels`                                                                               |
-| `@gt-grader/en`           | The dialect-neutral `en` configuration                                                                                   |
+| `@gt-grader/en`           | The dialect-neutral `en` and `defineEnglish`                                                                             |
 | `@gt-grader/en/segmenter` | English `segment`, `normalizeWord` and the `Sentence` and `Word` types                                                   |
 
 The first two imports come with `gt-grader`. Install the scoped packages separately to use their APIs. For explicit annotations, `@gt-grader/core` also exports `Counts`, `TextRange`, `GraderScoring`, `SessionOptions`, `Scope`, `SyncPlugin`, `AsyncPlugin` and `BatchPlugin`.
@@ -406,7 +406,7 @@ For another locale, define a configuration in your application and pass it in `l
 - `scoring.sentence(sentence, text)` grades each sentence. A language needs one unless the grader supplies it. `scoring.document(context)` optionally replaces the average weighted by word count and receives the scored sentences and validated issues. These two callbacks follow the same contract as the [grader’s scoring functions](#scoring-a-document-from-its-issues). A grader can override either language callback independently.
 - `difficulty` sets the `hard`, `veryHard` and `minWords` thresholds for the default sentence difficulty checks. Omit it to leave them off.
 
-To support another region of English, extend `en` from `@gt-grader/en`, for example `defineLanguage({ ...en, locale: 'en-GB' })`. Its formula has only been evaluated on US English.
+To support another dialect of English, use `defineEnglish` from `@gt-grader/en` to add its words to the shared configuration. Its formula has only been evaluated on US English.
 
 ### Display language
 

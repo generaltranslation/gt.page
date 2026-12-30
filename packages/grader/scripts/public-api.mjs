@@ -61,7 +61,10 @@ const api = {
     '.': { runtime: ['enUS', 'issueLabels'], types: ['Sentence', 'Word'] },
   },
   '@gt-grader/en': {
-    '.': { runtime: ['en'], types: [] },
+    '.': {
+      runtime: ['defineEnglish', 'en'],
+      types: ['Dialect', 'DialectTerms', 'DialectWording'],
+    },
     './segmenter': {
       runtime: ['normalizeWord', 'segment'],
       types: ['Sentence', 'Word'],

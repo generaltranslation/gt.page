@@ -19,6 +19,8 @@ interface RuleRun {
   words: RuleSentence['words'];
   first: number;
   forms: string[];
+  /** The dialect's phrases, indexed by first word. */
+  table: Map<string, RulePhrase[]>;
   phrases?: (RulePhrase | undefined)[];
 }
 
@@ -66,7 +68,8 @@ function isLiteral(text: string, { start, end, form }: Readonly<Word>) {
 export function runRules<Kind extends string>(
   text: string,
   { words }: RuleSentence,
-  checks: readonly RuleDefinition<Kind>[]
+  checks: readonly RuleDefinition<Kind>[],
+  table: RuleRun['table']
 ) {
   const issues: Match<Kind>[] = [];
   // Punctuation can end a phrase but cannot join two unrelated words.
@@ -82,7 +85,7 @@ export function runRules<Kind extends string>(
       previous = word;
       i++;
     }
-    const run: RuleRun = { text, words, first, forms };
+    const run: RuleRun = { text, words, first, forms, table };
     for (const { type, detect } of checks) {
       detect(run, (start, end, offset) => {
         const head = words[first + start]!;

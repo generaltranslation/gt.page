@@ -6,13 +6,13 @@ Use English text analysis on its own or through `gt-grader`. Both entry points s
 npm install @gt-grader/en
 ```
 
-This package is dialect-neutral. For US English, use [`@gt-grader/en-us`](https://www.npmjs.com/package/@gt-grader/en-us), which extends it with the `en-US` tag and issue labels. The `gt-grader` package bundles US English.
+This package is dialect-neutral. For US English, use [`@gt-grader/en-us`](https://www.npmjs.com/package/@gt-grader/en-us), which adds American words, the `en-US` tag and issue labels. The `gt-grader` package bundles US English.
 
 ## Public imports
 
 | Import                    | Exports                                                        |
 | ------------------------- | -------------------------------------------------------------- |
-| `@gt-grader/en`           | `en`                                                           |
+| `@gt-grader/en`           | `en`, `defineEnglish` and the `Dialect` types                  |
 | `@gt-grader/en/segmenter` | `segment`, `normalizeWord` and the `Sentence` and `Word` types |
 
 ## Segment English text
@@ -31,17 +31,32 @@ Run `npm install @gt-grader/core @gt-grader/en` to use the two packages together
 
 ```ts
 import { en } from '@gt-grader/en';
-import { Grader, defineLanguage } from '@gt-grader/core';
+import { Grader } from '@gt-grader/core';
 
 const grader = new Grader({ languages: [en] });
 const { issues } = grader.grade('It was quickly reviewed.');
 issues.map(({ type }) => type); // ['english.passive', 'english.adverb']
-
-// Give a region its own tag and change only what differs.
-const enGB = defineLanguage({ ...en, locale: 'en-GB' });
 ```
 
-The formula and checks have only been evaluated on US English. Some word lists hold only US spellings, such as “utilize” and “endeavor.”
+## Define a dialect
+
+`en` flags and scores only words that dialects share. Its grammar rules recognize spellings from any of them, such as “learned” and “learnt.” Use `defineEnglish` to add a dialect’s own words.
+
+```ts
+import { defineEnglish } from '@gt-grader/en';
+
+const enGB = defineEnglish({
+  locale: 'en-GB',
+  complexVerbs: ['utilise', 'endeavour'],
+  complexPhrases: ['utilisation'],
+  terms: { aviation: { specialist: ['aerofoil'] } },
+});
+```
+
+- `complexVerbs` lists regular verbs to flag as complex wording, with their inflected forms. `complexPhrases` lists other words and phrases.
+- `terms` adds subject vocabulary. A `specialist` term always raises the grade. An `ambiguous` word counts only near other words from its subject, and a `context` word only supplies that evidence.
+
+The formula and checks have only been evaluated on US English.
 
 If you extend `en` with `{ ...en, rules: { ...en.rules, probe } }`, the original English checks still produce `english.*` findings. Your new check produces `language.probe`.
 

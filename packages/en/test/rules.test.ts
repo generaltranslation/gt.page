@@ -10,7 +10,7 @@ test('each English rule returns its qualified issue type and source spans', () =
     weakVerbUse: ['ran quickly'],
     qualifier: ['probably'],
     filler: ['Basically'],
-    complex: ['utilize'],
+    complex: ['terminate'],
     negativeOrIndirect: ['not uncommon'],
     intensifier: ['very'],
     adverb: ['quickly', 'carefully'],
@@ -18,7 +18,7 @@ test('each English rule returns its qualified issue type and source spans', () =
   assert.ok(Object.isFrozen(en.rules));
   assert.deepEqual(Object.keys(en.rules), Object.keys(expected));
   const text =
-    'Basically, we probably made a decision. She ran quickly. It was very carefully reviewed. It is not uncommon to utilize one.';
+    'Basically, we probably made a decision. She ran quickly. It was very carefully reviewed. It is not uncommon to terminate one.';
   const sentences = segment(text);
   for (const [name, rule] of Object.entries(en.rules)) {
     const matches: string[] = [];

@@ -1,6 +1,6 @@
 # @gt-grader/en-us
 
-The US English configuration for [`@gt-grader/core`](https://www.npmjs.com/package/@gt-grader/core), with display names for its checks. It bundles the shared English code from [`@gt-grader/en`](https://www.npmjs.com/package/@gt-grader/en) and has no runtime dependencies.
+The US English configuration for [`@gt-grader/core`](https://www.npmjs.com/package/@gt-grader/core), with display names for its checks. It adds American words such as “utilize,” “faucet” and “trapezoid” to the dialect-neutral English code from [`@gt-grader/en`](https://www.npmjs.com/package/@gt-grader/en). It bundles that code and has no runtime dependencies.
 
 If you just want to grade US English, install [`gt-grader`](https://www.npmjs.com/package/gt-grader), which includes this configuration.
 
@@ -18,7 +18,7 @@ issues.map(({ type }) => type); // ['english.passive', 'english.adverb']
 issues.map(({ type }) => issueLabels[type]); // ['Passive voice', 'Adverb']
 ```
 
-`enUS` has the same segmenter, scoring, difficulty thresholds and rules as `en` from `@gt-grader/en`, under the `en-US` tag. See that package for the individual parts.
+`enUS` has the same parts as `en` from `@gt-grader/en`. The segmenter and thresholds are the same. The rules and scoring also cover the American words. See that package for the individual parts.
 
 `issueLabels` provides read-only US English names for all 11 built-in checks. Each key matches the full `type` that the grader returns. Unknown codes return `undefined`. For a custom check, extend the labels with its complete code, for example `{ ...issueLabels, 'draft.todo': 'Unfinished draft' }`.
 

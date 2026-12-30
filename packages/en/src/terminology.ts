@@ -1,4 +1,4 @@
-import { fields } from './vocabulary.js';
+import { subjectTerms, type DialectTerms } from './vocabulary.js';
 import { looksFinite } from './syntax.js';
 import type { Word } from './segmenter.js';
 
@@ -8,19 +8,23 @@ interface TermSense {
   role: 'context' | 'ambiguous' | 'specialist';
 }
 
-const termIndex = new Map<string, TermSense[]>();
-for (const [field, vocabulary] of fields.entries()) {
-  for (const role of ['context', 'ambiguous', 'specialist'] as const) {
-    for (const form of vocabulary[role].trim().split(/\s+/u)) {
-      if (!form) continue;
-      const senses = termIndex.get(form) ?? [];
-      senses.push({ field, role });
-      termIndex.set(form, senses);
+type TermIndex = ReadonlyMap<string, readonly TermSense[]>;
+
+function indexTerms(dialect?: DialectTerms): TermIndex {
+  const index = new Map<string, TermSense[]>();
+  for (const [field, vocabulary] of subjectTerms(dialect).entries()) {
+    for (const role of ['context', 'ambiguous', 'specialist'] as const) {
+      for (const form of vocabulary[role]) {
+        const senses = index.get(form) ?? [];
+        senses.push({ field, role });
+        index.set(form, senses);
+      }
     }
   }
+  return index;
 }
 
-function termLemma(form: string) {
+function termLemma(termIndex: TermIndex, form: string) {
   if (
     form.length < 4 ||
     !form.endsWith('s') ||
@@ -38,7 +42,7 @@ function termLemma(form: string) {
 // A known noun modified by a subject word can supply a topic even
 // when written closed, as in "sailboat" or "football". Require two
 // independently recognized roots. Only the modifier supplies the field.
-function compoundContext(form: string) {
+function compoundContext(termIndex: TermIndex, form: string) {
   if (form.length < 6 || form.length > 24) return;
   for (let split = 3; split <= form.length - 3; split++) {
     const left = termIndex.get(form.slice(0, split));
@@ -50,8 +54,11 @@ function compoundContext(form: string) {
   }
 }
 
-function wordSenses(form: string) {
-  const base = termLemma(form.endsWith("'s") ? form.slice(0, -2) : form);
+function wordSenses(termIndex: TermIndex, form: string) {
+  const base = termLemma(
+    termIndex,
+    form.endsWith("'s") ? form.slice(0, -2) : form
+  );
   const exact = termIndex.get(base);
   if (exact || base.length < 5) return exact;
   // Preserve an already technical root in derivatives such as isotope →
@@ -70,7 +77,7 @@ function wordSenses(form: string) {
     const senses = termIndex.get(stem) ?? termIndex.get(stem + 'e');
     if (senses) return senses.filter((s) => s.role === 'context');
   }
-  return compoundContext(base);
+  return compoundContext(termIndex, base);
 }
 
 // Productive scientific word parts also cover unfamiliar compounds that
@@ -88,43 +95,43 @@ const pairedTerms =
 
 // Look for a second *distinct* signal from the same subject. Topic words
 // such as "music" are evidence only and carry no extra cost themselves.
-export function specialistTerms(
-  text: string,
-  words: readonly Readonly<Word>[]
-): boolean[] {
-  const senses = words.map((word) => wordSenses(word.form));
-  return words.map(({ form }, i) => {
-    const entries = senses[i];
-    if (!entries) {
-      return (
-        form.length >= 7 &&
-        (specialistEnding.test(form) || classicalCompound.test(form))
-      );
-    }
-    for (const { field, role } of entries) {
-      if (role === 'specialist') return true;
-      if (role === 'context') continue;
-      const first = Math.max(0, i - 6);
-      const last = Math.min(words.length - 1, i + 6);
-      for (let j = first; j <= last; j++) {
-        const other = senses[j];
-        if (!other || other === entries || words[j]!.form === form) continue;
-        for (const cue of other) {
-          if (cue.field !== field) continue;
-          const between = text.slice(
-            words[Math.min(i, j)]!.end,
-            words[Math.max(i, j)]!.start
-          );
-          if (/[,;:!?—]/u.test(between)) continue;
-          if (cue.role !== 'ambiguous') return true;
-          if (!pairedTerms.test(between)) continue;
-          // A second subject with its own verb starts another clause.
-          const after = words[Math.max(i, j) + 1];
-          if (Math.abs(i - j) === 1 || !after || !looksFinite(after.form))
-            return true;
+export function createSpecialistTerms(dialect?: DialectTerms) {
+  const termIndex = indexTerms(dialect);
+  return (text: string, words: readonly Readonly<Word>[]): boolean[] => {
+    const senses = words.map((word) => wordSenses(termIndex, word.form));
+    return words.map(({ form }, i) => {
+      const entries = senses[i];
+      if (!entries) {
+        return (
+          form.length >= 7 &&
+          (specialistEnding.test(form) || classicalCompound.test(form))
+        );
+      }
+      for (const { field, role } of entries) {
+        if (role === 'specialist') return true;
+        if (role === 'context') continue;
+        const first = Math.max(0, i - 6);
+        const last = Math.min(words.length - 1, i + 6);
+        for (let j = first; j <= last; j++) {
+          const other = senses[j];
+          if (!other || other === entries || words[j]!.form === form) continue;
+          for (const cue of other) {
+            if (cue.field !== field) continue;
+            const between = text.slice(
+              words[Math.min(i, j)]!.end,
+              words[Math.max(i, j)]!.start
+            );
+            if (/[,;:!?—]/u.test(between)) continue;
+            if (cue.role !== 'ambiguous') return true;
+            if (!pairedTerms.test(between)) continue;
+            // A second subject with its own verb starts another clause.
+            const after = words[Math.max(i, j) + 1];
+            if (Math.abs(i - j) === 1 || !after || !looksFinite(after.form))
+              return true;
+          }
         }
       }
-    }
-    return false;
-  });
+      return false;
+    });
+  };
 }

@@ -47,7 +47,12 @@ function segmentTimeBreak(
 ): boolean {
   const current = words[i]!;
   const next = current.form;
-  if (/^(?:[acehmp][sd]t|[cemp]t|utc|gmt)$/u.test(next)) return false;
+  if (
+    /^(?:[acehmp][sd]t|[cemp]t|a[cew][sd]t|nz[sd]t|bst|ist|cest|cet|utc|gmt)$/u.test(
+      next
+    )
+  )
+    return false;
   // In an opening time phrase the subject of the main clause is still ahead.
   if (
     i - first === 3 &&
@@ -160,7 +165,7 @@ export function segmentPeriodBreak(
   if (
     /^[js]r$/u.test(previous) &&
     !segmentHasPredicate(words[i + 1], line, offset) &&
-    /^(?:memorial|park|school|library|center|museum|avenue|blvd|boulevard|drive|way|street|day|highway)$/u.test(
+    /^(?:memorial|park|school|library|cent(?:er|re)|museum|avenue|blvd|boulevard|drive|way|street|day|highway)$/u.test(
       next
     )
   )

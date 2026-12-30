@@ -1,31 +1,39 @@
-import { compileRules, englishRules, isEnglishRule } from './rules.js';
 import { difficulty } from './difficulty.js';
-import { sentenceGrade } from './scoring.js';
-import { normalizeWord, segment, type Word } from './segmenter.js';
+import { createRules } from './rules.js';
+import type { DialectWording } from './rules/phrases.js';
+import { createSentenceGrade } from './scoring.js';
+import { normalizeWord, segment } from './segmenter.js';
+import type { DialectTerms } from './vocabulary.js';
 
-// Spell out the signature so libraries that extend English can emit their
-// declarations without naming a private module.
-const scoreSentence: (
-  sentence: { readonly words: readonly Readonly<Word>[] },
-  text: string
-) => number = sentenceGrade;
+export type { DialectTerms, DialectWording };
 
-/** Dialect-neutral English. Regional packages extend it with their own tag. */
-export const en = Object.freeze({
-  locale: 'en',
-  // Extensions can mix original and custom rules even without compileRules.
-  ruleNamespace(name: string, rule: unknown): 'english' | 'language' {
-    return isEnglishRule(name, rule) ? 'english' : 'language';
-  },
-  segmenter: segment,
-  blockLocal: Object.freeze([
-    scoreSentence,
+/** What one variety of English adds to the shared configuration. */
+export interface Dialect extends DialectWording {
+  /** The dialect's language tag, such as `en-US`. */
+  readonly locale: string;
+  readonly terms?: DialectTerms;
+}
+
+/** Build an English configuration from the shared words and a dialect's own. */
+export function defineEnglish({ locale, terms, ...wording }: Dialect) {
+  const { rules, ruleNamespace, compileRules } = createRules(wording);
+  const sentence = createSentenceGrade(terms);
+  return Object.freeze({
+    locale,
+    ruleNamespace,
+    segmenter: segment,
+    blockLocal: Object.freeze([
+      sentence,
+      compileRules,
+      ...Object.values(rules),
+    ]),
+    normalizeWord,
+    scoring: Object.freeze({ sentence }),
+    difficulty,
+    rules,
     compileRules,
-    ...Object.values(englishRules),
-  ]),
-  normalizeWord,
-  scoring: Object.freeze({ sentence: scoreSentence }),
-  difficulty,
-  rules: englishRules,
-  compileRules,
-});
+  });
+}
+
+/** Dialect-neutral English. It holds only words that dialects share. */
+export const en = /* @__PURE__ */ defineEnglish({ locale: 'en' });
