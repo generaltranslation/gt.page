@@ -3,7 +3,7 @@
     <img src="apps/page/public/gt-logo.svg" alt="General Translation" width="64" height="64">
   </a>
   <h1>gt.page</h1>
-  <p>Open-source, AI-native writing tools</p>
+  <p>Open-source, AI-native writing tools by [General Translation](https://generaltranslation.com)</p>
   <a href="apps/docs/content/page/index.md"><img alt="Editor guide" src="https://img.shields.io/badge/Editor%20guide-000000.svg?style=for-the-badge"></a>
   <a href="apps/docs/content/grader/api.md"><img alt="gt-grader API" src="https://img.shields.io/badge/gt--grader%20API-265BD6.svg?style=for-the-badge&amp;logo=typescript&amp;logoColor=white&amp;labelColor=000000"></a>
   <a href="LICENSE.md"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-750014.svg?style=for-the-badge&amp;labelColor=000000"></a>
