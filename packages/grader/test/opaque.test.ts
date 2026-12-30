@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadDev } from '../benchmark/corpus.ts';
-import {
-  Grader as CoreGrader,
-  defineLanguage,
-  type AnalyzedSentence,
-} from '@gt-grader/core';
+import { Grader as CoreGrader, defineLanguage } from '@gt-grader/core';
 import { enUS } from '@gt-grader/en-us';
 import { Grader, grade } from 'gt-grader';
 import {
@@ -69,7 +65,9 @@ test('plugins and scoring recognize opaque words in every scope', async () => {
   function record(
     name: string,
     source: string,
-    sentences: readonly AnalyzedSentence[]
+    sentences: readonly {
+      words: readonly { start: number; end: number; opaque?: true }[];
+    }[]
   ) {
     const found = seen.get(name) ?? [];
     for (const { words } of sentences)
