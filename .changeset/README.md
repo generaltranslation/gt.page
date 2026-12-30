@@ -30,7 +30,7 @@ Use `pnpm bench:grader` to time five runs per document size after warmup. Each s
 
 ## Publishing setup
 
-`gt-grader`, `@gt-grader/core` and `@gt-grader/en` were first published by hand at `0.0.0`. Every push to `main` now runs the [release workflow](../.github/workflows/release.yml). It runs the workspace, compatibility and performance checks for the same commit before the release job can request write access. With pending changesets, it opens or updates the release pull request. Otherwise it publishes any version that npm does not have yet.
+`gt-grader`, `@gt-grader/core` and `@gt-grader/en` were first published by hand at `0.0.0`. Every push to `main` now runs the [release workflow](../.github/workflows/release.yml). With pending changesets, it opens or updates the release pull request without waiting for checks. Otherwise it runs the workspace, compatibility and performance checks for the same commit, then publishes any version that npm does not have yet.
 
 The workflow uses GitHub OIDC and the built-in GitHub token, so it needs no npm token. It depends on these settings:
 
@@ -61,11 +61,11 @@ Leave the staged version unapproved, because CI publishes the first real version
 
 ## Performance checks
 
-The [performance workflow](../.github/workflows/benchmarks.yml) times grading, editing sessions and async plugins, and measures the memory a session holds. It runs the baseline and the new build alternately on the same machine. It fails when any scenario is more than 25% worse, then worse again in a longer second run. Pull requests compare with their base branch. Releases compare with the latest version on npm, so a failure stops the release pull request and publication.
+The [performance workflow](../.github/workflows/benchmarks.yml) times grading, editing sessions and async plugins, and measures the memory a session holds. It runs the baseline and the new build alternately on the same machine. It fails when any scenario is more than 25% worse, then worse again in a longer second run. Pull requests compare with their base branch. Releases compare with the latest version on npm, so a failure stops publication.
 
 To check a change locally, close other heavy programs and run `pnpm bench:compare --base origin/main` or `pnpm bench:compare --base npm:latest`.
 
-If a slowdown is worth it, explain why in the changeset. Then run **Release** by hand on `main` with **accept-performance-regression** selected. Until the slower version is on npm, each release run needs this, including the one that publishes.
+If a slowdown is worth it, explain why in the changeset. Then run **Release** by hand on `main` with **accept-performance-regression** selected. Only the run that publishes needs this.
 
 ## Subsequent changes
 
