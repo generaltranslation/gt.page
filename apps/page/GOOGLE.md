@@ -17,21 +17,19 @@ Register gt.page once per deployment. Everyone using that deployment signs in wi
 1. In the [Google Cloud console](https://console.cloud.google.com/), select a project and enable the **Google Docs API**, **Google Drive API** and **Google Picker API**. Copy the numeric **project number** for `VITE_GOOGLE_APP_ID`.
 2. Configure the [Google Auth Platform](https://console.cloud.google.com/auth/overview) branding and audience. For an external app in testing, add the Google accounts you plan to use as test users. Under **Data access**, add only [`https://www.googleapis.com/auth/drive.file`](https://developers.google.com/workspace/docs/api/auth). This grants access to files the user chooses for this app.
 3. Under **Clients**, create a [Web application OAuth client](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid). Add each local origin below under **Authorized JavaScript origins**. The popup uses the page origin and needs no redirect URI. Copy the **Client ID** for `VITE_GOOGLE_CLIENT_ID`.
-4. Under **APIs & Services → Credentials**, create an API key for `VITE_GOOGLE_API_KEY`. In **Application restrictions → Websites**, allow the five website patterns below. The [Google Picker iframe](https://developers.google.com/workspace/drive/picker/guides/web-picker) uses the last one. Under **API restrictions**, limit the key to the Google Picker API and Google Drive API.
+4. Under **APIs & Services → Credentials**, create an API key for `VITE_GOOGLE_API_KEY`. In **Application restrictions → Websites**, allow the three website patterns below. The [Google Picker iframe](https://developers.google.com/workspace/drive/picker/guides/web-picker) uses the last one. Under **API restrictions**, limit the key to the Google Picker API and Google Drive API.
 
 | Use           | Authorized JavaScript origin | API key website             |
 | ------------- | ---------------------------- | --------------------------- |
 | Development   | `http://localhost:3010`      | `http://localhost:3010/*`   |
-| Development   | `http://127.0.0.1:3010`      | `http://127.0.0.1:3010/*`   |
 | Preview       | `http://localhost:3011`      | `http://localhost:3011/*`   |
-| Preview       | `http://127.0.0.1:3011`      | `http://127.0.0.1:3011/*`   |
 | Google Picker | —                            | `https://docs.google.com/*` |
 
 ### Configure the build
 
 Set the three variables in [.env.example](.env.example) in the deployment's build environment. For local development use `.env.local` and restart `pnpm dev`. Vite embeds these public settings in browser code. Keep OAuth client secrets, access tokens and service account keys out of this file. For production preview, rebuild with `pnpm build` before running `pnpm preview`.
 
-Open [localhost](http://localhost:3010/) or [127.0.0.1](http://127.0.0.1:3010/), connect Google from the Library, allow the sign-in popup and choose a Google Doc in the picker. Each origin has its own local documents and sign-in session. If Google reports an origin mismatch, check the exact browser address, including the port. If the picker rejects the key, confirm the project number, client and key belong to the same project and the website restrictions include the iframe origin.
+Open [localhost](http://localhost:3010/), connect Google from the Library, allow the sign-in popup and choose a Google Doc in the picker. Each origin has its own local documents and sign-in session. If Google reports an origin mismatch, check the exact browser address, including the port. If the picker rejects the key, confirm the project number, client and key belong to the same project and the website restrictions include the iframe origin.
 
 ## Read and edit
 
