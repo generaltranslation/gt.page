@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { loadDev } from '../benchmark/corpus.ts';
 import { Grader as CoreGrader, defineLanguage } from '@gt-grader/core';
 import { enUS } from '@gt-grader/en-us';
 import { Grader, grade } from 'gt-grader';
@@ -53,6 +54,54 @@ test('an opaque range counts as one word at a cost independent of its contents',
     }).grade(text, { opaque }).score;
   });
   assert.equal(new Set(scores).size, 1);
+});
+
+test('the contents of a range never change scores or findings around it', () => {
+  function run(text: string, start: number, code: string, end: number) {
+    let scores: number[] = [];
+    const grader = new CoreGrader({
+      languages: [enUS],
+      scoring: {
+        document({ sentences }) {
+          scores = sentences.map((sentence) => sentence.score);
+          return 1;
+        },
+      },
+    });
+    const { counts, issues } = grader.grade(
+      text.slice(0, start) + code + text.slice(end),
+      { opaque: [{ start, end: start + code.length }] }
+    );
+    // Measure offsets after the range from its end.
+    const shift = (offset: number) =>
+      offset > start ? offset - code.length : offset;
+    return {
+      scores,
+      words: counts.words,
+      sentences: counts.sentences,
+      issues: issues.map(({ type, range }) => [
+        type,
+        shift(range.start),
+        shift(range.end),
+      ]),
+    };
+  }
+  // Code sits between "syllable" and "stress", which read as one subject.
+  const linguistic = 'In each pair the second syllable gets the stress.';
+  const texts = [linguistic, ...loadDev().rows.map((row) => row.text)];
+  for (const text of texts) {
+    const words = Array.from(text.matchAll(/(?<=^| )\w+(?= |$)/g));
+    // One word in the middle of each public text keeps this fast.
+    const middle = words.length >> 1;
+    const chosen =
+      text === linguistic ? words : words.slice(middle, middle + 1);
+    for (const { 0: word, index } of chosen) {
+      const end = index + word.length;
+      const plain = run(text, index, 'x', end);
+      for (const code of ['a, b; c: d', 'f(—', 'was reviewed. B', 'and', '\n'])
+        assert.deepEqual(run(text, index, code, end), plain, text);
+    }
+  }
 });
 
 test('counts.letters still covers the whole text', () => {

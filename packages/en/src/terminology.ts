@@ -186,6 +186,27 @@ function softwareName(
   );
 }
 
+// The grader gives opaque text, such as inline code, this form. Punctuation
+// inside it says nothing about the sentence around it.
+const opaqueForm = '\ufffc';
+
+function textBetween(
+  text: string,
+  words: readonly Readonly<Word>[],
+  first: number,
+  last: number
+) {
+  let result = '';
+  let from = words[first]!.end;
+  for (let i = first + 1; i < last; i++) {
+    const { form, start, end } = words[i]!;
+    if (form !== opaqueForm) continue;
+    result += text.slice(from, start) + form;
+    from = end;
+  }
+  return result + text.slice(from, words[last]!.start);
+}
+
 // Look for a second *distinct* signal from the same subject. Topic words
 // such as "music" are evidence only and carry no extra cost themselves.
 export function createSpecialistTerms(dialect?: DialectTerms) {
@@ -220,9 +241,11 @@ export function createSpecialistTerms(dialect?: DialectTerms) {
           if (!other || other === entries || words[j]!.form === form) continue;
           for (const cue of other) {
             if (cue.field !== field) continue;
-            const between = text.slice(
-              words[Math.min(i, j)]!.end,
-              words[Math.max(i, j)]!.start
+            const between = textBetween(
+              text,
+              words,
+              Math.min(i, j),
+              Math.max(i, j)
             );
             if (/[,;:!?—]/u.test(between)) continue;
             if (cue.role !== 'ambiguous') return true;

@@ -71,6 +71,7 @@ If a slowdown is worth it, explain why in the changeset. Then run **Release** by
 
 Run `pnpm changeset` in a feature branch. Describe the user-visible change and include each affected package. Include `gt-grader` when its bundled core or English behavior changes. Changesets applies the highest requested bump to all four. App-only changes need no release note.
 
+- Until 0.1.0, use a patch for every change and explain how to migrate from anything it breaks. The rules below apply from 0.1.0.
 - Use a patch for compatible fixes. Keep exports, issue codes, result fields and UTF-16 offset semantics stable. Document any corrections to matches or scores.
 - Use at least a minor for new features and intentional changes to scoring or thresholds. During 0.x, use at least a minor for breaking changes and explain migration, including replacements for removed issue codes. From 1.0 onward, breaking changes require a major.
 

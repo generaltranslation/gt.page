@@ -363,3 +363,36 @@ test('an edit reuses async results for unchanged opaque text', async () => {
   await session.flush();
   assert.deepEqual(seen.sort(), ['So.', 'They left.', 'Use it now.']);
 });
+
+test('the same sentence with and without a range is cached separately', async () => {
+  let runs = 0;
+  const review = definePlugin<{ hit: null }>()({
+    name: 'review',
+    mode: 'async',
+    scope: 'sentence',
+    async run({ sentence, range }) {
+      runs++;
+      return sentence.words.some(({ form }) => form === '\ufffc')
+        ? []
+        : [{ type: 'hit', range }];
+    },
+  });
+  const grader = new Grader({ plugins: [review] });
+  const session = grader.createSession({ historyBytes: 0 });
+  const text = 'Use it now.\nUse it now.';
+  const opaque = [{ start: 4, end: 6 }];
+  session.update(text, { opaque });
+  const { result } = await session.flush();
+  assert.equal(runs, 2);
+  assert.deepEqual(
+    result.issues.map(({ range }) => range.start),
+    [12]
+  );
+  // Dropping one version keeps the result of the other.
+  session.apply({ from: 0, to: 12, insert: '' });
+  assert.equal((await session.flush()).result.issues.length, 1);
+  assert.equal(runs, 2);
+  session.update('Use it now.', { opaque });
+  assert.deepEqual((await session.flush()).result.issues, []);
+  assert.equal(runs, 3);
+});

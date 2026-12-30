@@ -69,7 +69,7 @@ pnpm check
 pnpm check:package
 ```
 
-`pnpm check` runs lint, formatting, type checks, tests, [readability evaluations](packages/grader/evals/README.md) and production builds. `pnpm check:package` tests offline installs of the three libraries, separately and together, including their JavaScript and TypeScript declarations.
+`pnpm check` runs lint, formatting, type checks, tests, [readability evaluations](packages/grader/evals/README.md) and production builds. `pnpm check:package` tests offline installs of the four libraries, separately and together, including their JavaScript and TypeScript declarations.
 
 <details>
 <summary><strong>Write error messages</strong></summary>
