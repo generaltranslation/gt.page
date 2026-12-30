@@ -1,7 +1,7 @@
 {
   "name": "gt-grader",
   "license": "MIT",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "Readability scoring and configurable writing checks for TypeScript and JavaScript.",
   "homepage": "https://www.npmjs.com/package/gt-grader",
   "bugs": {
