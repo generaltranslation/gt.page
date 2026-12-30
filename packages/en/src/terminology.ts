@@ -90,7 +90,66 @@ const pairedTerms =
 // Prefer local software names over a broader subject cue. A hospital
 // can use a formatting library, and an editor can work with code.
 const softwareNoun =
-  /^(?:library|libraries|parser|plugin|compiler|syntax|api|messageformat|formatter|locale|unicode)$/u;
+  /^(?:library|libraries|parser|plugin|compiler|syntax|api|messageformat|formatter|locale|unicode|collation|plural|transliteration)$/u;
+const codeNoun =
+  /^(?:code|codebase|config|developers?|files?|modules?|packages?|projects?|types)$/u;
+
+// These nouns show that "the ICU" is a modifier instead of a place. They
+// also occur in hospitals, so nearby clinical terms still count.
+const icuResource =
+  /^(?:bindings?|builds?|bundles?|classes|code|data|docs|documentation|files?|functions?|guide|implementation|manual|modules?|packages?|patterns?|project|releases?|repo|repository|rules?|site|source|spec|tables?|versions?|website|wrapper)$/u;
+const icuCare = /^(?:beds?|staff|stays?|visits?)$/u;
+const icuPlace = /^(?:in|into|to|from|outside|left|leave|leaves|leaving)$/u;
+// A bare "the ICU" ends before a function word or an auxiliary verb.
+const phraseEnd =
+  /^(?:after|and|at|because|before|but|for|had|has|is|on|or|was|when|where|while|will|with)$/u;
+
+const determiner =
+  /^(?:a|an|the|this|that|his|her|its|my|our|their|your|each|every|one)$/u;
+
+/** The next word in the same phrase, or undefined after punctuation. */
+function nextInPhrase(
+  text: string,
+  words: readonly Readonly<Word>[],
+  i: number
+) {
+  const next = words[i + 1];
+  return next && /^[\s-]+$/u.test(text.slice(words[i]!.end, next.start))
+    ? next.form
+    : undefined;
+}
+
+// A manuscript is countable: "the typescript" or "her final typescript".
+// The language takes no article: "write typescript".
+function countedTypescript(words: readonly Readonly<Word>[], i: number) {
+  if (words[i]!.form === 'typescripts') return true;
+  const previous = words[i - 1]?.form ?? '';
+  const earlier = words[i - 2]?.form ?? '';
+  return (
+    determiner.test(previous) ||
+    previous.endsWith("'s") ||
+    // "This uses typescript" has a pronoun, not a determiner.
+    (determiner.test(earlier) && !/^(?:this|that)$/u.test(earlier)) ||
+    earlier.endsWith("'s")
+  );
+}
+
+function hospitalUnit(
+  text: string,
+  words: readonly Readonly<Word>[],
+  i: number
+) {
+  const next = nextInPhrase(text, words, i);
+  if (next && icuCare.test(next)) return true;
+  if (
+    !/^(?:the|an)$/u.test(words[i - 1]?.form ?? '') ||
+    (next && icuResource.test(next))
+  )
+    return false;
+  return (
+    icuPlace.test(words[i - 2]?.form ?? '') || !next || phraseEnd.test(next)
+  );
+}
 
 function softwareName(
   text: string,
@@ -104,11 +163,12 @@ function softwareName(
     /[a-z][\u00ad\u2060]*[A-Z]/u.test(text.slice(start, end))
   )
     return true;
-  const next = words[i + 1]?.form;
+  const next = nextInPhrase(text, words, i);
+  if (next && softwareNoun.test(next)) return true;
+  if (base === 'typescript')
+    return (next && codeNoun.test(next)) || !countedTypescript(words, i);
   if (!next) return false;
-  if (softwareNoun.test(next)) return true;
   return (
-    base === 'icu' &&
     /^(?:message|to|for)$/u.test(next) &&
     /^(?:format|formatting|dates|localization|translations)$/u.test(
       words[i + 2]?.form ?? ''
@@ -139,13 +199,8 @@ export function specialistTerms(
         (specialistEnding.test(form) || classicalCompound.test(form))
       );
     }
-    // A location can identify a hospital unit without a second clinical term.
-    if (
-      form === 'icu' &&
-      words[i - 1]?.form === 'the' &&
-      /^(?:in|into|to|from|outside)$/u.test(words[i - 2]?.form ?? '')
-    )
-      return true;
+    // The phrase alone can identify a hospital unit.
+    if (form === 'icu' && hospitalUnit(text, words, i)) return true;
     for (const { field, role } of entries) {
       if (role === 'specialist') return true;
       if (role === 'context') continue;

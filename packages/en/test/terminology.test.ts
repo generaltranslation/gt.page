@@ -48,6 +48,33 @@ test('TypeScript is distinct from a publishing typescript', () => {
   ]);
 });
 
+test('lowercase typescript names the language unless it is countable', () => {
+  checkTerms('The editor lets you write typescript here.', []);
+  checkTerms('Typescript works well in the editor.', []);
+  checkTerms('The author wrote a book on typescript.', []);
+  checkTerms('This uses typescript in the editor.', []);
+  checkTerms('Open the typescript file in your editor.', []);
+  checkTerms('The editor lost the typescript.', ['typescript']);
+  checkTerms('The editor read her final typescript.', ['typescript']);
+  checkTerms("The editor kept the author's typescript.", ['typescript']);
+});
+
+test('the phrase around ICU separates software resources from a hospital unit', () => {
+  checkTerms('The dates come from the ICU data files.', []);
+  checkTerms('Read about dates in the ICU docs.', []);
+  checkTerms('We copied the rules from the ICU project.', []);
+  checkTerms('Our app uses ICU plural rules.', []);
+  checkTerms('The hospital app uses ICU plural rules.', []);
+  checkTerms('The dates are wrong in ICU.', []);
+  checkTerms('The ICU tokenizer splits words.', []);
+  checkTerms('The nurse checked the ICU data.', ['icu']);
+  checkTerms('The ICU was full last night.', ['icu']);
+  checkTerms('She works in an ICU.', ['icu']);
+  checkTerms('Two ICU beds were open.', ['icu']);
+  checkTerms('My dad left the ICU last week.', ['icu']);
+  checkTerms('In the ICU, data comes from each bed.', ['icu']);
+});
+
 test('ICU needs a clinical cue outside of software names', () => {
   checkTerms('ICU MessageFormat', []);
   checkTerms('We use ICU to format code.', []);

@@ -497,7 +497,7 @@ Use the unrounded sentence grade in the document average. Round each sentence gr
 
 The vocabulary groups terms by subject. Topic cues supply context and carry no penalty on their own. A term that has an ordinary reading needs a distinct clue from the same field within six tokens of the same sentence. Two ambiguous words can support each other when adjacent or joined by a conjunction. Repeating a word gives no extra evidence. Unambiguous terms and certain scientific word parts can stand alone.
 
-Plural matching keeps legal “writs” distinct from the verb “writes.” The grader uses original capitalization to recognize the software name “TypeScript.” A publishing “typescript” needs a nearby clue such as “editor.” Similarly, “ICU” needs clinical context such as “patient” to incur a medical penalty. “ICU MessageFormat” names a software format.
+Plural matching keeps legal “writs” distinct from the verb “writes.” The grader uses original capitalization to recognize the software name “TypeScript.” In other spellings, a publishing “typescript” needs an article or similar marker and a nearby clue such as “editor.” “Write typescript” names the language. “ICU” incurs a medical penalty near a clinical term such as “patient” or in a phrase that suggests a hospital unit, such as “ICU beds” or “left the ICU.” “ICU MessageFormat” and “the ICU docs” name software resources.
 
 This estimates how much background knowledge a general reader might need. A familiar word can have an unfamiliar sense and nearby topic words can be coincidental. The vocabulary has finite coverage. It does not measure a specific reader’s familiarity with a topic.
 
