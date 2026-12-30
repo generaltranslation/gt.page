@@ -38,7 +38,7 @@ The workflow uses GitHub OIDC and the built-in GitHub token, so it needs no npm 
 
 ```sh
 for package in gt-grader @gt-grader/core @gt-grader/en; do
-  npm trust github "$package" --repo gt-workshop/gt.page --file release.yml --env release --allow-publish
+  npm trust github "$package" --repo generaltranslation/gt.page --file release.yml --env release --allow-publish
 done
 ```
 
