@@ -26,13 +26,13 @@ for (const { type, range } of result.issues) {
 }
 ```
 
-Use `grade(text)` for the defaults. To customize grading, pass `locale`, `segmenter`, `plugins` or `scoring` to `new Grader(options)` and reuse the instance across documents. Use `grader.grade(text)` for synchronous plugins and `await grader.gradeAsync(text)` for asynchronous ones. Each call starts fresh. For live editing, [create a session](#grading-an-editable-document) to reuse work between revisions.
+Use `grade(text)` for the defaults. To customize grading, pass options to `new Grader(options)` and reuse the instance across documents. When reading a [locale](#input-language) from a project, use `strictLocale: true` to catch missing language configurations. Use `grader.grade(text)` for synchronous plugins and `await grader.gradeAsync(text)` for asynchronous ones. Each call starts fresh. For live editing, [create a session](#grading-an-editable-document) to reuse work between revisions.
 
 ## Public imports
 
 | Import                    | Use it for                                                                                                               |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `gt-grader`               | `grade`, `Grader`, `GraderOptions`, `ReadabilityResult`, `GradingSession` and `SessionSnapshot`                          |
+| `gt-grader`               | `grade`, `Grader`, `GraderOptions`, `LocaleResolution`, `ReadabilityResult`, `GradingSession` and `SessionSnapshot`      |
 | `gt-grader/plugins`       | `definePlugin`, `passages`, defaults, factories and the `Plugin`, `PluginContext`, `Issue` and `DifficultyOptions` types |
 | `@gt-grader/core`         | Language-independent `Grader`, `defineLanguage`, `defineSegmenter` and custom plugin APIs                                |
 | `@gt-grader/en`           | The `enUS` configuration and `issueLabels`                                                                               |
@@ -373,6 +373,28 @@ async function retry<I extends Finding>(session: GradingSession<I>) {
 
 Unconfigured locales use `Intl.Segmenter`, structural scoring based on word and sentence length, and the `difficulty.hard` and `difficulty.veryHard` checks. Native boundaries depend on the runtime's ICU data and fallback locale. Plugins receive the requested canonical tag even when ICU falls back. Structural scores are rough estimates and may be incomparable across languages. Only `en-US` has been evaluated here.
 
+Read `grader.localeResolution` to see which configuration a grader selected. Set `strictLocale: true` to throw a `RangeError` at construction if the tag has no configuration. If a project uses `en` for US English, map that tag explicitly.
+
+```ts
+import { Grader } from 'gt-grader';
+
+new Grader({ locale: 'en' }).localeResolution;
+// { requested: 'en', locale: 'en', language: null, fallback: true }
+
+const grader = new Grader({
+  locale: 'en',
+  localeAliases: { en: 'en-US' },
+  strictLocale: true,
+});
+grader.localeResolution;
+// { requested: 'en', locale: 'en-US', language: 'en-US', fallback: false }
+grader.grade('The file was quickly deleted by the editor.').score; // 6
+```
+
+The frozen `LocaleResolution` records the original `requested` tag (or `null` when omitted), the canonical `locale` passed to callbacks, and the matched `language` tag. When `fallback` is true, `language` is `null` and the grader starts from structural defaults. This describes language selection before any custom plugins, segmenter or scoring overrides. Native segmentation may resolve its own locale independently.
+
+Alias keys and values are canonicalized. Each alias must name a registered target directly. Duplicate keys after canonicalization, conflicts with registered tags and missing targets throw. An alias for `en` leaves `en-GB` independent.
+
 ### Providing languages to the core
 
 `@gt-grader/core` ships no language data. The core `Grader` accepts one extra constructor option, `languages`. Pass an array of configurations to register them on that instance. The first configuration supplies the default locale. With no configurations, the default tag is `und` (undetermined). Duplicate canonical tags throw.
@@ -474,6 +496,8 @@ Use the unrounded sentence grade in the document average. Round each sentence gr
 ### When a word needs specialist knowledge
 
 The vocabulary groups terms by subject. Topic cues supply context and carry no penalty on their own. A term that has an ordinary reading needs a distinct clue from the same field within six tokens of the same sentence. Two ambiguous words can support each other when adjacent or joined by a conjunction. Repeating a word gives no extra evidence. Unambiguous terms and certain scientific word parts can stand alone.
+
+Plural matching keeps legal “writs” distinct from the verb “writes.” The grader uses original capitalization to recognize the software name “TypeScript.” A publishing “typescript” needs a nearby clue such as “editor.” Similarly, “ICU” needs clinical context such as “patient” to incur a medical penalty. “ICU MessageFormat” names a software format.
 
 This estimates how much background knowledge a general reader might need. A familiar word can have an unfamiliar sense and nearby topic words can be coincidental. The vocabulary has finite coverage. It does not measure a specific reader’s familiarity with a topic.
 

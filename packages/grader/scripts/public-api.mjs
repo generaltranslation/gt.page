@@ -6,6 +6,7 @@ import ts from 'typescript';
 const graderTypes = [
   'GraderOptions',
   'GradingSession',
+  'LocaleResolution',
   'ReadabilityResult',
   'SessionSnapshot',
 ];

@@ -36,6 +36,8 @@ Each result includes a score, counts of letters, words and sentences, and findin
 
 Pass configurations in `languages`. The first supplies the default locale. Setting `locale` selects an exact canonical tag. An unregistered locale uses native segmentation and structural scoring. Use `defineLanguage` to validate a configuration or pass it directly.
 
+Inspect the frozen `grader.localeResolution` to get the original `requested` tag (or `null` for the default), the canonical `locale` used by callbacks, the matched `language` tag (or `null`) and the `fallback` flag. Fallback means no language configuration matched, even if custom plugins or scoring run. Set `strictLocale: true` to throw a `RangeError` when no configuration matches. To share a registered configuration, pass `localeAliases: { en: 'en-US' }` with `languages: [enUS]`. Alias keys must be unique after canonicalization and cannot override a registered locale or point to another alias.
+
 To use US English, install `@gt-grader/en` alongside core and pass its `enUS` configuration.
 
 ```ts

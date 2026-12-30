@@ -1,6 +1,7 @@
 import { errorMessage } from './errors.js';
 import { validRange } from './range.js';
 import type {
+  CoreOptions,
   GradedSentence,
   GradedWord,
   IncrementalContext,
@@ -107,17 +108,19 @@ export function defineLanguage<const L extends Language>(
   });
 }
 
-export interface SelectedLanguage<Kind extends string> {
-  locale: string;
-  language: Language<Kind> | undefined;
-}
-
-/** Match complete canonical tags. Related languages share code only by composition. */
-export function registerLanguages<Kind extends string>(
-  languages: readonly Language<Kind>[] = []
+/** Match complete canonical tags. Aliases can only name a registered target. */
+export function selectLanguage<Kind extends string>(
+  languages: readonly Language<Kind>[] = [],
+  {
+    locale: requested,
+    localeAliases,
+    strictLocale = false,
+  }: Pick<CoreOptions, 'locale' | 'localeAliases' | 'strictLocale'>
 ) {
   if (!Array.isArray(languages))
     throw new TypeError(errorMessage('invalidLanguages'));
+  if (typeof strictLocale !== 'boolean')
+    throw new TypeError(errorMessage('invalidStrictLocale'));
   const registered = new Map<string, Language<Kind>>();
   for (const language of languages) {
     const tag = validateLanguage(language);
@@ -126,10 +129,37 @@ export function registerLanguages<Kind extends string>(
     registered.set(tag, language);
   }
   const first = registered.keys().next().value ?? 'und';
-  return (requested: string = first): SelectedLanguage<Kind> => {
-    const locale = requested === first ? first : canonicalLocale(requested);
-    return { locale, language: registered.get(locale) };
-  };
+  const tag = requested === undefined ? first : canonicalLocale(requested);
+  let locale = tag;
+  if (localeAliases !== undefined) {
+    if (
+      !localeAliases ||
+      typeof localeAliases !== 'object' ||
+      Array.isArray(localeAliases)
+    )
+      throw new TypeError(errorMessage('invalidAliases'));
+    const seen = new Set<string>();
+    for (const [source, target] of Object.entries(localeAliases)) {
+      const alias = canonicalLocale(source);
+      if (registered.has(alias) || seen.has(alias))
+        throw new RangeError(errorMessage('duplicateLocale', alias));
+      seen.add(alias);
+      const resolved = canonicalLocale(target);
+      if (!registered.has(resolved))
+        throw new RangeError(errorMessage('unconfiguredLocale', resolved));
+      if (tag === alias) locale = resolved;
+    }
+  }
+  const language = registered.get(locale);
+  if (strictLocale && !language)
+    throw new RangeError(errorMessage('unconfiguredLocale', locale));
+  const resolution = Object.freeze({
+    requested: requested ?? null,
+    locale,
+    language: language ? locale : null,
+    fallback: !language,
+  });
+  return { resolution, language };
 }
 
 export function localeSegmenter(

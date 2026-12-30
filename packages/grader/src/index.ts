@@ -13,6 +13,7 @@ export type { GraderOptions } from './types.js';
 export type {
   CoreResult as ReadabilityResult,
   GradingSession,
+  LocaleResolution,
   SessionSnapshot,
 } from '../../core/src/contract.js';
 

@@ -26,6 +26,7 @@ export type {
   Issue,
   Language,
   LanguageScoring,
+  LocaleResolution,
   Plugin,
   PluginContext,
   Rule,

@@ -11,6 +11,18 @@ const errors = {
     whatHappened: 'The locale is not a valid language tag.',
     fix: 'Use a BCP 47 tag such as “fr-CA”.',
   },
+  unconfiguredLocale: {
+    whatHappened: 'No language configuration matches “{name}”.',
+    fix: 'Choose a configured locale or map the tag to one with localeAliases.',
+  },
+  invalidAliases: {
+    whatHappened: 'The localeAliases option is invalid.',
+    fix: 'Pass an object mapping language tags to configured locales.',
+  },
+  invalidStrictLocale: {
+    whatHappened: 'The strictLocale option is invalid.',
+    fix: 'Use true to require a configured locale or false to allow fallback.',
+  },
   duplicateLocale: {
     whatHappened: 'Duplicate language locale “{name}”.',
     why: 'Multiple entries resolve to the same language tag.',
