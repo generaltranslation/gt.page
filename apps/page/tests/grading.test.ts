@@ -374,7 +374,7 @@ test('custom rules skip inline code but can still match around it', () => {
   ]);
 });
 
-test('MDX expressions count as one word while tags and task markers do not', () => {
+test('MDX expressions count as one word while task markers do not', () => {
   const read = (source: string) => {
     const snapshot = project(parseMarkdown(source, 'mdx')!);
     const { counts, issues } = analyze({ snapshot, settings });
@@ -390,8 +390,124 @@ test('MDX expressions count as one word while tags and task markers do not', () 
     issues: ['utilize'],
   });
   assert.deepEqual(read('- [ ] We left.'), { code: [], words: 2, issues: [] });
-  const html = project(parseMarkdown('Hi <b class="x">you</b>.', 'md')!);
-  assert.deepEqual(html.opaque, []);
+});
+
+test('HTML tags and comments stay out of the grade without dividing sentences', () => {
+  const read = (source: string, format: 'md' | 'mdx' = 'md') =>
+    project(parseMarkdown(source, format)!).text;
+  for (const [source, text] of [
+    ['We left <span class="utilize">the house</span>.', 'We left the house.'],
+    ['re<b>mark</b>able', 'remarkable'],
+    ['<b><i>We</i></b> left.', 'We left.'],
+    ['One.\n\n<b>Two</b>.\n\n<i></i>Three.', 'One.\nTwo.\nThree.'],
+    ['A <!-- utilize > this --> b', 'A  b'],
+    ['A<br>B<BR/>C<br class="x"><b>D</b>', 'A\nB\nC\nD'],
+    ['<!-- utilize this -->', ''],
+    ['<!-- utilize\n\nthis -->\n\nHi.', 'Hi.'],
+    ['<div title="a > b">Hi <b>you</b></div>', 'Hi you'],
+    ['<p>One</p><p>Two</p>', 'One\nTwo'],
+    ['<style-guide>Hi</style-guide>', 'Hi'],
+    ['<script>\nutilize("it")\n</script>', ''],
+    ['<style>\n.utilize { color: red }\n</style>', ''],
+    ['<!DOCTYPE html>', ''],
+    ['<div>1 < 2 and 3 > 2</div>', '1 < 2 and 3 > 2'],
+  ] as const)
+    assert.equal(read(source), text, source);
+  // MDX writes comments as expressions.
+  assert.equal(
+    read('{/* utilize */}\n\nHi {/* utilize */}you.', 'mdx'),
+    'Hi you.'
+  );
+  assert.equal(read('Hi {/* a */ name}.', 'mdx'), 'Hi {/* a */ name}.');
+  // Code on both sides of a tag is still one word.
+  const code = project(parseMarkdown('Use `a`<b>`b`</b> now.', 'md')!);
+  assert.deepEqual(code.opaque, [{ start: 4, end: 6 }]);
+  assert.deepEqual(
+    analyze({
+      snapshot: project(
+        parseMarkdown('We <a href="/utilize" title="x">left</a> it.', 'md')!
+      ),
+      settings,
+    }).score,
+    analyze({
+      snapshot: project(parseMarkdown('We left it.', 'md')!),
+      settings,
+    }).score
+  );
+});
+
+test('highlights around HTML cover the source of the text they describe', () => {
+  const found = (source: string) => {
+    const doc = parseMarkdown(source, 'md')!;
+    const { issues } = analyze({ snapshot: project(doc), settings });
+    return issues.map(({ from, to, text }) => [
+      text,
+      doc.textBetween(from, to),
+    ]);
+  };
+  assert.deepEqual(found('<b>We</b> uti<i>li</i>ze <u>it</u>.'), [
+    ['utilize', 'uti<i>li</i>ze'],
+  ]);
+  // A match next to a tag leaves the tag out.
+  assert.deepEqual(found('We <b class="x">utilize</b> it.'), [
+    ['utilize', 'utilize'],
+  ]);
+  assert.deepEqual(found('It was <b>quickly</b> <i>reviewed</i>.')[0], [
+    'was quickly reviewed',
+    'was <b>quickly</b> <i>reviewed',
+  ]);
+  assert.deepEqual(
+    found(
+      '<div class="utilize">\nWe <b>utilize</b> it.\n</div>\n\nWe utilize it.'
+    ),
+    [
+      ['utilize', 'utilize'],
+      ['utilize', 'utilize'],
+    ]
+  );
+});
+
+test('edits to HTML and comments send a complete projection', () => {
+  for (const [from, to, format] of [
+    ['<div>One</div>', '<div>One two</div>', 'md'],
+    ['<b>', '<b><i>', 'md'],
+    ['{/* one */}', '{/* one two */}', 'mdx'],
+  ] as const) {
+    const doc = parseMarkdown(from, format)!;
+    const next = parseMarkdown(to, format)!;
+    assert.equal(projectEdit({ doc, snapshot: project(doc) }, next), undefined);
+  }
+  // Paragraphs beside HTML remain incremental.
+  const doc = parseMarkdown('We left.\n\nA <b>b</b> c', 'md')!;
+  const next = EditorState.create({ doc }).tr.insertText('all ', 4).doc;
+  const partial = projectEdit({ doc, snapshot: project(doc) }, next);
+  assert.deepEqual(partial?.snapshot, project(next));
+});
+
+test('malformed HTML is read in linear time', () => {
+  for (const part of [
+    '<',
+    '<a ',
+    '<a "',
+    "<a ' ",
+    '<!x ',
+    '<!--',
+    '<script ',
+    'a',
+    '</',
+    '{/*',
+  ]) {
+    const source = '<div>\n<' + part.repeat(100_000);
+    const doc = schema.node('doc', null, [
+      schema.node('mdx_block', { html: true }, [schema.text(source)]),
+      schema.node('mdx_block', { html: false }, [
+        schema.text('{/*' + part.repeat(100_000)),
+      ]),
+    ]);
+    const start = performance.now();
+    project(doc);
+    assert.ok(performance.now() - start < 1000, part);
+  }
 });
 
 test('inserting between identical paragraphs is a structural edit', () => {

@@ -186,10 +186,8 @@ function softwareName(
   );
 }
 
-// The grader gives opaque text, such as inline code, this form. Punctuation
-// inside it says nothing about the sentence around it.
-const opaqueForm = '\ufffc';
-
+// Punctuation inside opaque text, such as inline code, says nothing about
+// the sentence around it.
 function textBetween(
   text: string,
   words: readonly Readonly<Word>[],
@@ -199,8 +197,8 @@ function textBetween(
   let result = '';
   let from = words[first]!.end;
   for (let i = first + 1; i < last; i++) {
-    const { form, start, end } = words[i]!;
-    if (form !== opaqueForm) continue;
+    const { form, start, end, opaque } = words[i]!;
+    if (!opaque) continue;
     result += text.slice(from, start) + form;
     from = end;
   }

@@ -19,10 +19,6 @@ const errors = {
     whatHappened: 'The localeAliases option is invalid.',
     fix: 'Pass an object mapping language tags to configured locales.',
   },
-  invalidStrictLocale: {
-    whatHappened: 'The strictLocale option is invalid.',
-    fix: 'Use true to require a configured locale or false to allow your own scoring for others.',
-  },
   duplicateLocale: {
     whatHappened: 'Duplicate language locale “{name}”.',
     why: 'Multiple entries resolve to the same language tag.',

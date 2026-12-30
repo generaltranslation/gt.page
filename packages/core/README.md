@@ -39,7 +39,7 @@ Without a language, the grader uses `Intl.Segmenter`, the locale tag `und` and n
 
 Pass configurations in `languages`. The first supplies the default locale. Setting `locale` selects an exact canonical tag. An unregistered locale uses native segmentation and also needs your own `scoring.sentence`. Set `difficulty: { hard, veryHard, minWords }` on a language to enable its default sentence difficulty checks. Use `defineLanguage` to validate a configuration or pass it directly.
 
-Inspect the frozen `grader.localeResolution` to get the original `requested` tag (or `null` for the default), the canonical `locale` used by callbacks, the matched `language` tag (or `null`) and the `fallback` flag. Fallback means no language configuration matched, so the grader relies on your own `scoring.sentence`. Set `strictLocale: true` to throw a `RangeError` in that case too. To share a registered configuration, pass `localeAliases: { en: 'en-US' }` with `languages: [enUS]`. Alias keys must be unique after canonicalization and cannot override a registered locale or point to another alias.
+Inspect the frozen `grader.localeResolution` to get the original `requested` tag (or `null` for the default), the canonical `locale` used by callbacks and the matched `language` tag. A `null` language means no configuration matched, so the grader relies on your own `scoring.sentence`. To share a registered configuration, pass `localeAliases: { en: 'en-US' }` with `languages: [enUS]`. Alias keys must be unique after canonicalization and cannot override a registered locale or point to another alias.
 
 To use US English, install `@gt-grader/en-us` alongside core and pass its `enUS` configuration.
 

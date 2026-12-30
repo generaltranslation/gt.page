@@ -49,7 +49,6 @@ The grading methods take a plain text string and optional [opaque ranges](/grade
 | --------------- | --------------- | ------------------------------------------------------------------------------------------------------ |
 | `locale`        | `'en-US'`       | Input language                                                                                         |
 | `localeAliases` | None            | Map additional tags to [configured languages](/grader/api#languages)                                   |
-| `strictLocale`  | `false`         | Reject unconfigured locales at construction                                                            |
 | `segmenter`     | Locale default  | Word and sentence boundaries                                                                           |
 | `plugins`       | Locale defaults | [Select plugins](/grader/checks#select-checks) or [write your own](/grader/checks#add-a-custom-plugin) |
 | `scoring`       | Locale default  | Replace sentence scoring, document scoring or both                                                     |
@@ -77,7 +76,7 @@ Each range has the same low reading cost, whatever it contains. It can't end a s
 - Use nonempty, ordered, nonoverlapping UTF-16 ranges with an exclusive end. Invalid ranges throw.
 - `grade`, `gradeAsync` and `session.update` take the same options. Each `update` replaces all the ranges.
 - `session.apply` moves existing ranges as the text changes. Pass `opaque` with offsets relative to `insert` to mark new text. If you omit it, text typed inside a range joins that range.
-- `counts.letters` and the plugin `text` still cover the original document. An opaque word has the `form` `'\uFFFC'`, and plugins with `scope: 'word'` skip it.
+- `counts.letters` and the plugin `text` still cover the original document. Words from these ranges have `opaque: true`, and plugins with `scope: 'word'` skip them.
 - A custom segmenter receives a short placeholder in place of each range. The grader maps its spans back to the original text.
 
 Import the `GradeOptions` type from `gt-grader` to type these options.
@@ -158,9 +157,9 @@ Choose `concurrency` to limit simultaneous requests across plugins (default 4). 
 
 `gt-grader` includes only US English. The default `en-US`, equivalent spellings such as `EN-us` and plain `en` select the same configuration. For any other tag, including `en-GB`, the constructor throws unless you supply `scoring.sentence`. With your own formula, the grader uses native word and sentence boundaries and only the plugins you list.
 
-Read `grader.localeResolution` to see which configuration a grader selected. The frozen object records the original `requested` tag (or `null` when omitted), the canonical `locale` used by callbacks and the matched `language` tag. If no configuration matched and the grader relies on your own formula, `language` is `null` and `fallback` is `true`.
+Read `grader.localeResolution` to see which configuration a grader selected. The frozen object records the original `requested` tag (or `null` when omitted), the canonical `locale` used by callbacks and the matched `language` tag. If no configuration matched and the grader relies on your own formula, `language` is `null`.
 
-Use `localeAliases` to grade other tags as US English. Alias keys must be unique after canonicalization. Each must point directly to a registered locale and leave registered tags unchanged. Set `strictLocale: true` to throw a `RangeError` for an unconfigured tag even if you supply `scoring.sentence`.
+Use `localeAliases` to grade other tags as US English. Alias keys must be unique after canonicalization. Each must point directly to a registered locale and leave registered tags unchanged.
 
 ```ts
 import { Grader } from 'gt-grader';
@@ -170,7 +169,7 @@ const grader = new Grader({
   localeAliases: { 'en-CA': 'en-US' },
 });
 grader.localeResolution;
-// { requested: 'en-CA', locale: 'en-US', language: 'en-US', fallback: false }
+// { requested: 'en-CA', locale: 'en-US', language: 'en-US' }
 ```
 
 The `Grader` from `@gt-grader/core` accepts an additional `languages` option. Pass an array of language configurations. Each grader uses the first configuration by default. An explicit `locale` selects an exact canonical tag. With no matching configuration, core uses native segmentation and requires your own `scoring.sentence`.

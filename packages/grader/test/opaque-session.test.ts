@@ -372,7 +372,7 @@ test('the same sentence with and without a range is cached separately', async ()
     scope: 'sentence',
     async run({ sentence, range }) {
       runs++;
-      return sentence.words.some(({ form }) => form === '\ufffc')
+      return sentence.words.some(({ opaque }) => opaque)
         ? []
         : [{ type: 'hit', range }];
     },

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadDev } from '../benchmark/corpus.ts';
-import { Grader as CoreGrader, defineLanguage } from '@gt-grader/core';
+import {
+  Grader as CoreGrader,
+  defineLanguage,
+  type AnalyzedSentence,
+} from '@gt-grader/core';
 import { enUS } from '@gt-grader/en-us';
 import { Grader, grade } from 'gt-grader';
 import {
@@ -46,7 +50,7 @@ test('an opaque range counts as one word at a cost independent of its contents',
       plugins: [sentenceDifficulty({ hard: 1, veryHard: 18, minWords: 1 })],
       scoring: {
         document({ sentences }) {
-          assert.equal(sentences[0]!.words[1]!.form, '\ufffc');
+          assert.equal(sentences[0]!.words[1]!.opaque, true);
           assert.equal(sentences[0]!.end, text.length);
           return sentences[0]!.score;
         },
@@ -54,6 +58,99 @@ test('an opaque range counts as one word at a cost independent of its contents',
     }).grade(text, { opaque }).score;
   });
   assert.equal(new Set(scores).size, 1);
+});
+
+test('plugins and scoring recognize opaque words in every scope', async () => {
+  const { text, opaque } = read(
+    'Hello there.\n\nRun `a.b()` now. Then `c`s stop.'
+  );
+  const expected = ['a.b()', 'cs'];
+  const seen = new Map<string, string[]>();
+  function record(
+    name: string,
+    source: string,
+    sentences: readonly AnalyzedSentence[]
+  ) {
+    const found = seen.get(name) ?? [];
+    for (const { words } of sentences)
+      for (const word of words) {
+        // Ordinary words have no flag at all.
+        assert.equal('opaque' in word, word.opaque === true);
+        if (word.opaque) found.push(source.slice(word.start, word.end));
+      }
+    seen.set(name, found);
+  }
+  const custom = (analysis: { text: string }) => [
+    { start: 14, end: analysis.text.length },
+  ];
+  const plugins = [
+    ...(['document', 'paragraph'] as const).map((scope) =>
+      definePlugin<never>()({
+        name: scope,
+        mode: 'sync',
+        scope,
+        run(context) {
+          record(scope, context.text, context.sentences);
+          return [];
+        },
+      })
+    ),
+    definePlugin<never>()({
+      name: 'passage',
+      mode: 'sync',
+      scope: custom,
+      run(context) {
+        record('passage', context.text, context.sentences);
+        return [];
+      },
+    }),
+    definePlugin<never>()({
+      name: 'sentence',
+      mode: 'sync',
+      scope: 'sentence',
+      run(context) {
+        record('sentence', context.text, [context.sentence]);
+        return [];
+      },
+    }),
+    definePlugin<never>()({
+      name: 'word',
+      mode: 'sync',
+      scope: 'word',
+      run({ word }) {
+        assert.ok(!('opaque' in word));
+        return [];
+      },
+    }),
+  ];
+  const grader = new CoreGrader({
+    languages: [enUS],
+    plugins,
+    scoring: {
+      sentence(sentence, source) {
+        record('scoring', source, [sentence]);
+        return 1;
+      },
+      document({ sentences }) {
+        record('score', text, sentences);
+        return 1;
+      },
+    },
+  });
+  const names = ['document', 'paragraph', 'passage', 'score', 'scoring'];
+  function check() {
+    assert.deepEqual([...seen.keys()].sort(), [...names, 'sentence']);
+    for (const [name, found] of seen) assert.deepEqual(found, expected, name);
+    seen.clear();
+  }
+  grader.grade(text, { opaque });
+  check();
+  await grader.gradeAsync(text, { opaque });
+  check();
+  const session = grader.createSession();
+  session.update(text, { opaque });
+  check();
+  session.dispose();
 });
 
 test('the contents of a range never change scores or findings around it', () => {

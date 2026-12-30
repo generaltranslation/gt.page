@@ -10,7 +10,7 @@ import type {
 
 // The object replacement character has no letters. It gets the flat cost of
 // a symbol and matches no vocabulary.
-export const opaqueForm = '\ufffc';
+const opaqueForm = '\ufffc';
 
 // Splitters see a capitalized name in place of each range. A full stop before
 // it can end a sentence, but nothing inside the range can.
@@ -210,11 +210,11 @@ export function segmentOpaque(
       const opaque = next < starts.length && starts[next]! < word.end;
       const to = original(word.end, true);
       if (from >= to) continue;
-      words.push({
-        start: from,
-        end: to,
-        form: opaque ? opaqueForm : word.form,
-      });
+      words.push(
+        opaque
+          ? { start: from, end: to, form: opaqueForm, opaque }
+          : { start: from, end: to, form: word.form }
+      );
       cursor = to;
     }
     const end = original(sentence.end, true);

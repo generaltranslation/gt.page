@@ -119,14 +119,11 @@ export function selectLanguage<Kind extends string>(
   {
     locale: requested,
     localeAliases,
-    strictLocale = false,
-  }: Pick<CoreOptions, 'locale' | 'localeAliases' | 'strictLocale'>,
+  }: Pick<CoreOptions, 'locale' | 'localeAliases'>,
   bundledAliases: ReadonlyMap<string, string> = new Map()
 ) {
   if (!Array.isArray(languages))
     throw new TypeError(errorMessage('invalidLanguages'));
-  if (typeof strictLocale !== 'boolean')
-    throw new TypeError(errorMessage('invalidStrictLocale'));
   const registered = new Map<string, Language<Kind>>();
   for (const language of languages) {
     const tag = validateLanguage(language);
@@ -158,13 +155,10 @@ export function selectLanguage<Kind extends string>(
   }
   if (!registered.has(locale)) locale = bundledAliases.get(locale) ?? locale;
   const language = registered.get(locale);
-  if (strictLocale && !language)
-    throw new RangeError(errorMessage('unconfiguredLocale', locale));
   const resolution = Object.freeze({
     requested: requested ?? null,
     locale,
     language: language ? locale : null,
-    fallback: !language,
   });
   return { resolution, language };
 }

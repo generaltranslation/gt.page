@@ -75,7 +75,10 @@ export type Segmenter = ((
 };
 
 /** Validated spans supplied to sentence rules and scoring functions. */
-export type GradedWord = Required<WordSpan>;
+export type GradedWord = Required<WordSpan> & {
+  /** Set on a word read from an `opaque` range. Absent on other words. */
+  opaque?: true;
+};
 
 export interface GradedSentence extends SentenceSpan {
   words: GradedWord[];
@@ -321,10 +324,8 @@ export interface LocaleResolution {
   readonly requested: string | null;
   /** Canonical tag used by the grader and passed to callbacks. */
   readonly locale: string;
-  /** Matched configuration's canonical tag, or null if there is none. */
+  /** Matched configuration's canonical tag. Null means the caller's own scoring is in use. */
   readonly language: string | null;
-  /** True without a configuration. The caller's own scoring is in use. */
-  readonly fallback: boolean;
 }
 
 export interface CoreOptions<
@@ -335,8 +336,6 @@ export interface CoreOptions<
   locale?: string;
   /** Map additional tags directly to registered language configurations. */
   localeAliases?: Readonly<Record<string, string>>;
-  /** Reject an unconfigured locale even if you supply scoring.sentence. */
-  strictLocale?: boolean;
   languages?: readonly Language<Kind>[];
   segmenter?: 'intl' | Segmenter;
   /** Replaces the locale's plugins. An empty list disables all findings. */

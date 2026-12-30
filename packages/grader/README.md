@@ -141,7 +141,7 @@ Each range has the same low reading cost, whatever it contains. It can't end a s
 - Use nonempty, ordered, nonoverlapping UTF-16 ranges with an exclusive end. Invalid ranges throw.
 - `grade`, `gradeAsync` and `session.update` take the same options. Each `update` replaces all the ranges.
 - `session.apply` moves existing ranges as the text changes. Pass `opaque` with offsets relative to `insert` to mark new text. If you omit it, text typed inside a range joins that range.
-- `counts.letters` and the plugin `text` still cover the original document. An opaque word has the `form` `'\uFFFC'`, and plugins with `scope: 'word'` skip it.
+- `counts.letters` and the plugin `text` still cover the original document. Words from these ranges have `opaque: true`, and plugins with `scope: 'word'` skip them.
 - A custom segmenter receives a short placeholder in place of each range. The grader maps its spans back to the original text.
 
 Import the `GradeOptions` type from `gt-grader` to type these options.
@@ -406,18 +406,18 @@ Read `grader.localeResolution` to see which configuration a grader selected. To 
 import { Grader } from 'gt-grader';
 
 new Grader({ locale: 'en' }).localeResolution;
-// { requested: 'en', locale: 'en-US', language: 'en-US', fallback: false }
+// { requested: 'en', locale: 'en-US', language: 'en-US' }
 
 const grader = new Grader({
   locale: 'en-CA',
   localeAliases: { 'en-CA': 'en-US' },
 });
 grader.localeResolution;
-// { requested: 'en-CA', locale: 'en-US', language: 'en-US', fallback: false }
+// { requested: 'en-CA', locale: 'en-US', language: 'en-US' }
 grader.grade('The file was quickly deleted by the editor.').score; // 6
 ```
 
-The frozen `LocaleResolution` records the original `requested` tag (or `null` when omitted), the canonical `locale` passed to callbacks, and the matched `language` tag. When `fallback` is true, `language` is `null` and the grader relies on your own `scoring.sentence`. Set `strictLocale: true` to throw a `RangeError` in that case too. Native segmentation may resolve its own locale independently.
+The frozen `LocaleResolution` records the original `requested` tag (or `null` when omitted), the canonical `locale` passed to callbacks, and the matched `language` tag. If no configuration matched, `language` is `null` and the grader relies on your own `scoring.sentence`. Native segmentation may resolve its own locale independently.
 
 Alias keys and values are canonicalized. Each alias must name a registered target directly. Duplicate keys after canonicalization, conflicts with registered tags and missing targets throw. An alias for `en-CA` leaves `en-GB` independent.
 
