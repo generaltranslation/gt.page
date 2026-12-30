@@ -13,7 +13,12 @@ export function releasePackages() {
   ]).map(read);
   for (const pkg of manifests) assert.equal(pkg.license, 'MIT', pkg.name);
   const packages = manifests.filter((pkg) => !pkg.private);
-  const names = ['@gt-grader/core', '@gt-grader/en', 'gt-grader'];
+  const names = [
+    '@gt-grader/core',
+    '@gt-grader/en',
+    '@gt-grader/en-us',
+    'gt-grader',
+  ];
   assert.deepEqual(packages.map((pkg) => pkg.name).sort(), names);
   const config = read('.changeset/config.json');
   assert.equal(config.fixed.length, 1);
@@ -62,6 +67,20 @@ export function validateVersions(packages, tags) {
   }
 }
 
+// A trusted publisher can only be attached to a package that exists. Stop
+// before publishing, or the other packages would release without this one.
+export function requireRegistered(packages) {
+  const missing = packages
+    .filter(({ metadata }) => !Object.keys(metadata.versions ?? {}).length)
+    .map(({ name }) => name);
+  if (missing.length)
+    throw new Error(
+      'Not on npm yet: ' +
+        missing.join(', ') +
+        '. Follow "Add a package" in .changeset/README.md first.'
+    );
+}
+
 function gitTags(...args) {
   return new Set(
     execFileSync('git', ['tag', ...args], { encoding: 'utf8' })
@@ -87,6 +106,7 @@ async function onRegistry({ name, version }) {
 
 if (import.meta.main) {
   const packages = await Promise.all(releasePackages().map(onRegistry));
+  requireRegistered(packages);
   validateVersions(packages, {
     all: gitTags(),
     merged: gitTags('--merged', 'HEAD'),

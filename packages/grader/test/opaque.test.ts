@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Grader as CoreGrader, defineLanguage } from '@gt-grader/core';
-import { enUS } from '@gt-grader/en';
+import { enUS } from '@gt-grader/en-us';
 import { Grader, grade } from 'gt-grader';
 import {
   defaultPlugins,

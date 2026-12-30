@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Grader } from 'gt-grader';
 import { Grader as CoreGrader } from '@gt-grader/core';
-import { enUS } from '@gt-grader/en';
+import { enUS } from '@gt-grader/en-us';
 import { withDifficulty } from './difficulty.ts';
 
 const options = [

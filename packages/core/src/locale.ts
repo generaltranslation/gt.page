@@ -1,3 +1,4 @@
+import { validateDifficulty } from './difficulty.js';
 import { errorMessage } from './errors.js';
 import { validRange } from './range.js';
 import type {
@@ -58,14 +59,15 @@ export function defineSegmenter(
 function validateLanguage(language: Language): string {
   if (!language || typeof language !== 'object')
     throw new TypeError(errorMessage('invalidLanguage'));
-  const { rules, segmenter, normalizeWord, scoring, blockLocal } = language;
+  const { rules, segmenter, normalizeWord, scoring, blockLocal, difficulty } =
+    language;
   if (
     blockLocal !== undefined &&
     (!Array.isArray(blockLocal) ||
       blockLocal.some((fn) => typeof fn !== 'function'))
   )
     throw new TypeError(errorMessage('invalidLocal'));
-  for (const [name, value] of Object.entries({ rules, scoring })) {
+  for (const [name, value] of Object.entries({ rules, scoring, difficulty })) {
     if (
       value !== undefined &&
       (!value || typeof value !== 'object' || Array.isArray(value))
@@ -77,13 +79,13 @@ function validateLanguage(language: Language): string {
     normalizeWord,
     compileRules: language.compileRules,
     ruleNamespace: language.ruleNamespace,
-    'scoring.adjustments': scoring?.adjustments,
     'scoring.sentence': scoring?.sentence,
     'scoring.document': scoring?.document,
   })) {
     if (fn !== undefined && typeof fn !== 'function')
       throw new TypeError(errorMessage('invalidCallback', name));
   }
+  if (difficulty) validateDifficulty(difficulty);
   incrementalContext(segmenter);
   for (const [name, rule] of Object.entries(rules ?? {})) {
     if (!name.trim() || name.includes('.'))
@@ -104,6 +106,8 @@ export function defineLanguage<const L extends Language>(
     blockLocal: language.blockLocal && Object.freeze([...language.blockLocal]),
     rules: language.rules && Object.freeze({ ...language.rules }),
     scoring: language.scoring && Object.freeze({ ...language.scoring }),
+    difficulty:
+      language.difficulty && Object.freeze({ ...language.difficulty }),
   });
 }
 

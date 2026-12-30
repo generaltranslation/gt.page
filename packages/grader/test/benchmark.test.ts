@@ -8,7 +8,7 @@ import {
   type Example,
 } from '../benchmark/corpus.ts';
 import { Grader as CoreGrader } from '@gt-grader/core';
-import { enUS } from '@gt-grader/en';
+import { enUS } from '@gt-grader/en-us';
 import { Grader, grade } from 'gt-grader';
 import { withDifficulty } from './difficulty.ts';
 import { aggregate, evaluate } from '../benchmark/score.ts';

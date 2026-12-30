@@ -101,7 +101,7 @@ An async plugin can supply `batchSize` and `runBatch({ texts, locale, signal })`
 
 The grader shares sentence scores with plugins and validates and sorts findings before calling the document scorer. The scorer can use these findings without rerunning any plugins.
 
-- `scoring.sentence(sentence)` receives `start`, `end` and a `words` array. Each word includes its original offsets and normalized `form`. You can supply a sentence scorer alone and keep the default word-weighted document average.
+- `scoring.sentence(sentence, text)` receives `start`, `end` and a `words` array, followed by the document text. Each word includes its original offsets and normalized `form`. You can supply a sentence scorer alone and keep the default word-weighted document average.
 - `scoring.document(context)` receives `text`, `locale`, `counts`, `sentences` and the `issues` array from the plugins it depends on. Use `context.counts.sentences` for the total and `context.sentences` for the array of sentences with their unrounded scores. The default formula ignores issues.
 
 Both functions return finite numbers from 1 to 18. The grader rounds the document score once. For text without words, the grader returns 0 without calling the scoring functions. Plugins can still report issues.
@@ -154,23 +154,23 @@ Choose `concurrency` to limit simultaneous requests across plugins (default 4). 
 
 ## Languages
 
-`gt-grader` includes only US English. The default `en-US` and equivalent spellings such as `EN-us` select the same configuration. Other tags, including `en` and `en-GB`, use native word and sentence boundaries, structural scoring and the two sentence difficulty checks.
+`gt-grader` includes only US English. The default `en-US`, equivalent spellings such as `EN-us` and plain `en` select the same configuration. For any other tag, including `en-GB`, the constructor throws unless you supply `scoring.sentence`. With your own formula, the grader uses native word and sentence boundaries and only the plugins you list.
 
-The `Grader` from `@gt-grader/core` accepts an additional `languages` option. Pass an array of language configurations. Each grader uses the first configuration by default. An explicit `locale` selects an exact canonical tag. With no configurations, core uses native segmentation and structural scoring.
+The `Grader` from `@gt-grader/core` accepts an additional `languages` option. Pass an array of language configurations. Each grader uses the first configuration by default. An explicit `locale` selects an exact canonical tag. With no matching configuration, core uses native segmentation and requires your own `scoring.sentence`.
 
-For direct access to `enUS` and its components, run `npm install @gt-grader/core @gt-grader/en`. Use matching versions of both packages.
+For direct access to `enUS` and its components, run `npm install @gt-grader/core @gt-grader/en-us`. Use matching versions of both packages.
 
 ```ts
-import { enUS } from '@gt-grader/en';
+import { enUS } from '@gt-grader/en-us';
 import { Grader } from '@gt-grader/core';
 
 const grader = new Grader({ languages: [enUS] });
 grader.grade('The letter was written by Sam.');
 ```
 
-Use `defineLanguage` from `@gt-grader/core` to combine a locale tag with a segmenter, word normalization, scoring functions and named sentence rules. Language configurations use the same `scoring.sentence(sentence)` and `scoring.document(context)` callbacks as the grader. Separate locales can share any of these functions. Custom rule names must be nonblank and contain no dots. The default checks reserve the full codes `difficulty.hard` and `difficulty.veryHard`. A rule named `hard` can emit `language.hard`. A new rule named `probe` produces `language.probe`. When you extend `enUS` with `{ ...enUS, rules: { ...enUS.rules, probe } }`, the original rules retain their `english.` prefix.
+Use `defineLanguage` from `@gt-grader/core` to combine a locale tag with a segmenter, word normalization, scoring functions and named sentence rules. Language configurations use the same `scoring.sentence(sentence, text)` and `scoring.document(context)` callbacks as the grader. Set `difficulty` to `{ hard, veryHard, minWords }` to enable the default sentence difficulty checks. Separate locales can share any of these functions. Custom rule names must be nonblank and contain no dots. The default checks reserve the full codes `difficulty.hard` and `difficulty.veryHard`. A rule named `hard` can emit `language.hard`. A new rule named `probe` produces `language.probe`. When you extend `enUS` with `{ ...enUS, rules: { ...enUS.rules, probe } }`, the original rules retain their `english.` prefix.
 
-Access English rules through `enUS.rules`, for example `enUS.rules.passive`. The English scoring adjustments are available as `enUS.scoring.adjustments`. For word and sentence boundaries alone, import `segment`, `normalizeWord` and the `Sentence` and `Word` types from `@gt-grader/en/segmenter`.
+Access English rules through `enUS.rules`, for example `enUS.rules.passive`. The English formula is available as `enUS.scoring.sentence`. To support another dialect of English, use `defineEnglish` from `@gt-grader/en`. For word and sentence boundaries alone, import `segment`, `normalizeWord` and the `Sentence` and `Word` types from `@gt-grader/en/segmenter`.
 
 Import the `Segmenter`, `SentenceSpan` and `WordSpan` types from `@gt-grader/core` to write a custom splitter. A splitter receives text and a locale and returns an iterable of sentence spans. Each sentence includes its start and end offsets and an iterable of word spans. If the splitter can process lines independently, use `defineSegmenter` from the same package to enable incremental segmentation.
 
@@ -193,7 +193,7 @@ Each custom plugin returns a local type. The grader prefixes it with the plugin 
 For built-in issues, use the full type, such as `english.passive` or `difficulty.hard`, to look up the display name in `issueLabels`.
 
 ```ts
-import { issueLabels } from '@gt-grader/en';
+import { issueLabels } from '@gt-grader/en-us';
 import { grade } from 'gt-grader';
 
 for (const issue of grade('The letter was written by Sam.').issues) {

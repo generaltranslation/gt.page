@@ -7,11 +7,7 @@ import type {
 import { BaseGrader } from './engine.js';
 
 export { defineLanguage, defineSegmenter } from './locale.js';
-export {
-  defaultDifficulty,
-  sentenceDifficulty,
-  type DifficultyOptions,
-} from './difficulty.js';
+export { sentenceDifficulty } from './difficulty.js';
 export { passages } from './passage.js';
 export { definePlugin } from './contract.js';
 export type {
@@ -20,13 +16,13 @@ export type {
   CoreGraderOptions as GraderOptions,
   CoreResult as ReadabilityResult,
   Counts,
+  DifficultyOptions,
   GradeOptions,
   GraderScoring,
   GradingSession,
   IncrementalContext,
   Issue,
   Language,
-  LanguageScoring,
   Plugin,
   PluginContext,
   Rule,

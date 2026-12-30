@@ -24,7 +24,7 @@ const ruleNotAdverbs = ruleTerms(`
   butterfly dragonfly firefly housefly mayfly
   apply reapply comply imply multiply reply supply resupply bully rally tally
 
-  brotherly sisterly fatherly motherly neighborly friendly unfriendly elderly
+  brotherly sisterly fatherly motherly neighborly neighbourly friendly unfriendly elderly
   cowardly godly kingly manly scholarly
   burly chilly curly fiddly gangly hilly portly prickly sickly smelly sparkly woolly
   comely ghastly ghostly jolly lively lonely lovely silly sprightly surly unruly
@@ -56,7 +56,7 @@ export const ruleDeterminers = ruleTerms(
   'a an the this that these those my our your his her its their some any no'
 );
 export const ruleAdjuncts = ruleTerms(
-  'about above across after against along among around as at before behind below between beyond by during for from in into near of off on onto out over past since through throughout to toward under until upon with within without and but or nor so yet if when while because that which who where how whether'
+  'about above across after against along among amongst around as at before behind below between beyond by during for from in into near of off on onto out over past since through throughout to toward towards under until upon with within without and but or nor so yet if when while whilst because that which who where how whether'
 );
 export const ruleTimes = ruleTerms(
   'now today tonight yesterday tomorrow later then last next every each again here there monday tuesday wednesday thursday friday saturday sunday'

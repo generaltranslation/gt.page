@@ -11,12 +11,7 @@ const graderTypes = [
   'SessionSnapshot',
 ];
 const pluginTypes = ['DifficultyOptions', 'Issue', 'Plugin', 'PluginContext'];
-const helpers = [
-  'defaultDifficulty',
-  'definePlugin',
-  'passages',
-  'sentenceDifficulty',
-];
+const helpers = ['definePlugin', 'passages', 'sentenceDifficulty'];
 
 // Keep this contract independent of the manifests and generated declarations.
 const api = {
@@ -27,6 +22,7 @@ const api = {
         ...helpers,
         'adverb',
         'complex',
+        'defaultDifficulty',
         'defaultPlugins',
         'filler',
         'hiddenAction',
@@ -51,7 +47,6 @@ const api = {
         'GraderScoring',
         'IncrementalContext',
         'Language',
-        'LanguageScoring',
         'Rule',
         'Scope',
         'Segmenter',
@@ -63,8 +58,14 @@ const api = {
       ],
     },
   },
+  '@gt-grader/en-us': {
+    '.': { runtime: ['enUS', 'issueLabels'], types: ['Sentence', 'Word'] },
+  },
   '@gt-grader/en': {
-    '.': { runtime: ['enUS', 'issueLabels'], types: [] },
+    '.': {
+      runtime: ['defineEnglish', 'en'],
+      types: ['Dialect', 'DialectTerms', 'DialectWording'],
+    },
     './segmenter': {
       runtime: ['normalizeWord', 'segment'],
       types: ['Sentence', 'Word'],

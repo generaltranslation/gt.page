@@ -5,7 +5,7 @@ import {
   defineSegmenter,
   type TextRange,
 } from '@gt-grader/core';
-import { enUS } from '@gt-grader/en';
+import { enUS } from '@gt-grader/en-us';
 import { Grader, grade } from 'gt-grader';
 import { defaultPlugins, definePlugin, passages } from 'gt-grader/plugins';
 

@@ -35,7 +35,8 @@ Use `grade(text)` for the defaults. To customize grading, pass `locale`, `segmen
 | `gt-grader`               | `grade`, `Grader`, `GradeOptions`, `GraderOptions`, `ReadabilityResult`, `GradingSession` and `SessionSnapshot`          |
 | `gt-grader/plugins`       | `definePlugin`, `passages`, defaults, factories and the `Plugin`, `PluginContext`, `Issue` and `DifficultyOptions` types |
 | `@gt-grader/core`         | Language-independent `Grader`, `defineLanguage`, `defineSegmenter` and custom plugin APIs                                |
-| `@gt-grader/en`           | The `enUS` configuration and `issueLabels`                                                                               |
+| `@gt-grader/en-us`        | The `enUS` configuration and `issueLabels`                                                                               |
+| `@gt-grader/en`           | The dialect-neutral `en` and `defineEnglish`                                                                             |
 | `@gt-grader/en/segmenter` | English `segment`, `normalizeWord` and the `Sentence` and `Word` types                                                   |
 
 The first two imports come with `gt-grader`. Install the scoped packages separately to use their APIs. For explicit annotations, `@gt-grader/core` also exports `Counts`, `TextRange`, `GraderScoring`, `SessionOptions`, `Scope`, `SyncPlugin`, `AsyncPlugin` and `BatchPlugin`.
@@ -70,7 +71,7 @@ const result = grader.grade('The report was quickly reviewed.');
 
 The grader shares one analysis across the scoring functions and plugins. You can replace either scoring function independently. TypeScript infers the scoring callbacks from your plugins. For a reusable scoring object, you can use `GraderOptions['scoring']`.
 
-1. `scoring.sentence(sentence)` runs once per sentence with words. It receives the sentence's original `start` and `end` offsets and its `words` array. Omit it to use the locale's sentence formula.
+1. `scoring.sentence(sentence, text)` runs once per sentence with words. It receives the sentence's original `start` and `end` offsets and its `words` array, followed by the document text. Omit it to use the locale's sentence formula.
 2. A plugin with `scope: 'document'` receives a read-only analysis of the document, including `text`, `locale`, `counts` and `sentences`. Read the totals from `counts.letters`, `counts.words` and `counts.sentences`. Each entry in `sentences` includes its unrounded `score`. Choose a [smaller scope](#choosing-a-scope) to process one word, sentence, paragraph or passage at a time.
 3. The grader validates and sorts findings before calling `scoring.document(context)` once. The read-only context includes the analysis and the `issues` from synchronous plugins and any asynchronous plugins the scorer depends on. The default English formula averages sentence scores by word count and ignores issues.
 
@@ -78,7 +79,7 @@ Both scoring functions must return finite numbers from 1 to 18. The grader round
 
 ## Choosing a segmenter
 
-`en-US` uses `@gt-grader/en/segmenter` by default. Unconfigured locales use `Intl.Segmenter`. Set `segmenter: 'intl'` to use native sentence and word boundaries for English too. The grader creates both native segmenters once per instance.
+`en-US` uses `@gt-grader/en/segmenter` by default. Other locales use `Intl.Segmenter`. Set `segmenter: 'intl'` to use native sentence and word boundaries for English too. The grader creates both native segmenters once per instance.
 
 ```ts
 import { Grader, grade } from 'gt-grader';
@@ -395,27 +396,28 @@ async function retry<I extends Finding>(session: GradingSession<I>) {
 
 ### Input language
 
-`gt-grader` ships one configuration, `en-US`. Omitting `locale` selects it. Matching uses the complete tag returned by `Intl.getCanonicalLocales`. For example, `EN-us` selects `en-US`. Tags such as `en` and `en-GB` are independent and have no configuration here.
+`gt-grader` ships one configuration, `en-US`. Omitting `locale` selects it. Matching uses the complete tag returned by `Intl.getCanonicalLocales`. For example, `EN-us` selects `en-US`. Plain `en` also selects it. Regional tags such as `en-GB` have no configuration here.
 
-Unconfigured locales use `Intl.Segmenter`, structural scoring based on word and sentence length, and the `difficulty.hard` and `difficulty.veryHard` checks. Native boundaries depend on the runtime's ICU data and fallback locale. Plugins receive the requested canonical tag even when ICU falls back. Structural scores are rough estimates and may be incomparable across languages. Only `en-US` has been evaluated here.
+For any other locale, the constructor throws unless you supply `scoring.sentence`, because the English formula does not carry over to other languages. With your own formula, the grader uses `Intl.Segmenter` and only the plugins you list. Native boundaries depend on the runtime's ICU data and fallback locale. Plugins receive the requested canonical tag even when ICU falls back. Only `en-US` has been evaluated here.
 
 ### Providing languages to the core
 
-`@gt-grader/core` ships no language data. The core `Grader` accepts one extra constructor option, `languages`. Pass an array of configurations to register them on that instance. The first configuration supplies the default locale. With no configurations, the default tag is `und` (undetermined). Duplicate canonical tags throw.
+`@gt-grader/core` ships no language data. The core `Grader` accepts one extra constructor option, `languages`. Pass an array of configurations to register them on that instance. The first configuration supplies the default locale. With no configurations, the default tag is `und` (undetermined) and you must supply `scoring.sentence`. Duplicate canonical tags throw.
 
-Run `npm install @gt-grader/core @gt-grader/en` to compose your own grader from the two packages. Default grading with `gt-grader` needs no other package.
+Run `npm install @gt-grader/core @gt-grader/en-us` to compose your own grader from the two packages. Default grading with `gt-grader` needs no other package.
 
 ```ts
-import { enUS } from '@gt-grader/en';
+import { enUS } from '@gt-grader/en-us';
 import { Grader, defineLanguage } from '@gt-grader/core';
 
 // Use the same US English configuration as the default grader.
 const standard = new Grader({ languages: [enUS] });
 
-// Share the segmenter and one check in a separate grader.
+// Share the segmenter, scoring and one check in a separate grader.
 const editing = defineLanguage({
   locale: enUS.locale,
   segmenter: enUS.segmenter,
+  scoring: enUS.scoring,
   rules: { passive: enUS.rules.passive },
 });
 const focused = new Grader({ languages: [editing] });
@@ -427,14 +429,17 @@ For another locale, define a configuration in your application and pass it in `l
 
 - `segmenter` supplies sentence and word spans. The grader's `segmenter` option overrides it. `normalizeWord(token, locale)` supplies a matching form for words without an explicit `form`.
 - By default, each function in `rules` receives the original text and one sentence with normalized words. Return an iterable of absolute UTF-16 ranges inside that sentence. Custom rule names must be nonblank and contain no dots. The default checks reserve the full codes `difficulty.hard` and `difficulty.veryHard`. A rule named `hard` can emit `language.hard`. A new rule named `probe` produces `language.probe`. When you extend `enUS` with `{ ...enUS, rules: { ...enUS.rules, probe } }`, the original rules retain their `english.` prefix. An explicit `plugins` list replaces the language’s default rules and sentence difficulty plugin.
-- `scoring.adjustments` customizes the structural formula. `scoring.sentence(sentence)` replaces that formula. `scoring.document(context)` receives the scored sentences and validated issues. These two callbacks follow the same contract as the [grader’s scoring functions](#scoring-a-document-from-its-issues). A grader can override either language callback independently.
+- `scoring.sentence(sentence, text)` grades each sentence. A language needs one unless the grader supplies it. `scoring.document(context)` optionally replaces the average weighted by word count and receives the scored sentences and validated issues. These two callbacks follow the same contract as the [grader’s scoring functions](#scoring-a-document-from-its-issues). A grader can override either language callback independently.
+- `difficulty` sets the `hard`, `veryHard` and `minWords` thresholds for the default sentence difficulty checks. Omit it to leave them off.
+
+To support another dialect of English, use `defineEnglish` from `@gt-grader/en` to add its words to the shared configuration. Its formula has only been evaluated on US English.
 
 ### Display language
 
-Use stable `type` codes in application logic. For US English display text, import the read-only `issueLabels` lookup from `@gt-grader/en`. Each key matches a full built-in issue type, such as `english.passive` or `difficulty.hard`. Supply your own labels for custom checks.
+Use stable `type` codes in application logic. For US English display text, import the read-only `issueLabels` lookup from `@gt-grader/en-us`. Each key matches a full built-in issue type, such as `english.passive` or `difficulty.hard`. Supply your own labels for custom checks.
 
 ```ts
-import { issueLabels } from '@gt-grader/en';
+import { issueLabels } from '@gt-grader/en-us';
 import { grade } from 'gt-grader';
 
 const { issues } = grade('It was quickly reviewed.');
@@ -476,7 +481,7 @@ A difficult sentence gets one finding covering its trimmed range, including term
 
 Import individual factories from `gt-grader/plugins`. For example, `passive()` produces `english.passive`. The available factories are `passive`, `adverb`, `intensifier`, `qualifier`, `filler`, `complex`, `weakVerbUse`, `hiddenAction` and `negativeOrIndirect`. They use local phrase and verb context. For example, “has written” and “has been written” differ, as do “a weekly report” and “it arrives weekly.” Editorial suggestions can be wrong, especially for participles that double as adjectives.
 
-For lower-level access, import `enUS` from `@gt-grader/en`. Call `enUS.rules.passive(text, sentence)` to get `{ type, start, end }` findings with the same qualified types as the grader. English scoring adjustments are available through `enUS.scoring.adjustments`.
+For lower-level access, import `enUS` from `@gt-grader/en-us`. Call `enUS.rules.passive(text, sentence)` to get `{ type, start, end }` findings with the same qualified types as the grader. The English formula is available as `enUS.scoring.sentence(sentence, text)`.
 
 ## How English scoring works
 

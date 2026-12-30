@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Grader, grade } from 'gt-grader';
-import { enUS } from '@gt-grader/en';
+import { enUS } from '@gt-grader/en-us';
 import {
   Grader as CoreGrader,
   type AsyncPlugin,
@@ -347,7 +347,10 @@ test('one failed service and one invalid range leave successful findings intact'
       },
     },
   ];
-  const session = new CoreGrader({ plugins }).createSession();
+  const session = new CoreGrader({
+    plugins,
+    scoring: { sentence: () => 1 },
+  }).createSession();
   session.update('🙂 Go.');
   const done = await session.flush();
   assert.deepEqual(done.pending, []);

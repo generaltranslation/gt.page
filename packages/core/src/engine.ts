@@ -6,7 +6,7 @@ import {
 } from './blocks.js';
 import { passageCuts, passageSize, type PassageSize } from './passage.js';
 import { errorMessage } from './errors.js';
-import { countLetters, sentenceGrade } from './grade.js';
+import { countLetters } from './letters.js';
 import {
   outsideOpaque,
   readOptions,
@@ -76,7 +76,7 @@ function blockEditor(
 function localCallbacks(language: Language | undefined, useRules: boolean) {
   if (!language) return true;
   const { rules, blockLocal, compileRules, scoring } = language;
-  if (scoring?.adjustments && !blockLocal?.includes(scoring.adjustments))
+  if (scoring?.sentence && !blockLocal?.includes(scoring.sentence))
     return false;
   if (!useRules || !rules) return true;
   if (compileRules && !blockLocal?.includes(compileRules)) return false;
@@ -134,10 +134,12 @@ export abstract class BaseGrader<
             language?.normalizeWord
           );
     const sentence = scoring.sentence ?? language?.scoring?.sentence;
-    const adjustments = language?.scoring?.adjustments;
-    this.#scoreSentence = sentence
-      ? (_text, span) => sentence(Object.freeze(span))
-      : (text, span) => sentenceGrade(span, adjustments?.(text, span.words));
+    if (!sentence) throw new RangeError(errorMessage('missingScoring', locale));
+    // Only a package's own fixed scorer can receive mutable spans.
+    const bundledScorer = sentence === bundled?.scoring?.sentence;
+    this.#scoreSentence = bundledScorer
+      ? (text, span) => sentence(span, text)
+      : (text, span) => sentence(Object.freeze(span), text);
     this.#scoreDocument = scoring.document ?? language?.scoring?.document;
     this.#plugins = preparePlugins(language, plugins);
     const { scoped } = this.#plugins;
@@ -158,7 +160,7 @@ export abstract class BaseGrader<
     const context = incrementalContext(segmenter ?? language?.segmenter);
     if (
       context &&
-      !sentence &&
+      !scoring.sentence &&
       !this.#scoreDocument &&
       localCallbacks(language, plugins === undefined)
     ) {
@@ -172,7 +174,7 @@ export abstract class BaseGrader<
     this.#exposesAnalysis =
       !bundledSegmenter ||
       scoped.length > 0 ||
-      !!sentence ||
+      !bundledScorer ||
       !!this.#scoreDocument;
   }
 
