@@ -41,7 +41,9 @@ assert.deepEqual(result, {
     { type: 'english.adverb', range: { start: 15, end: 22 } },
   ],
 });
-assert.deepEqual(new Grader({ locale: 'en-US' }).grade(text), result);
+for (const locale of ['en-US', 'en'])
+  assert.deepEqual(new Grader({ locale }).grade(text), result);
+assert.throws(() => new Grader({ locale: 'en-GB' }), RangeError);
 assert.deepEqual(fromInstance, result);
 assert.deepEqual(check(text), result);
 

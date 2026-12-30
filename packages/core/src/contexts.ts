@@ -1,4 +1,4 @@
-import { countLetters } from './grade.js';
+import { countLetters } from './letters.js';
 import { errorMessage } from './errors.js';
 import { validRange } from './range.js';
 import type {

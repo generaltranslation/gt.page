@@ -1,7 +1,7 @@
-import type { RuleType } from '../rules.js';
+import type { en } from '@gt-grader/en';
 
 type IssueCode =
-  | `english.${RuleType}`
+  | `english.${keyof typeof en.rules}`
   | 'difficulty.hard'
   | 'difficulty.veryHard';
 

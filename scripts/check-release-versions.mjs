@@ -13,7 +13,12 @@ export function releasePackages() {
   ]).map(read);
   for (const pkg of manifests) assert.equal(pkg.license, 'MIT', pkg.name);
   const packages = manifests.filter((pkg) => !pkg.private);
-  const names = ['@gt-grader/core', '@gt-grader/en', 'gt-grader'];
+  const names = [
+    '@gt-grader/core',
+    '@gt-grader/en',
+    '@gt-grader/en-us',
+    'gt-grader',
+  ];
   assert.deepEqual(packages.map((pkg) => pkg.name).sort(), names);
   const config = read('.changeset/config.json');
   assert.equal(config.fixed.length, 1);

@@ -6,7 +6,7 @@ import {
   passages as corePassages,
   type SyncPlugin,
 } from '@gt-grader/core';
-import { enUS } from '@gt-grader/en';
+import { enUS } from '@gt-grader/en-us';
 import { adverb, passages, type PluginContext } from 'gt-grader/plugins';
 
 type PassageScope = ReturnType<typeof passages>;

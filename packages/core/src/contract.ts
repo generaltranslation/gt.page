@@ -103,23 +103,18 @@ export interface ScoringContext<
 export interface GraderScoring<I extends CoreIssue = CoreIssue> {
   /** Async plugin names needed by document(). Defaults to all of them. */
   dependsOn?: readonly string[];
-  /** Return a finite score from 1 to 18 for each nonempty sentence. */
-  sentence?: (sentence: AnalyzedSentence) => number;
+  /** Return a finite score from 1 to 18 for each nonempty sentence. Offsets
+   * address the supplied text, which is normally the whole document. */
+  sentence?: (sentence: AnalyzedSentence, text: string) => number;
   /** Grade the document once after plugins finish. Skipped for zero words. */
   document?: (context: ScoringContext<I>) => number;
 }
 
-export interface ScoreAdjustments {
-  sentenceCost: number;
-  wordCost(index: number, lengthCost: number): number;
-}
-
-/** Language defaults use the same hooks as the grader and may tune its formula. */
-export interface LanguageScoring extends GraderScoring {
-  adjustments?: (
-    text: string,
-    words: AnalyzedSentence['words']
-  ) => ScoreAdjustments;
+/** Grades and minimum length for flagging a sentence as hard to read. */
+export interface DifficultyOptions {
+  readonly hard: number;
+  readonly veryHard: number;
+  readonly minWords: number;
 }
 
 export type Rule = (
@@ -133,14 +128,17 @@ export interface Language<Kind extends string = string> {
   /** Select each rule's public namespace independently of compilation. */
   readonly ruleNamespace?: (name: string, rule: Rule) => string;
   /** Callbacks safe to run on a fragment with offsets relative to that fragment.
-   * Unlisted rules, compilers and score adjustments need the whole document. */
+   * Unlisted rules, compilers and sentence scorers need the whole document. */
   readonly blockLocal?: readonly (
     | Rule
-    | NonNullable<LanguageScoring['adjustments']>
+    | NonNullable<GraderScoring['sentence']>
     | NonNullable<Language['compileRules']>
   )[];
   readonly normalizeWord?: (token: string, locale: string) => string;
-  readonly scoring?: LanguageScoring;
+  /** Reading grades are language-specific, so core supplies no formula. */
+  readonly scoring?: GraderScoring;
+  /** Enable the default sentence difficulty checks at these grades. */
+  readonly difficulty?: DifficultyOptions;
   readonly rules?: Readonly<Partial<Record<Kind, Rule>>>;
   /** Optionally run the selected rules together. Return undefined to run them separately. */
   readonly compileRules?: (

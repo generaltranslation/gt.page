@@ -59,7 +59,6 @@ const errors = {
   invalidThresholds: {
     whatHappened: 'The sentence difficulty thresholds are invalid.',
     fix: 'Set both grades to integers with 1 <= hard < veryHard <= 18.',
-    wayOut: 'Omit both thresholds to use 10 and 14.',
   },
   invalidMinWords: {
     whatHappened: 'The minimum sentence length is invalid.',
@@ -68,6 +67,11 @@ const errors = {
   invalidScoring: {
     whatHappened: 'The grader’s scoring configuration is invalid.',
     fix: 'Pass an object with a sentence function, a document function or both.',
+  },
+  missingScoring: {
+    whatHappened: 'No sentence scoring is configured for “{name}”.',
+    why: 'Reading grades depend on the language.',
+    fix: 'Choose a configured locale or supply scoring.sentence.',
   },
   invalidPlugins: {
     whatHappened: 'The plugins option is not an array.',

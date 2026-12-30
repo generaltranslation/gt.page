@@ -1,0 +1,48 @@
+{
+  "name": "@gt-grader/en-us",
+  "license": "MIT",
+  "version": "0.0.0",
+  "description": "US English configuration and issue labels for the gt-grader packages.",
+  "homepage": "https://www.npmjs.com/package/@gt-grader/en-us",
+  "bugs": {
+    "url": "https://generaltranslation.com/contact"
+  },
+  "keywords": [
+    "english",
+    "en-us",
+    "readability",
+    "text-analysis",
+    "gt-grader"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist/index.js",
+    "dist/index.d.ts",
+    "CHANGELOG.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --noEmit && tsdown",
+    "test": "pnpm --filter @gt-grader/en build && pnpm build && node --test test/*.test.ts",
+    "prepack": "pnpm --filter @gt-grader/en build && pnpm build"
+  },
+  "devDependencies": {
+    "@gt-grader/en": "workspace:*",
+    "tsdown": "0.23.8",
+    "typescript": "5.9.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gt-workshop/gt.page.git",
+    "directory": "packages/en-us"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

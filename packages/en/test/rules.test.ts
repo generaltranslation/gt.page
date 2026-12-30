@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { enUS, issueLabels } from '@gt-grader/en';
+import { en } from '@gt-grader/en';
 import { segment } from '@gt-grader/en/segmenter';
 
 test('each English rule returns its qualified issue type and source spans', () => {
@@ -15,17 +15,16 @@ test('each English rule returns its qualified issue type and source spans', () =
     intensifier: ['very'],
     adverb: ['quickly', 'carefully'],
   };
-  assert.ok(Object.isFrozen(enUS.rules));
-  assert.deepEqual(Object.keys(enUS.rules), Object.keys(expected));
+  assert.ok(Object.isFrozen(en.rules));
+  assert.deepEqual(Object.keys(en.rules), Object.keys(expected));
   const text =
     'Basically, we probably made a decision. She ran quickly. It was very carefully reviewed. It is not uncommon to utilize one.';
   const sentences = segment(text);
-  for (const [name, rule] of Object.entries(enUS.rules)) {
+  for (const [name, rule] of Object.entries(en.rules)) {
     const matches: string[] = [];
     for (const sentence of sentences) {
       for (const { type, start, end } of rule(text, sentence)) {
         assert.equal(type, `english.${name}`);
-        assert.ok(issueLabels[type]);
         matches.push(text.slice(start, end));
       }
     }
@@ -36,8 +35,8 @@ test('each English rule returns its qualified issue type and source spans', () =
 test('overlapping English rules preserve original document offsets', () => {
   const text = '🙂 Go. It’s been quickly reviewed.';
   const sentence = segment(text)[1];
-  const [passive] = enUS.rules.passive(text, sentence);
-  const [adverb] = enUS.rules.adverb(text, sentence);
+  const [passive] = en.rules.passive(text, sentence);
+  const [adverb] = en.rules.adverb(text, sentence);
   const type: 'english.passive' = passive.type;
   assert.equal(type, 'english.passive');
   assert.equal(
@@ -51,7 +50,7 @@ test('overlapping English rules preserve original document offsets', () => {
 test('a direct English rule respects punctuation and phrase boundaries', () => {
   const text = 'We made, a decision. Generally speaking, we made a decision.';
   const issues = segment(text).flatMap((sentence) =>
-    enUS.rules.hiddenAction(text, sentence)
+    en.rules.hiddenAction(text, sentence)
   );
   assert.deepEqual(issues, [
     {

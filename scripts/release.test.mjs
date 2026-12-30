@@ -19,7 +19,7 @@ function tags(merged = [], head = []) {
   return { all: new Set(merged), merged: new Set(merged), head: new Set(head) };
 }
 
-test('all workspace projects are MIT and only the three grader packages release together', () => {
+test('all workspace projects are MIT and only the four grader packages release together', () => {
   releasePackages();
 });
 

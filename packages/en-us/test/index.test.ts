@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { en } from '@gt-grader/en';
+import { enUS, issueLabels } from '@gt-grader/en-us';
+
+test('US English extends the shared configuration with its own tag', () => {
+  assert.equal(en.locale, 'en');
+  assert.equal(enUS.locale, 'en-US');
+  assert.ok(Object.isFrozen(enUS));
+  assert.deepEqual(Object.keys(enUS).sort(), Object.keys(en).sort());
+  assert.deepEqual(enUS.difficulty, en.difficulty);
+  const text = 'The photon was quickly detected. It moved.';
+  const sentences = enUS.segmenter(text);
+  assert.deepEqual(sentences, en.segmenter(text));
+  for (const sentence of sentences)
+    assert.equal(
+      enUS.scoring.sentence(sentence, text),
+      en.scoring.sentence(sentence, text)
+    );
+});
+
+test('every built-in check has a US English label', () => {
+  assert.deepEqual(
+    Object.keys(issueLabels).sort(),
+    [
+      'difficulty.hard',
+      'difficulty.veryHard',
+      ...Object.keys(en.rules).map((name) => 'english.' + name),
+    ].sort()
+  );
+});

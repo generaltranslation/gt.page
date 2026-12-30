@@ -4,7 +4,7 @@ import { specialistTerms } from './terminology.js';
 import { vowelEffort } from './vowels.js';
 
 /** English adjustments to word length costs and sentence difficulty. */
-export const englishScoring = (
+export const scoreAdjustments = (
   text: string,
   words: readonly Readonly<Word>[]
 ) => {
@@ -19,3 +19,46 @@ export const englishScoring = (
     },
   };
 };
+
+type ScoreAdjustments = ReturnType<typeof scoreAdjustments>;
+
+function wordEffort(
+  form: string,
+  index: number,
+  adjustments: ScoreAdjustments
+): number {
+  // Plain lowercase words already have one letter per code unit.
+  let letters = form.length;
+  if (!/^[a-z]+$/.test(form)) {
+    if (/^(?:https?:\/\/|www\.)|@/u.test(form)) return 1;
+    letters = form.normalize('NFD').match(/\p{L}/gu)?.length ?? 0;
+    if (!letters) return 0.25;
+  }
+  const length = 0.18 * Math.min(7, Math.max(0, letters - 4));
+  return adjustments.wordCost(index, length);
+}
+
+// Keep full precision until the final word-weighted document average.
+export function sentenceGrade(
+  { words }: { readonly words: readonly Readonly<Word>[] },
+  text: string
+): number {
+  const adjustments = scoreAdjustments(text, words);
+  let effort = 0;
+  let squaredEffort = 0;
+  for (let i = 0; i < words.length; i++) {
+    const cost = wordEffort(words[i]!.form, i, adjustments);
+    effort += cost;
+    squaredEffort += cost * cost;
+  }
+
+  // Two virtual words of average effort temper very short samples.
+  // Blend the mean with the root mean square. A single difficult term
+  // still matters when the other words in a sentence are short.
+  const mean = (effort + 0.6) / (words.length + 2);
+  const rms = Math.sqrt((squaredEffort + 0.18) / (words.length + 2));
+  const lexical = 4 * mean + 1.5 * rms;
+  const load = Math.max(0, words.length - 3);
+  const length = 0.31 * Math.min(24, load) + 0.15 * Math.max(0, load - 24);
+  return Math.min(18, 1 + lexical + length + adjustments.sentenceCost);
+}

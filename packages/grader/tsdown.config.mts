@@ -13,7 +13,7 @@ export default defineConfig(
     minify: true,
     report: false,
     deps: {
-      alwaysBundle: [/^@gt-grader\/(?:core|en)(?:\/|$)/],
+      alwaysBundle: [/^@gt-grader\/(?:core|en-us)(?:\/|$)/],
       onlyBundle: [],
       onlyImport: [],
     },
