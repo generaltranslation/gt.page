@@ -7,8 +7,10 @@ import {
   requireDisjoint,
   type Example,
 } from '../benchmark/corpus.ts';
-import { grade } from '../dist/index.js';
-import { grade as standalone } from '../dist/grade.ts';
+import { Grader as CoreGrader } from '@gt-grader/core';
+import { enUS } from '@gt-grader/en';
+import { Grader, grade } from 'gt-grader';
+import { withDifficulty } from './difficulty.ts';
 import { aggregate, evaluate } from '../benchmark/score.ts';
 
 const row: Example = {
@@ -23,19 +25,21 @@ const row: Example = {
 test('the evaluator requires exact original offsets for each checked type', () => {
   const expected = expectedIssues(row);
   assert.deepEqual(expected, [{ type: 'adverb', start: 11, end: 17 }]);
+  const issue = {
+    type: 'english.adverb' as const,
+    range: { start: 11, end: 17 },
+  };
   const analyze = () => ({
     score: 2,
-    letters: 12,
-    words: 2,
-    sentences: 2,
-    issues: expected,
+    counts: { letters: 12, words: 2, sentences: 2 },
+    issues: [issue],
   });
   const pass = evaluate(row, analyze, () => []);
   const extra = evaluate(
     row,
     () => ({
       ...analyze(),
-      issues: [{ type: 'adverb', start: 3, end: 9 }, ...expected],
+      issues: [{ type: 'english.adverb', range: { start: 3, end: 9 } }, issue],
     }),
     () => []
   );
@@ -97,9 +101,7 @@ test('a tied or reversed rewrite fails even when counts match', () => {
   };
   const analyze = () => ({
     score: 2,
-    letters: 3,
-    words: 1,
-    sentences: 1,
+    counts: { letters: 3, words: 1, sentences: 1 },
     issues: [],
   });
   assert.equal(
@@ -108,16 +110,27 @@ test('a tied or reversed rewrite fails even when counts match', () => {
   );
 });
 
-test('both builds agree for all development inputs and reading targets', () => {
+test('core with enUS matches the bundled grader on all inputs and thresholds', () => {
+  const english = new CoreGrader({ languages: [enUS] });
+  const pairs = [
+    { hard: 10, veryHard: 14 },
+    { hard: 7, veryHard: 10 },
+    { hard: 12, veryHard: 18 },
+  ].map((thresholds) => {
+    const plugins = withDifficulty(thresholds);
+    return {
+      bundle: new Grader({ plugins }),
+      core: new CoreGrader({ languages: [enUS], plugins }),
+    };
+  });
   for (const row of loadDev().rows) {
     for (const text of [row.text, row.equivalent, row.harder]) {
       if (text === undefined) continue;
-      for (const target of ['NORMAL', 'ACCESSIBLE', 'TECHNICAL'] as const) {
-        assert.deepEqual(
-          grade(text, { target }),
-          standalone(text, { target }),
-          row.id
-        );
+      const reference = grade(text);
+      assert.deepEqual(english.grade(text), reference, row.id);
+      assert.deepEqual(pairs[0].bundle.grade(text), reference, row.id);
+      for (const { bundle, core } of pairs) {
+        assert.deepEqual(bundle.grade(text), core.grade(text), row.id);
       }
     }
   }

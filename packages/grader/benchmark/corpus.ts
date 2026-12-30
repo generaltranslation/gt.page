@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Issue, IssueType } from '../src/types.ts';
+import type { Label as Issue, IssueType } from '../src/types.ts';
 
 export interface Example {
   id: string;

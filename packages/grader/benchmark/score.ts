@@ -1,18 +1,21 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { Issue, ReadabilityResult } from '../src/types.ts';
+import type { Label, ReadabilityResult } from '../src/types.ts';
 import { expectedIssues, type Example } from './corpus.ts';
 
 type Analyze = (text: string) => ReadabilityResult;
 type Split = (text: string) => string[];
 type Failure = { check: string; expected: unknown; actual: unknown };
 
-function positions(issues: Issue[]) {
+function positions(issues: Label[]) {
   return issues
     .map(({ type, start, end }) => [type, start, end].join('/'))
     .sort();
 }
 
-function metrics({ letters, words, sentences, score }: ReadabilityResult) {
+function metrics({
+  counts: { letters, words, sentences },
+  score,
+}: ReadabilityResult) {
   return { letters, words, sentences, score };
 }
 
@@ -24,14 +27,17 @@ export function evaluate(row: Example, analyze: Analyze, split: Split) {
   };
   const result = analyze(row.text);
   for (const key of ['letters', 'words', 'sentences'] as const) {
-    if (row[key] !== undefined) check(key, row[key], result[key]);
+    if (row[key] !== undefined) check(key, row[key], result.counts[key]);
   }
   if (row.segments !== undefined)
     check('segments', row.segments, split(row.text));
   if (row.check) {
-    const actual = result.issues.filter((issue) =>
-      row.check!.includes(issue.type)
-    );
+    const actual = result.issues
+      .map(({ type, range }) => ({
+        type: type.slice(type.indexOf('.') + 1) as Label['type'],
+        ...range,
+      }))
+      .filter((issue) => row.check!.includes(issue.type));
     check('issues', positions(expectedIssues(row)), positions(actual));
   }
   if (row.equivalent !== undefined) {
