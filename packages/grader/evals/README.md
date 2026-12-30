@@ -4,7 +4,7 @@ Run the commands below from `packages/grader`.
 
 `pnpm eval` rebuilds the minified ESM entry point, runs the public cases and writes `reports/dev.json`. The runner checks full output reproducibility by replaying inputs in reverse order. It uses the public function for all counts, grades and findings. It calls the [English workspace package](../../en) from the same checkout for exact sentence spans, since the public API returns only the count.
 
-One row earns one point when **all** its expectations pass. The report gives totals by group, per-row failures with expected and actual values, Git revision, Node version, SHA-256 hashes of the bundle, evaluation code and public corpus, minified bytes and gzip bytes. Throughput is the median of five warm batches of at least 1,000 calls on the primary texts. Compare timings on the same machine under similar load.
+One row earns one point when **all** its expectations pass. The report gives totals by group, per-row failures with expected and actual values, Git revision, Node version, SHA-256 hashes of the bundle, evaluation code and public corpus, and [performance measurements](#performance-benchmarks).
 
 ```sh
 pnpm eval
@@ -19,6 +19,20 @@ The public report also breaks down two kinds of checks.
 
 - `rules` counts checked rows and exact spans by qualified type. Only rows that name the rule in `check` contribute. Each matching type and UTF-16 range earns credit once. Extra predictions count as false positives and missed labels count as false negatives. `partial` counts extra predictions overlapping a missed label of the same type. These earn no credit. Precision divides exact matches by predictions and recall divides them by labels. A zero denominator gives `null`.
 - `pairs` counts correct, tied and reversed `harder` comparisons by group. Only a strictly higher score for the harder passage passes.
+
+## Performance benchmarks
+
+Run `pnpm bench:grader` at the workspace root for the full benchmark. `pnpm eval` records the same short-text, startup and size measurements in `reports/dev.json`. With `--compare`, `comparison.performanceDelta` shows the candidate minus the baseline in calls per second, milliseconds and bytes. Positive throughput means faster grading. Positive times and sizes mean more time or bytes. Performance differences are diagnostic and do not affect case scores or the exit status.
+
+| Measurement    | Method                                                                                                                                                                                                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Warm grading   | After two warmup batches, run 21 timed batches. Each batch grades all primary public texts in order, repeating complete passes until it includes at least 1,000 calls. `callsPerSecond` uses the median batch duration. `warm.batchMs` reports median and p95 for a whole batch.                                                |
+| Cold start     | In each of 21 fresh Node processes, dynamically import `gt-grader` and call `grade` once on the same ten-word sample. `coldStart` reports median and p95 for import, first grade and their combined time. `processToResultMs` also includes Node startup through the first result. Each total is timed within a single process. |
+| JavaScript     | `jsBytes` and `gzipBytes` measure the built main entry and its level-9 gzip size. `plugins` measures the separate plugin entry.                                                                                                                                                                                                 |
+| Distribution   | `packages` gives each of the three libraries’ compressed tarball bytes and the sum of its unpacked file lengths, including types and documentation. `pnpm pack --ignore-scripts` uses the existing build and system `tar` streams the contents. The bundled grader installs independently.                                      |
+| Long documents | `pnpm bench:grader` also grades 10,000, 100,000 and 500,000 words in separate processes. Each reports median time over five warmed calls, words per second and peak process memory including input and results.                                                                                                                 |
+
+The cold processes disable Node's compile cache and clear `NODE_OPTIONS`. Each first result must match the parent grader. Timings exclude installation, download and process shutdown. The operating system may cache files. Percentiles use nearest rank. Compare repeated runs on the same machine with the same Node and pnpm versions under similar load. Use `pnpm size` to skip timings or `pnpm bench:sessions` at the workspace root to measure edits. Blind qualification skips the public benchmarks.
 
 ## Writing cases
 
