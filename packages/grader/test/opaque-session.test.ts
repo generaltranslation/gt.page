@@ -191,6 +191,57 @@ test('a long range does not count as lookahead for the splitter', () => {
   assert.deepEqual(result, grader.grade(edited, { opaque }));
 });
 
+test('a long line is never cut at a space inside a range', () => {
+  // Each sentence starts right after a range that ends in a space.
+  const segmenter = defineSegmenter(
+    function* (text) {
+      for (const { index, 0: line } of text.matchAll(/T[^T]*/g))
+        yield {
+          start: index,
+          end: index + line.length,
+          words: Array.from(line.matchAll(/[a-z]+/gi), (match) => ({
+            start: index + match.index,
+            end: index + match.index + match[0].length,
+          })),
+        };
+    },
+    { words: 0, codeUnits: 0 }
+  );
+  const grader = new Grader({ segmenter, plugins: [] });
+  const line = 'The boat came home and code ';
+  const text = line.repeat(60);
+  const opaque = Array.from({ length: 60 }, (_, i) => ({
+    start: (i + 1) * line.length - 5,
+    end: (i + 1) * line.length,
+  }));
+  assert.equal(grader.grade(text, { opaque }).counts.words, 6 * 60);
+  // Typing in any sentence regrades its block with the ranges it kept.
+  for (let i = 0; i < 60; i++) {
+    const session = grader.createSession();
+    session.update(text, { opaque });
+    const from = i * line.length + 3;
+    const { result } = session.apply({ from, to: from, insert: ' old' });
+    const moved = opaque.map(({ start, end }) =>
+      start < from ? { start, end } : { start: start + 4, end: end + 4 }
+    );
+    const edited = text.slice(0, from) + ' old' + text.slice(from);
+    assert.deepEqual(result, grader.grade(edited, { opaque: moved }));
+  }
+});
+
+test('text that replaces the end of a range and the next line is not opaque', () => {
+  const session = new Grader().createSession();
+  const text = 'We abcdef left.\nGo on now.';
+  session.update(text, { opaque: [{ start: 3, end: 9 }] });
+  const to = text.indexOf(' on');
+  const { result } = session.apply({ from: 5, to, insert: ' utilize it' });
+  assert.deepEqual(
+    result,
+    grade('We ab utilize it on now.', { opaque: [{ start: 3, end: 5 }] })
+  );
+  assert.equal(result.issues.length, 1);
+});
+
 test('text typed inside a range joins it, and text at its edges does not', () => {
   const session = new Grader().createSession();
   const text = 'We call it name here.';
@@ -212,6 +263,48 @@ test('text typed inside a range joins it, and text at its edges does not', () =>
     opaque: [],
   });
   assert.equal(result.counts.words, 8);
+});
+
+test('a session can start with an edit or a flush', async () => {
+  const insert = 'We utilize `utilize`.'.replaceAll('`', '');
+  const opaque = [{ start: 11, end: 18 }];
+  const grader = new Grader();
+  const marked = grader.createSession();
+  assert.deepEqual(
+    marked.apply({ from: 0, to: 0, insert, opaque }).result,
+    grade(insert, { opaque })
+  );
+  const plain = grader.createSession();
+  assert.deepEqual(
+    plain.apply({ from: 0, to: 0, insert }).result,
+    grade(insert)
+  );
+  const empty = grader.createSession();
+  assert.deepEqual((await empty.flush()).result, grade(''));
+  // Later edits build on the empty document from flush.
+  assert.deepEqual(
+    empty.apply({ from: 0, to: 0, insert, opaque }).result,
+    grade(insert, { opaque })
+  );
+});
+
+test('each update replaces the ranges, and a disposed session rejects them', () => {
+  const session = new Grader().createSession();
+  const text = 'We utilize it.';
+  const opaque = [{ start: 3, end: 10 }];
+  assert.deepEqual(session.update(text, { opaque }).result.issues, []);
+  assert.equal(session.update(text, { opaque: [] }).result.issues.length, 1);
+  // The caller can reuse its array without changing the session.
+  const reused = [{ start: 3, end: 10 }];
+  session.update(text, { opaque: reused });
+  reused[0]!.end = 4;
+  reused.length = 0;
+  assert.deepEqual(
+    session.apply({ from: 0, to: 2, insert: 'They' }).result.issues,
+    []
+  );
+  session.dispose();
+  assert.throws(() => session.update(text, { opaque }), Error);
 });
 
 test('marking a word as code updates findings without changing the text', () => {

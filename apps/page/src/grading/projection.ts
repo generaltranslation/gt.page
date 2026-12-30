@@ -27,6 +27,17 @@ export function mapFindings(
   });
 }
 
+// Custom rules read the whole text. Like the grader, drop their matches that
+// lie entirely inside inline code. Both lists are in order.
+function outsideCode(matches: RuleMatch[], opaque: Snapshot['opaque']) {
+  let next = 0;
+  return matches.filter(({ start, end }) => {
+    while (next < opaque.length && opaque[next]!.end <= start) next++;
+    const range = opaque[next];
+    return !range || start < range.start || end > range.end;
+  });
+}
+
 export function mapReport(
   snapshot: Snapshot,
   settings: Settings,
@@ -46,7 +57,7 @@ export function mapReport(
   const report: Report = {
     score,
     counts,
-    issues: mapFindings(snapshot, visible),
+    issues: mapFindings(snapshot, outsideCode(visible, snapshot.opaque)),
   };
   if (custom) report.ruleErrors = custom.ruleErrors;
   return report;
@@ -86,8 +97,14 @@ export function textEdit(before: string, after: string) {
   return { from, to, insert: after.slice(from, end) };
 }
 
+// MDX expressions such as {props.name} are code too. HTML tags and Markdown
+// syntax share their mark but do not stand in for a word.
 function isCode(node: Node) {
-  return node.marks.some(({ type }) => type.name === 'code');
+  return node.marks.some(
+    ({ type }) =>
+      type.name === 'code' ||
+      (type.name === 'mdx_inline' && node.text!.startsWith('{'))
+  );
 }
 
 // Ordinary typing changes a single text block. ProseMirror's diff skips
@@ -198,11 +215,13 @@ export function projectWith(
   doc.descendants((node, pos) => {
     if (node.isText) {
       append(node.text!, pos);
-      if (isCode(node))
-        opaque.push({
-          start: text.length - node.text!.length,
-          end: text.length,
-        });
+      if (isCode(node)) {
+        const start = text.length - node.text!.length;
+        const last = opaque.at(-1);
+        // Other marks, such as bold, can divide one piece of code.
+        if (last?.end === start) last.end = text.length;
+        else opaque.push({ start, end: text.length });
+      }
       return;
     }
     const format = blockFormat(node);

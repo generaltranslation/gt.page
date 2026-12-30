@@ -345,6 +345,55 @@ test('inline code counts as one word while ordinary edits stay incremental', (t)
   assert.equal(divided.report.counts.words, 3);
 });
 
+test('custom rules skip inline code but can still match around it', () => {
+  const doc = parseMarkdown('A `b c` d.\n\nThen `e`**`f`** g.', 'md')!;
+  const snapshot = project(doc);
+  assert.equal(snapshot.text, 'A b c d.\nThen ef g.');
+  // Bold divides the second piece of code without splitting its range.
+  assert.deepEqual(snapshot.opaque, [
+    { start: 2, end: 5 },
+    { start: 14, end: 16 },
+  ]);
+  const matches = (...ranges: [number, number][]) =>
+    mapReport(snapshot, settings, grade(snapshot.text, snapshot), {
+      issues: ranges.map(([start, end]) => ({
+        type: 'custom.any' as const,
+        start,
+        end,
+      })),
+      ruleErrors: [],
+    }).issues.map(({ text }) => text);
+  assert.deepEqual(matches([2, 3], [2, 5], [4, 5], [14, 16]), []);
+  assert.deepEqual(matches([0, 1], [0, 3], [4, 7], [6, 7], [9, 13], [14, 18]), [
+    'A b',
+    'A',
+    'c d',
+    'd',
+    'Then',
+    'ef g',
+  ]);
+});
+
+test('MDX expressions count as one word while tags and task markers do not', () => {
+  const read = (source: string) => {
+    const snapshot = project(parseMarkdown(source, 'mdx')!);
+    const { counts, issues } = analyze({ snapshot, settings });
+    return {
+      code: snapshot.opaque.map((r) => snapshot.text.slice(r.start, r.end)),
+      words: counts.words,
+      issues: issues.map(({ text }) => text),
+    };
+  };
+  assert.deepEqual(read('We utilize {props.utilize.name} here.'), {
+    code: ['{props.utilize.name}'],
+    words: 4,
+    issues: ['utilize'],
+  });
+  assert.deepEqual(read('- [ ] We left.'), { code: [], words: 2, issues: [] });
+  const html = project(parseMarkdown('Hi <b class="x">you</b>.', 'md')!);
+  assert.deepEqual(html.opaque, []);
+});
+
 test('inserting between identical paragraphs is a structural edit', () => {
   const doc = parseMarkdown('Same\n\nSame', 'md')!;
   const added = parseMarkdown('Same\n\nNew\n\nSame', 'md')!;

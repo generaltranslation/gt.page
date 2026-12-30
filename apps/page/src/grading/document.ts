@@ -41,7 +41,7 @@ export type Report = Omit<ReadabilityResult, 'issues'> & {
 
 export type Snapshot = {
   text: string;
-  /** Inline code. The grader reads each range as a single word. */
+  /** Inline code and MDX expressions. The grader reads each as one word. */
   opaque: GradeOptions['opaque'];
   runs: { start: number; pos: number }[];
 };

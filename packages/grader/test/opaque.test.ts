@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Grader as CoreGrader } from '@gt-grader/core';
+import { Grader as CoreGrader, defineLanguage } from '@gt-grader/core';
 import { enUS } from '@gt-grader/en';
 import { Grader, grade } from 'gt-grader';
 import {
@@ -165,6 +165,91 @@ test('a splitter that divides a placeholder still yields one word', () => {
   assert.equal(letters.grade(text, { opaque }).counts.words, 3);
 });
 
+test('a splitter that ends a sentence inside a placeholder cannot overlap sentences', () => {
+  const { text, opaque } = read('a `code` b');
+  // The splitter reads "a Xxxx b" and cuts it after "Xx".
+  for (const first of [
+    [
+      { start: 0, end: 1 },
+      { start: 2, end: 4 },
+    ],
+    [{ start: 0, end: 1 }],
+  ]) {
+    const spans: [number, number][] = [];
+    new Grader({
+      plugins: [],
+      segmenter: (source) => {
+        assert.equal(source.length, 8);
+        return [
+          { start: 0, end: 4, words: first },
+          {
+            start: 4,
+            end: 8,
+            words: [
+              { start: 4, end: 6 },
+              { start: 7, end: 8 },
+            ],
+          },
+        ];
+      },
+      scoring: {
+        document({ sentences }) {
+          for (const { start, end } of sentences) spans.push([start, end]);
+          return 1;
+        },
+      },
+    }).grade(text, { opaque });
+    assert.deepEqual(spans, [
+      [0, 6],
+      [6, 8],
+    ]);
+  }
+});
+
+test('language rules cannot flag inside a range either', () => {
+  const language = defineLanguage({
+    locale: 'qaa',
+    rules: { word: (_text, sentence) => sentence.words },
+  });
+  const grader = new CoreGrader({
+    languages: [language],
+    scoring: { sentence: () => 1 },
+  });
+  const opaque = [{ start: 4, end: 8 }];
+  assert.deepEqual(grader.grade('Use name', { opaque }).issues, [
+    { type: 'language.word', range: { start: 0, end: 3 } },
+  ]);
+});
+
+test('touching ranges hide a finding that covers both', () => {
+  const whole = definePlugin<{ all: null }>()({
+    name: 'whole',
+    mode: 'sync',
+    scope: 'document',
+    run: ({ range }) => [{ type: 'all', range }],
+  });
+  const grader = new Grader({ plugins: [whole] });
+  const text = 'abcd';
+  const touching = [
+    { start: 0, end: 2 },
+    { start: 2, end: 4 },
+  ];
+  assert.deepEqual(grader.grade(text, { opaque: touching }).issues, []);
+  assert.equal(grader.grade(text).issues.length, 1);
+});
+
+test('a sentence made only of opaque text gets no difficulty finding', () => {
+  const plugins = [sentenceDifficulty({ hard: 1, veryHard: 18, minWords: 1 })];
+  for (const grader of [
+    new Grader({ plugins }),
+    new CoreGrader({ languages: [enUS], plugins }),
+  ]) {
+    assert.equal(grader.grade('name').issues.length, 1);
+    const opaque = [{ start: 0, end: 4 }];
+    assert.deepEqual(grader.grade('name', { opaque }).issues, []);
+  }
+});
+
 test('an empty list matches plain grading and invalid ranges throw', () => {
   const text = 'We 😀 left.';
   assert.deepEqual(grade(text, { opaque: [] }), grade(text));
@@ -184,4 +269,30 @@ test('an empty list matches plain grading and invalid ranges throw', () => {
     assert.throws(() => grade(text, { opaque }), RangeError);
   // @ts-expect-error Ranges must be in an array.
   assert.throws(() => grade(text, { opaque: 'We' }), TypeError);
+  // @ts-expect-error A range cannot be null.
+  assert.throws(() => grade(text, { opaque: [null] }), RangeError);
+  for (const options of [null, 0, 'opaque', true, {}])
+    // @ts-expect-error Options must be an object with an opaque array.
+    assert.throws(() => grade(text, options), TypeError);
+});
+
+test('asynchronous grading rejects invalid ranges with either plugin mode', async () => {
+  const opaque = [{ start: 0, end: 99 }];
+  const wait = definePlugin<{ hit: null }>()({
+    name: 'wait',
+    mode: 'async',
+    scope: 'sentence',
+    run: async () => [],
+  });
+  for (const grader of [new Grader(), new Grader({ plugins: [wait] })])
+    await assert.rejects(grader.gradeAsync('We left.', { opaque }), RangeError);
+});
+
+test('a document made only of opaque text is one word without findings', () => {
+  for (const text of ['utilize', 'a b\nc. D', '...', '🌲']) {
+    const result = grade(text, { opaque: [{ start: 0, end: text.length }] });
+    assert.equal(result.counts.words, 1, text);
+    assert.equal(result.counts.sentences, 1, text);
+    assert.deepEqual(result.issues, [], text);
+  }
 });
