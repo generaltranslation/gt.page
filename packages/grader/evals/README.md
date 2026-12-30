@@ -13,7 +13,12 @@ cp reports/dev.json /tmp/readability-incumbent.json
 pnpm eval --compare /tmp/readability-incumbent.json
 ```
 
-Comparison reports list IDs gained and lost. The runner rejects a different corpus or benchmark hash. The public hash uses filename order, strips trailing whitespace at each file end and joins files with one newline. Preserve the original JSON string content, including decomposed characters. Invalid data, a build failure or nondeterministic output fails the run. Individual misses stay visible as diagnostics so authors can add hard cases without weakening their labels.
+Comparison reports list IDs gained and lost. A comparison exits with status 1 after saving the report if any previously passing row fails, even when gains offset the loss. Review each loss before accepting a new baseline. A run without `--compare` leaves individual misses visible as diagnostics. The runner rejects a different corpus or benchmark hash. Rerun both builds against the same fixtures and evaluator after either changes. The public hash uses filename order, strips trailing whitespace at each file end and joins files with one newline. Preserve the original JSON string content, including decomposed characters. Invalid data, a build failure or nondeterministic output fails the run.
+
+The public report also breaks down two kinds of checks.
+
+- `rules` counts checked rows and exact spans by qualified type. Only rows that name the rule in `check` contribute. Each matching type and UTF-16 range earns credit once. Extra predictions count as false positives and missed labels count as false negatives. `partial` counts extra predictions overlapping a missed label of the same type. These earn no credit. Precision divides exact matches by predictions and recall divides them by labels. A zero denominator gives `null`.
+- `pairs` counts correct, tied and reversed `harder` comparisons by group. Only a strictly higher score for the harder passage passes.
 
 ## Writing cases
 
@@ -27,7 +32,7 @@ Add one UTF-8 JSON object per line to a `.jsonl` file directly in [dev/](dev). A
 ```
 
 - `letters`, `words` and `sentences` check nonnegative integer totals. `segments` checks exact strings in order, including trailing punctuation and closing quotes.
-- Supply `check` and `issues` together. Expect every occurrence for the listed types, including overlapping issues. Omit unrelated types. Use an empty array for a negative control. `match` is an exact substring in the original text. `occurrence` counts nonoverlapping literal matches from one and defaults to the first. The evaluator converts these to half-open UTF-16 ranges and compares all checked types and positions.
+- Supply `check` and `issues` together. Expect every occurrence for the listed types, including overlapping issues. Omit unrelated types. Use an empty array for a negative control. `match` is an exact substring in the original text. `occurrence` counts nonoverlapping literal matches from one and defaults to the first. The evaluator converts these to half-open UTF-16 ranges. It expects the `difficulty.` prefix for `hard` and `veryHard` and the `english.` prefix for the other checks.
 - `equivalent` requires identical word, letter and sentence counts and an identical score. Offsets may legitimately change.
 - `harder` requires a strictly higher integer score than `text`. A tie fails. A rewrite should keep the meaning close enough for a reader to compare the two.
 

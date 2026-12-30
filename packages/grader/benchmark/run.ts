@@ -143,11 +143,20 @@ if (args.length === 3 && args[0] === '--qualify') {
     callsPerSecond: speed(dev.rows),
     comparison,
   };
-  save('dev', { ...summary, results });
+  save('dev', {
+    ...summary,
+    results: results.map(({ id, group, failures }) => ({
+      id,
+      group,
+      failures,
+    })),
+  });
   const misses = results
     .filter((row) => row.failures.length)
     .map((row) => row.id);
   process.stdout.write(JSON.stringify({ ...summary, misses }, null, 2) + '\n');
+  // Keep diagnostics available even if a gain hides a regression in the total.
+  if (comparison?.lost.length) process.exitCode = 1;
 } else {
   throw new Error(
     'Use pnpm eval [--compare report.json] or pnpm qualify <external.jsonl> <sha256>'
