@@ -112,7 +112,7 @@ Run `pnpm --filter gt-grader check` to check the grader alone. The evaluation re
 
 The [grader](packages/grader/package.json), [core](packages/core/package.json), [English](packages/en/package.json) and [US English](packages/en-us/package.json) packages are independently installable and released together. See the [Changesets release guide](.changeset/README.md) for the version policy, local checks and npm publishing setup.
 
-Run `pnpm bench:grader` to measure median elapsed time and peak process memory on long documents. Pull requests and releases fail on [large performance regressions](.changeset/README.md#performance-checks). The [compatibility workflow](.github/workflows/compatibility.yml) exercises packed consumers in Node.js and browser bundles.
+Run `pnpm bench:grader` to measure [warm throughput, cold starts and package sizes](packages/grader/evals/README.md#performance-benchmarks). The command also measures median time, words per second and peak process memory on long documents. Use `pnpm size` for just the bundle and package sizes. Pull requests and releases fail on [large performance regressions](.changeset/README.md#performance-checks). The [compatibility workflow](.github/workflows/compatibility.yml) exercises packed consumers in Node.js and browser bundles.
 
 The grader bundles US English and includes individual checks in `gt-grader/plugins`. Import `Grader` from `@gt-grader/core` to configure your own languages. The `@gt-grader/en-us` package exports `enUS` and `issueLabels`, built on the shared `en` configuration in `@gt-grader/en`. Use `enUS.rules` for sentence checks, `enUS.scoring.sentence` for scoring, and `@gt-grader/en/segmenter` for segmentation alone.
 

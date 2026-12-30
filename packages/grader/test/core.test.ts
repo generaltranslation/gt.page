@@ -217,7 +217,7 @@ test('language errors identify the setting or compiled rule that needs fixing', 
 test('grading needs a sentence formula from the language or the caller', () => {
   const missing = (locale: string) => ({
     name: 'RangeError',
-    message: `No sentence scoring is configured for “${locale}”. Reading grades depend on the language. Choose a configured locale or supply scoring.sentence.`,
+    message: `No sentence scoring is configured for “${locale}”. Reading grades depend on the language. Choose a configured locale, map the tag to one with localeAliases or supply scoring.sentence.`,
   });
   const languages = [{ locale: 'qaa', scoring }];
   assert.throws(() => new Grader(), missing('und'));

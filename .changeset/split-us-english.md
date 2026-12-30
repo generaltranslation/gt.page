@@ -1,8 +1,8 @@
 ---
-'gt-grader': minor
-'@gt-grader/core': minor
-'@gt-grader/en': minor
-'@gt-grader/en-us': minor
+'gt-grader': patch
+'@gt-grader/core': patch
+'@gt-grader/en': patch
+'@gt-grader/en-us': patch
 ---
 
 Add `@gt-grader/en-us` and move the scoring formula out of the core. Scores and findings for American spellings are unchanged. All English configurations now also recognize forms such as "learnt", "whilst" and "BST".

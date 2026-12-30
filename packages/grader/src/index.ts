@@ -18,23 +18,20 @@ export type {
   CoreResult as ReadabilityResult,
   GradeOptions,
   GradingSession,
+  LocaleResolution,
   SessionSnapshot,
 } from '../../core/src/contract.js';
 
 // Plain English means the one bundled configuration. Other regions, such as
 // en-GB, stay unconfigured instead of being graded as US English.
-function resolveLocale<O extends { locale?: string }>(options: O): O {
-  return /^en$/i.test(options.locale ?? '')
-    ? { ...options, locale: enUS.locale }
-    : options;
-}
+const aliases = new Map([['en', enUS.locale]]);
 
 /** Grade with the bundled US English configuration by default. */
 export class Grader<
   const in out P extends PluginList = never,
 > extends BaseGrader<RuleType, P, BuiltInType> {
   constructor(...[options = {}]: GraderArgs<P, BuiltInType, GraderOptions<P>>) {
-    super(resolveLocale(options), enUS);
+    super(options, enUS, aliases);
   }
 }
 

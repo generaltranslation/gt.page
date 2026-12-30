@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Grader } from 'gt-grader';
+import { Grader as CoreGrader } from '@gt-grader/core';
+import { enUS } from '@gt-grader/en-us';
+import { grade, Grader, type LocaleResolution } from 'gt-grader';
 import { defaultPlugins, sentenceDifficulty } from 'gt-grader/plugins';
 
 // Languages without a configuration need a formula from the caller.
@@ -43,6 +45,135 @@ test('unconfigured locales are rejected unless the caller supplies scoring', () 
     assert.equal(score, 4);
     assert.deepEqual(issues, []);
   }
+});
+
+test('language selection is visible even before grading and independent of overrides', () => {
+  const defaults: LocaleResolution = {
+    requested: null,
+    locale: 'en-US',
+    language: 'en-US',
+    fallback: false,
+  };
+  assert.deepEqual(
+    new Grader({ strictLocale: true }).localeResolution,
+    defaults
+  );
+  const native = new Grader({
+    locale: 'EN-us',
+    segmenter: 'intl',
+    plugins: [],
+  });
+  assert.deepEqual(native.localeResolution, {
+    ...defaults,
+    requested: 'EN-us',
+  });
+  assert.ok(Object.isFrozen(native.localeResolution));
+  assert.deepEqual(new CoreGrader({ scoring }).localeResolution, {
+    requested: null,
+    locale: 'und',
+    language: null,
+    fallback: true,
+  });
+  // Only the bundle treats plain English as US English.
+  for (const locale of ['en', 'EN']) {
+    assert.deepEqual(
+      new Grader({ locale, strictLocale: true }).localeResolution,
+      { ...defaults, requested: locale }
+    );
+    const core = { locale, languages: [enUS] };
+    assert.throws(() => new CoreGrader(core), /No sentence scoring/);
+    assert.equal(
+      new CoreGrader({ ...core, scoring }).localeResolution.fallback,
+      true
+    );
+  }
+  for (const locale of ['en-GB', 'en-US-u-nu-latn', 'qaa']) {
+    const fallback = {
+      requested: locale,
+      locale,
+      language: null,
+      fallback: true,
+    };
+    assert.deepEqual(
+      new Grader({ locale, scoring }).localeResolution,
+      fallback
+    );
+    assert.deepEqual(
+      new CoreGrader({ locale, languages: [enUS], scoring }).localeResolution,
+      fallback
+    );
+    assert.throws(() => new Grader({ locale, strictLocale: true, scoring }), {
+      name: 'RangeError',
+      message: /No language configuration matches/,
+    });
+  }
+  assert.throws(() => new CoreGrader({ strictLocale: true }), /und/);
+});
+
+test('explicit aliases select the configured grader for callbacks and sessions', async () => {
+  const text = 'The file was quickly deleted by the editor.';
+  const options = {
+    locale: 'EN-gb',
+    localeAliases: { 'en-GB': 'en-us' },
+    strictLocale: true,
+  };
+  const bundle = new Grader(options);
+  const core = new CoreGrader({ ...options, languages: [enUS] });
+  options.localeAliases['en-GB'] = 'fr';
+  for (const grader of [bundle, core]) {
+    assert.deepEqual(grader.localeResolution, {
+      requested: 'EN-gb',
+      locale: 'en-US',
+      language: 'en-US',
+      fallback: false,
+    });
+    assert.deepEqual(grader.grade(text), grade(text));
+    assert.deepEqual(await grader.gradeAsync(text), grade(text));
+    const session = grader.createSession();
+    assert.deepEqual(session.update(text).result, grade(text));
+    session.dispose();
+  }
+  const grader = new CoreGrader({
+    languages: [{ locale: 'fr' }, { locale: 'qaa-XX' }],
+    locale: 'qaa',
+    localeAliases: { QAA: 'QAA-xx' },
+    segmenter(text, locale) {
+      assert.equal(locale, 'qaa-XX');
+      return enUS.segmenter(text);
+    },
+    scoring: {
+      ...scoring,
+      document({ locale }) {
+        assert.equal(locale, 'qaa-XX');
+        return 3;
+      },
+    },
+  });
+  assert.equal(grader.grade(text).score, 3);
+  // An explicit alias for plain English agrees with the built-in one.
+  const plain = { locale: 'en', localeAliases: { en: 'en-US' } };
+  assert.deepEqual(
+    new Grader(plain).localeResolution,
+    new Grader({ locale: 'en' }).localeResolution
+  );
+});
+
+test('aliases cannot override configurations, chain or point to missing languages', () => {
+  const invalid: Record<string, string>[] = [
+    { 'EN-us': 'en-US' },
+    { en: 'en-US', EN: 'en-US' },
+    { en: 'en-GB', 'en-GB': 'en-US' },
+    { en: 'en_US' },
+    { en_US: 'en-US' },
+    { en: 'fr' },
+  ];
+  for (const localeAliases of invalid) {
+    assert.throws(() => new Grader({ localeAliases }), RangeError);
+  }
+  // @ts-expect-error Validate JavaScript callers as well.
+  assert.throws(() => new Grader({ localeAliases: null }), TypeError);
+  // @ts-expect-error A string must not silently enable strict mode.
+  assert.throws(() => new Grader({ strictLocale: 'false' }), TypeError);
 });
 
 test('other languages use native sentence and word boundaries', () => {

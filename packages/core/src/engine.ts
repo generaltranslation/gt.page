@@ -22,11 +22,12 @@ import {
 import {
   incrementalContext,
   localeSegmenter,
-  registerLanguages,
+  selectLanguage,
 } from './locale.js';
 import type {
   Analysis,
   Language,
+  LocaleResolution,
   CoreIssue,
   CoreOptions,
   CoreResult,
@@ -91,7 +92,7 @@ export abstract class BaseGrader<
   P extends PluginList,
   Default extends QualifiedType = DefaultKinds<Kind>,
 > {
-  readonly #locale: string;
+  readonly #resolution: LocaleResolution;
   readonly #segment;
   readonly #scoreSentence: (text: string, sentence: GradedSentence) => number;
   readonly #scoreDocument: GraderScoring<ResultIssue<Default, P>>['document'];
@@ -104,12 +105,16 @@ export abstract class BaseGrader<
   protected constructor(
     options: CoreOptions<Kind, P, Default>,
     // Only a package's own fixed language can supply engine-owned spans.
-    bundled?: Language<Kind> & { segmenter(text: string): GradedSentence[] }
+    bundled?: Language<Kind> & { segmenter(text: string): GradedSentence[] },
+    bundledAliases?: ReadonlyMap<string, string>
   ) {
     const { segmenter, plugins, scoring = {} } = options;
-    const { locale, language } = registerLanguages(
-      bundled ? [bundled] : options.languages
-    )(options.locale);
+    const { resolution, language } = selectLanguage(
+      bundled ? [bundled] : options.languages,
+      options,
+      bundledAliases
+    );
+    const { locale } = resolution;
     const bundledSegmenter =
       bundled && language === bundled ? bundled.segmenter : undefined;
     if (
@@ -122,7 +127,7 @@ export abstract class BaseGrader<
     )
       throw new TypeError(errorMessage('invalidScoring'));
 
-    this.#locale = locale;
+    this.#resolution = resolution;
     // The bundled splitter already owns fresh, normalized spans. Validate
     // and copy spans from every caller-supplied splitter as usual.
     this.#segment =
@@ -208,7 +213,12 @@ export abstract class BaseGrader<
       words: wordCount,
       sentences: sentences.length,
     };
-    const analysis = { text, locale: this.#locale, counts, sentences };
+    const analysis = {
+      text,
+      locale: this.#resolution.locale,
+      counts,
+      sentences,
+    };
     if (protect) {
       Object.freeze(counts);
       Object.freeze(sentences);
@@ -227,6 +237,11 @@ export abstract class BaseGrader<
       ),
     });
     return Math.round(checkScore(this.#scoreDocument!(context)));
+  }
+
+  /** Inspect language selection without grading a document. */
+  get localeResolution(): LocaleResolution {
+    return this.#resolution;
   }
 
   createSession(

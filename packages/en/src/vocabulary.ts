@@ -93,9 +93,17 @@ const vocabulary = {
   medicine: {
     context:
       'doctor nurse patient hospital surgery blood heart lung clinic surgeon wound disease pulse chest',
-    ambiguous: 'shock stroke shunt arrest discharge clot bypass graft acute',
+    ambiguous:
+      'shock stroke shunt arrest discharge clot bypass graft acute icu',
     specialist:
-      'stent sepsis cyst lesion infarct thrombus angina ecg icu biopsy triage suture',
+      'stent sepsis cyst lesion infarct thrombus angina ecg biopsy triage suture',
+  },
+  // Admission cues distinguish a hospital unit from a software acronym
+  // without making an unrelated phrase like "admitted his shock" clinical.
+  hospitalAdmission: {
+    context: 'admission admitted intensive ward ventilator',
+    ambiguous: 'icu',
+    specialist: '',
   },
   anatomy: {
     context:
@@ -358,9 +366,9 @@ const vocabulary = {
   publishing: {
     context:
       'book author editor magazine newspaper article publisher manuscript chapter headline edition caption',
-    ambiguous: 'proof draft galley imprint column sidebar blurb',
+    ambiguous: 'proof draft galley imprint column sidebar blurb typescript',
     specialist:
-      'byline masthead colophon endnote footnote errata bibliography foreword typescript',
+      'byline masthead colophon endnote footnote errata bibliography foreword',
   },
   printing: {
     context:
@@ -403,7 +411,7 @@ export type DialectTerms = {
 export function subjectTerms(dialect: DialectTerms = {}) {
   return (Object.keys(vocabulary) as Subject[]).map((subject) => {
     const terms = (role: TermRole) => [
-      ...vocabulary[subject][role].split(' '),
+      ...vocabulary[subject][role].split(' ').filter(Boolean),
       ...(dialect[subject]?.[role] ?? []),
     ];
     return {

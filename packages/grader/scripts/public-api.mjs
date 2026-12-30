@@ -7,6 +7,7 @@ const graderTypes = [
   'GradeOptions',
   'GraderOptions',
   'GradingSession',
+  'LocaleResolution',
   'ReadabilityResult',
   'SessionSnapshot',
 ];

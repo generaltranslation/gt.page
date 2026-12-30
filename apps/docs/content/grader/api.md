@@ -34,10 +34,10 @@ const result = grader.grade('The report was quickly reviewed.');
 
 ## TypeScript imports
 
-| Import              | Types                                                                                     |
-| ------------------- | ----------------------------------------------------------------------------------------- |
-| `gt-grader`         | `GradeOptions`, `GraderOptions`, `ReadabilityResult`, `GradingSession`, `SessionSnapshot` |
-| `gt-grader/plugins` | `Plugin`, `PluginContext`, `Issue`, `DifficultyOptions`                                   |
+| Import              | Types                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `gt-grader`         | `GradeOptions`, `GraderOptions`, `LocaleResolution`, `ReadabilityResult`, `GradingSession`, `SessionSnapshot` |
+| `gt-grader/plugins` | `Plugin`, `PluginContext`, `Issue`, `DifficultyOptions`                                                       |
 
 Both paths come with `gt-grader`. If you need more specific annotations, install `@gt-grader/core` for `Counts`, `TextRange`, `GraderScoring`, `SessionOptions`, `Scope`, `SyncPlugin`, `AsyncPlugin` and `BatchPlugin`.
 
@@ -45,12 +45,14 @@ Both paths come with `gt-grader`. If you need more specific annotations, install
 
 The grading methods take a plain text string and optional [opaque ranges](/grader/api#inline-code). Pass all other settings to `new Grader(options)`. Import `GraderOptions` from `gt-grader` to type a reusable configuration. TypeScript infers the scoring callbacks from the plugins you select.
 
-| Option      | Default         | Purpose                                                                                                |
-| ----------- | --------------- | ------------------------------------------------------------------------------------------------------ |
-| `locale`    | `'en-US'`       | Input language                                                                                         |
-| `segmenter` | Locale default  | Word and sentence boundaries                                                                           |
-| `plugins`   | Locale defaults | [Select plugins](/grader/checks#select-checks) or [write your own](/grader/checks#add-a-custom-plugin) |
-| `scoring`   | Locale default  | Replace sentence scoring, document scoring or both                                                     |
+| Option          | Default         | Purpose                                                                                                |
+| --------------- | --------------- | ------------------------------------------------------------------------------------------------------ |
+| `locale`        | `'en-US'`       | Input language                                                                                         |
+| `localeAliases` | None            | Map additional tags to [configured languages](/grader/api#languages)                                   |
+| `strictLocale`  | `false`         | Reject unconfigured locales at construction                                                            |
+| `segmenter`     | Locale default  | Word and sentence boundaries                                                                           |
+| `plugins`       | Locale defaults | [Select plugins](/grader/checks#select-checks) or [write your own](/grader/checks#add-a-custom-plugin) |
+| `scoring`       | Locale default  | Replace sentence scoring, document scoring or both                                                     |
 
 An explicit `plugins` array replaces the defaults. Use `plugins: []` to get a score and counts without findings.
 
@@ -155,6 +157,21 @@ Choose `concurrency` to limit simultaneous requests across plugins (default 4). 
 ## Languages
 
 `gt-grader` includes only US English. The default `en-US`, equivalent spellings such as `EN-us` and plain `en` select the same configuration. For any other tag, including `en-GB`, the constructor throws unless you supply `scoring.sentence`. With your own formula, the grader uses native word and sentence boundaries and only the plugins you list.
+
+Read `grader.localeResolution` to see which configuration a grader selected. The frozen object records the original `requested` tag (or `null` when omitted), the canonical `locale` used by callbacks and the matched `language` tag. If no configuration matched and the grader relies on your own formula, `language` is `null` and `fallback` is `true`.
+
+Use `localeAliases` to grade other tags as US English. Alias keys must be unique after canonicalization. Each must point directly to a registered locale and leave registered tags unchanged. Set `strictLocale: true` to throw a `RangeError` for an unconfigured tag even if you supply `scoring.sentence`.
+
+```ts
+import { Grader } from 'gt-grader';
+
+const grader = new Grader({
+  locale: 'en-CA',
+  localeAliases: { 'en-CA': 'en-US' },
+});
+grader.localeResolution;
+// { requested: 'en-CA', locale: 'en-US', language: 'en-US', fallback: false }
+```
 
 The `Grader` from `@gt-grader/core` accepts an additional `languages` option. Pass an array of language configurations. Each grader uses the first configuration by default. An explicit `locale` selects an exact canonical tag. With no matching configuration, core uses native segmentation and requires your own `scoring.sentence`.
 

@@ -13,6 +13,7 @@ import {
 } from './corpus.ts';
 import { aggregate, evaluate, type Outcome } from './score.ts';
 import { measure } from './size.ts';
+import { performanceDelta, benchmark } from './performance.ts';
 
 function split(text: string) {
   return segment(text).map(({ start, end }) => text.slice(start, end));
@@ -31,19 +32,6 @@ function run(rows: Example[]) {
     }
   }
   return rows.map((row) => evaluate(row, grade, split));
-}
-
-function speed(rows: Example[]) {
-  const reps = Math.ceil(1000 / rows.length);
-  const times = Array.from({ length: 5 }, () => {
-    const start = performance.now();
-    for (let i = 0; i < reps; i++) {
-      for (const row of rows) grade(row.text);
-    }
-    return performance.now() - start;
-  });
-  const median = times.sort((a, b) => a - b)[2];
-  return Math.round((1000 * reps * rows.length) / median);
 }
 
 function revision() {
@@ -66,12 +54,19 @@ const metadata = {
   revision: revision(),
   node: process.version,
   runnerHash: digest(
-    ['run', 'score', 'corpus', 'size']
-      .map((name) => readFileSync('benchmark/' + name + '.ts', 'utf8'))
+    [
+      'run.ts',
+      'score.ts',
+      'corpus.ts',
+      'size.ts',
+      'pack.ts',
+      'performance.ts',
+      'cold.mjs',
+    ]
+      .map((name) => readFileSync('benchmark/' + name, 'utf8'))
       .join('\n')
   ),
   bundleHash: digest(readFileSync('dist/index.js')),
-  ...measure(),
 };
 
 function save(name: string, data: object) {
@@ -82,7 +77,11 @@ function save(name: string, data: object) {
   );
 }
 
-function compare(path: string, results: Outcome[]) {
+function compare(
+  path: string,
+  results: Outcome[],
+  metrics: ReturnType<typeof benchmark>
+) {
   const baseline = JSON.parse(readFileSync(path, 'utf8'));
   if (
     baseline.corpusHash !== dev.hash ||
@@ -100,7 +99,12 @@ function compare(path: string, results: Outcome[]) {
     if (passed.get(id) && failures.length) lost.push(id);
     if (!passed.get(id) && !failures.length) gained.push(id);
   }
-  return { baseline: baseline.bundleHash, gained, lost };
+  return {
+    baseline: baseline.bundleHash,
+    gained,
+    lost,
+    performanceDelta: performanceDelta(baseline, metrics),
+  };
 }
 
 function qualify(path: string, pin: string) {
@@ -117,7 +121,7 @@ function qualify(path: string, pin: string) {
   );
   requireDisjoint(dev.rows, rows);
   const { passed, total } = aggregate(run(rows));
-  const report = { ...metadata, corpusHash: pin, passed, total };
+  const report = { ...metadata, ...measure(), corpusHash: pin, passed, total };
   save('qualification', report);
   process.stdout.write(JSON.stringify(report, null, 2) + '\n');
 }
@@ -135,19 +139,31 @@ if (args.length === 3 && args[0] === '--qualify') {
   }
 } else if (!args.length || (args[0] === '--compare' && args.length === 2)) {
   const results = run(dev.rows);
-  const comparison = args.length ? compare(args[1], results) : undefined;
+  const metrics = benchmark(dev.rows);
+  const comparison = args.length
+    ? compare(args[1], results, metrics)
+    : undefined;
   const summary = {
     ...metadata,
+    ...metrics,
     corpusHash: dev.hash,
     ...aggregate(results),
-    callsPerSecond: speed(dev.rows),
     comparison,
   };
-  save('dev', { ...summary, results });
+  save('dev', {
+    ...summary,
+    results: results.map(({ id, group, failures }) => ({
+      id,
+      group,
+      failures,
+    })),
+  });
   const misses = results
     .filter((row) => row.failures.length)
     .map((row) => row.id);
   process.stdout.write(JSON.stringify({ ...summary, misses }, null, 2) + '\n');
+  // Keep diagnostics available even if a gain hides a regression in the total.
+  if (comparison?.lost.length) process.exitCode = 1;
 } else {
   throw new Error(
     'Use pnpm eval [--compare report.json] or pnpm qualify <external.jsonl> <sha256>'

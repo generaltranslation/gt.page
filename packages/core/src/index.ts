@@ -23,6 +23,7 @@ export type {
   IncrementalContext,
   Issue,
   Language,
+  LocaleResolution,
   Plugin,
   PluginContext,
   Rule,

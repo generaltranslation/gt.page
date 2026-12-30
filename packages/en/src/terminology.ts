@@ -34,7 +34,9 @@ function termLemma(termIndex: TermIndex, form: string) {
     return form;
   if (form.endsWith('ies') && termIndex.has(form.slice(0, -3) + 'y'))
     return form.slice(0, -3) + 'y';
-  if (form.endsWith('es') && termIndex.has(form.slice(0, -2)))
+  // Only strip both letters after a stem that takes -es. Otherwise
+  // "writes" and "tortes" would inherit the legal senses of writ and tort.
+  if (/(?:[sxzo]|ch|sh)es$/u.test(form) && termIndex.has(form.slice(0, -2)))
     return form.slice(0, -2);
   return form.slice(0, -1);
 }
@@ -54,11 +56,7 @@ function compoundContext(termIndex: TermIndex, form: string) {
   }
 }
 
-function wordSenses(termIndex: TermIndex, form: string) {
-  const base = termLemma(
-    termIndex,
-    form.endsWith("'s") ? form.slice(0, -2) : form
-  );
+function wordSenses(termIndex: TermIndex, base: string) {
   const exact = termIndex.get(base);
   if (exact || base.length < 5) return exact;
   // Preserve an already technical root in derivatives such as isotope →
@@ -93,12 +91,115 @@ const classicalCompound =
 const pairedTerms =
   /^\s+$|\s(?:and|or|versus|vs\.?)\s+(?:(?:a|an|the|its|their|our|my|your)\s+)?$/iu;
 
+// Prefer local software names over a broader subject cue. A hospital
+// can use a formatting library, and an editor can work with code.
+const softwareNoun =
+  /^(?:library|libraries|parser|plugin|compiler|syntax|api|messageformat|formatter|locale|unicode|collation|plural|transliteration)$/u;
+const codeNoun =
+  /^(?:code|codebase|config|developers?|files?|modules?|packages?|projects?|types)$/u;
+
+// These nouns show that "the ICU" is a modifier instead of a place. They
+// also occur in hospitals, so nearby clinical terms still count.
+const icuResource =
+  /^(?:bindings?|builds?|bundles?|classes|code|data|docs|documentation|files?|functions?|guide|implementation|manual|modules?|packages?|patterns?|project|releases?|repo|repository|rules?|site|source|spec|tables?|versions?|website|wrapper)$/u;
+const icuCare = /^(?:beds?|staff|stays?|visits?)$/u;
+const icuPlace = /^(?:in|into|to|from|outside|left|leave|leaves|leaving)$/u;
+// A bare "the ICU" ends before a function word or an auxiliary verb.
+const phraseEnd =
+  /^(?:after|and|at|because|before|but|for|had|has|is|on|or|was|when|where|while|will|with)$/u;
+
+const determiner =
+  /^(?:a|an|the|this|that|his|her|its|my|our|their|your|each|every|one)$/u;
+
+// Verbs between "this" or "that" and the name of a language.
+const takesCode =
+  /^(?:\p{L}+[^s]s|can|could|may|might|must|should|will|would|(?:need|require|support|use|used|want)(?:ed)?|made|ran|wrote)$/u;
+
+/** The next word in the same phrase, or undefined after punctuation. */
+function nextInPhrase(
+  text: string,
+  words: readonly Readonly<Word>[],
+  i: number
+) {
+  const next = words[i + 1];
+  return next && /^[\s-]+$/u.test(text.slice(words[i]!.end, next.start))
+    ? next.form
+    : undefined;
+}
+
+// A manuscript is countable: "the typescript" or "her final typescript".
+// The language takes no article: "write typescript".
+function countedTypescript(words: readonly Readonly<Word>[], i: number) {
+  if (words[i]!.form === 'typescripts') return true;
+  const previous = words[i - 1]?.form ?? '';
+  const earlier = words[i - 2]?.form ?? '';
+  return (
+    determiner.test(previous) ||
+    previous.endsWith("'s") ||
+    // "This uses typescript" has a pronoun, but "this revised typescript"
+    // has a determiner.
+    (determiner.test(earlier) &&
+      !(/^(?:this|that)$/u.test(earlier) && takesCode.test(previous))) ||
+    earlier.endsWith("'s")
+  );
+}
+
+function hospitalUnit(
+  text: string,
+  words: readonly Readonly<Word>[],
+  i: number
+) {
+  const next = nextInPhrase(text, words, i);
+  if (next && icuCare.test(next)) return true;
+  if (
+    !/^(?:the|an)$/u.test(words[i - 1]?.form ?? '') ||
+    (next && icuResource.test(next))
+  )
+    return false;
+  return (
+    icuPlace.test(words[i - 2]?.form ?? '') || !next || phraseEnd.test(next)
+  );
+}
+
+function softwareName(
+  text: string,
+  words: readonly Readonly<Word>[],
+  i: number,
+  base: string
+) {
+  const { start, end } = words[i]!;
+  if (
+    base === 'typescript' &&
+    /[a-z][\u00ad\u2060]*[A-Z]/u.test(text.slice(start, end))
+  )
+    return true;
+  const next = nextInPhrase(text, words, i);
+  if (next && softwareNoun.test(next)) return true;
+  if (base === 'typescript')
+    return (next && codeNoun.test(next)) || !countedTypescript(words, i);
+  if (!next) return false;
+  return (
+    /^(?:message|to|for)$/u.test(next) &&
+    /^(?:format|formatting|dates|localization|translations)$/u.test(
+      words[i + 2]?.form ?? ''
+    )
+  );
+}
+
 // Look for a second *distinct* signal from the same subject. Topic words
 // such as "music" are evidence only and carry no extra cost themselves.
 export function createSpecialistTerms(dialect?: DialectTerms) {
   const termIndex = indexTerms(dialect);
   return (text: string, words: readonly Readonly<Word>[]): boolean[] => {
-    const senses = words.map((word) => wordSenses(termIndex, word.form));
+    const bases = words.map(({ form }) =>
+      termLemma(termIndex, form.endsWith("'s") ? form.slice(0, -2) : form)
+    );
+    const senses = bases.map((base, i) =>
+      (base === 'typescript' || base === 'icu') &&
+      softwareName(text, words, i, base)
+        ? undefined
+        : wordSenses(termIndex, base)
+    );
     return words.map(({ form }, i) => {
       const entries = senses[i];
       if (!entries) {
@@ -107,6 +208,8 @@ export function createSpecialistTerms(dialect?: DialectTerms) {
           (specialistEnding.test(form) || classicalCompound.test(form))
         );
       }
+      // The phrase alone can identify a hospital unit.
+      if (bases[i] === 'icu' && hospitalUnit(text, words, i)) return true;
       for (const { field, role } of entries) {
         if (role === 'specialist') return true;
         if (role === 'context') continue;

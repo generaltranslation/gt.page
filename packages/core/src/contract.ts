@@ -315,12 +315,28 @@ export type CanGrade<P extends PluginList> =
     ? true
     : false;
 
+/** Language selection before any per-grader plugin, segmenter or scoring overrides. */
+export interface LocaleResolution {
+  /** Original tag, or null when the caller chose the default. */
+  readonly requested: string | null;
+  /** Canonical tag used by the grader and passed to callbacks. */
+  readonly locale: string;
+  /** Matched configuration's canonical tag, or null if there is none. */
+  readonly language: string | null;
+  /** True without a configuration. The caller's own scoring is in use. */
+  readonly fallback: boolean;
+}
+
 export interface CoreOptions<
   Kind extends string = string,
   P extends PluginList = PluginList,
   Default extends QualifiedType = DefaultKinds<Kind>,
 > {
   locale?: string;
+  /** Map additional tags directly to registered language configurations. */
+  localeAliases?: Readonly<Record<string, string>>;
+  /** Reject an unconfigured locale even if you supply scoring.sentence. */
+  strictLocale?: boolean;
   languages?: readonly Language<Kind>[];
   segmenter?: 'intl' | Segmenter;
   /** Replaces the locale's plugins. An empty list disables all findings. */
