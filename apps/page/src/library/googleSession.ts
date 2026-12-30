@@ -4,7 +4,8 @@ import { readGoogleDocument } from './googleRead.ts';
 import type { GoogleDocument, GoogleTab } from './googleTypes.ts';
 import { mergeGoogleContent } from './googleMerge.ts';
 import { googleBatch, googleRequests } from './googleWrite.ts';
-import { google, googleErrors } from './messages.en-US.ts';
+import { googleErrorMessage } from './errors.ts';
+import { google } from './messages.en-US.ts';
 
 type Client = Pick<GoogleClient, 'get' | 'metadata' | 'revision' | 'save'>;
 
@@ -73,10 +74,6 @@ function sameLayout(a: DocumentContent, b: DocumentContent) {
     ];
   }
   return JSON.stringify(layout(a)) === JSON.stringify(layout(b));
-}
-
-function problem(error: unknown) {
-  return error instanceof Error ? error.message : googleErrors.unavailable;
 }
 
 // Rebase outstanding keystrokes on the latest Google indices. After a
@@ -207,7 +204,7 @@ export class GoogleSession {
     const data = snapshot ?? (await this.#client.get(id));
     const doc = readGoogleDocument(data);
     const tab = doc.tabs.find((t) => t.id === tabId) ?? doc.tabs[0];
-    if (doc.id !== id || !tab) throw new Error(google.invalidDocument);
+    if (doc.id !== id || !tab) throw new GoogleError('invalidDocument');
     // Only repeat compact, single-request reads. Fallback views may cost
     // multiple requests, and a short document can have very large objects.
     const smallSnapshot =
@@ -234,7 +231,7 @@ export class GoogleSession {
     // in memory but suspend copying and editing until access is rechecked.
     const current = this.#state.file!;
     if (!current.draft) {
-      this.#set({ error: problem(error) });
+      this.#set({ error: googleErrorMessage(error) });
       return;
     }
     this.#lastMetadata = 0;
@@ -248,18 +245,27 @@ export class GoogleSession {
           canComment: false,
         },
       },
-      offline: problem(error),
+      offline: googleErrorMessage(error),
     });
   }
 
-  async open(id: string) {
+  async open(id: string, tabId?: string, signal?: AbortSignal) {
+    signal?.throwIfAborted();
     if (this.#state.file?.draft || this.#state.saving) return false;
     const generation = ++this.#generation;
     this.#opening = generation;
     try {
-      const file = await this.#fetch(id);
+      const metadata = await this.#client.metadata(id);
+      signal?.throwIfAborted();
+      if (generation !== this.#generation) return false;
+      const file = await this.#fetch(id, tabId, metadata);
+      signal?.throwIfAborted();
       if (generation !== this.#generation || this.#state.file?.draft)
         return false;
+      // A refresh may fall back after a tab was removed. A link explicitly
+      // naming that tab must never start an editable session on a sibling.
+      if (tabId !== undefined && file.tab.id !== tabId)
+        throw new GoogleError('missingTab');
       this.#lastMetadata = Date.now();
       this.#nextProbe = 0;
       this.#accept(file);
@@ -446,7 +452,7 @@ export class GoogleSession {
         (error.code === 'denied' || error.code === 'missing')
       )
         this.#accessLost(error);
-      else this.#set({ ...this.#state, offline: problem(error) });
+      else this.#set({ ...this.#state, offline: googleErrorMessage(error) });
     } finally {
       if (generation === this.#reading) this.#reading = 0;
     }
@@ -601,7 +607,7 @@ export class GoogleSession {
       const current = this.#state.file!;
       this.#set({
         file: { ...current, conflict: code === 'conflict' },
-        error: problem(error),
+        error: googleErrorMessage(error),
       });
       return;
     }
@@ -636,7 +642,7 @@ export class GoogleSession {
           ? { ...file.tab, content: receipt.sent }
           : file.tab,
       },
-      offline: problem(error),
+      offline: googleErrorMessage(error),
     });
   }
 

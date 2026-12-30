@@ -6,8 +6,10 @@ import {
   runChecks,
   type RuleState,
 } from '../src/remix/ruleTools.ts';
+import { ruleStorageErrors, ruleErrors } from '../src/remix/errors.ts';
 import { changeRules, type Rule } from '../src/remix/rules.ts';
-import { mapFindings, project } from '../src/grading/document.ts';
+import { project } from '../src/grading/document.ts';
+import { mapFindings } from '../src/grading/projection.ts';
 import { schema } from '../src/editor/schema.ts';
 
 const rule: Rule = {
@@ -54,6 +56,12 @@ test('a rule is only persisted after approval of the latest working preview', as
     matches: [{ start: 6, end: 12 }],
   });
   assert.equal(state.preview, undefined);
+  assert.deepEqual(
+    await call('create_rule', { ...rule, sample, color: 'red' }),
+    {
+      error: ruleStorageErrors.color,
+    }
+  );
   const first = await call('create_rule', { ...rule, sample });
   assert.ok('previewId' in first);
   assert.deepEqual(state.rules, []);
@@ -61,9 +69,9 @@ test('a rule is only persisted after approval of the latest working preview', as
     saved: null,
     draft: rule,
   });
-  assert.ok(
-    'error' in
-      (await call('update_rule', { id: rule.id, source: 'broken', sample }))
+  assert.deepEqual(
+    await call('update_rule', { id: rule.id, source: 'broken', sample }),
+    { error: ruleErrors.failed }
   );
   assert.ok(
     'error' in (await call('create_rule', { ...rule, id: 'another', sample }))
@@ -100,7 +108,11 @@ test('a rule is only persisted after approval of the latest working preview', as
 
 test('discarding an edit leaves a saved rule intact and deletion clears its preference', async () => {
   const { state, call } = setup([rule]);
-  state.disabled = [ruleInfo(rule).id, 'adverb'];
+  assert.equal(ruleInfo(rule).id, 'custom.adverb');
+  state.disabled = ['custom.adverb', 'english.adverb'];
+  assert.partialDeepStrictEqual(await call('list_rules', {}), {
+    rules: [{ id: 'adverb', enabled: false }],
+  });
   const id = rule.id;
   const sample = 'This is really hot.';
   await call('update_rule', { id, sample, color: '#000000' });
@@ -115,7 +127,7 @@ test('discarding an edit leaves a saved rule intact and deletion clears its pref
     draft: null,
   });
   assert.deepEqual(await call('delete_rule', { id }), { deleted: id });
-  assert.deepEqual(state.disabled, ['adverb']);
+  assert.deepEqual(state.disabled, ['english.adverb']);
   assert.deepEqual(await call('list_rules', {}), { rules: [], preview: null });
 });
 
@@ -138,11 +150,11 @@ test('rejected storage, paused previews and canceled tests cannot silently commi
     () => state,
     undefined,
     async () => {
-      throw Error('storage failed');
+      throw Error('private browser details');
     }
   );
   assert.deepEqual(await fail('save_rule', { previewId: ready.previewId }), {
-    error: 'storage failed',
+    error: ruleStorageErrors.access,
   });
   assert.deepEqual(await call('read_rule', { id: rule.id }), {
     saved: null,
@@ -157,7 +169,7 @@ test('checks skip disabled rules, isolate failures and map sorted UTF-16 results
     { ...rule, id: 'bad', source: 'bad' },
     { ...rule, id: 'off', source: 'off' },
   ]);
-  state.disabled = ['adverb', 'custom-off'];
+  state.disabled = ['english.adverb', 'custom.off'];
   const doc = schema.node('doc', null, [
     schema.node('title', null, schema.text('😀 really')),
     schema.node('paragraph', null, [
@@ -180,10 +192,10 @@ test('checks skip disabled rules, isolate failures and map sorted UTF-16 results
   );
   const result = await run(snapshot.text);
   assert.deepEqual(sources, [rule.source, 'bad']);
-  assert.deepEqual(result.ruleErrors, ['custom-bad']);
+  assert.deepEqual(result.ruleErrors, ['custom.bad']);
   assert.deepEqual(
     result.issues.map((i) => i.type),
-    ['custom-adverb', 'custom-adverb']
+    ['custom.adverb', 'custom.adverb']
   );
   const findings = mapFindings(snapshot, result.issues);
   assert.deepEqual(

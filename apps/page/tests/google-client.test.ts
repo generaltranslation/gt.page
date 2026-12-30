@@ -89,6 +89,21 @@ test('closing the Google popup leaves the account disconnected and allows a retr
   assert.equal(client.connected, true);
 });
 
+test('cancelling a link ignores a late Google sign-in and allows a new connection', async (t) => {
+  const { client, authorize } = setup(t);
+  const controller = new AbortController();
+  authorize.mock.mockImplementationOnce(() => ({
+    requestAccessToken() {},
+  }));
+  const pending = client.connect(controller.signal);
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  authorize.mock.calls[0]!.arguments[0].callback(token);
+  assert.equal(client.connected, false);
+  assert.ok(await client.connect());
+  assert.equal(client.connected, true);
+});
+
 test('one picker action signs in, limits access to Google Docs and reuses the session', async (t) => {
   const { client, google, authorize } = setup(t);
   const Action = { CANCEL: 'cancel', ERROR: 'error', PICKED: 'picked' };
@@ -98,6 +113,7 @@ test('one picker action signs in, limits access to Google Docs and reuses the se
   };
   const settings: string[] = [];
   const dispose = t.mock.fn();
+  const controller = new AbortController();
   class DocsView {
     setMimeTypes(type: string) {
       return type;
@@ -126,7 +142,13 @@ test('one picker action signs in, limits access to Google Docs and reuses the se
       return this;
     }
     build() {
-      return { dispose, setVisible: () => this.callback!(selection) };
+      return {
+        dispose,
+        setVisible: () => {
+          if (selection.action === 'waiting') controller.abort();
+          else this.callback!(selection);
+        },
+      };
     }
   }
   Object.assign(google, { picker: { Action, DocsView, PickerBuilder } });
@@ -150,6 +172,9 @@ test('one picker action signs in, limits access to Google Docs and reuses the se
   assert.equal(await client.pick(), undefined);
   assert.equal(authorize.mock.callCount(), 1);
   assert.equal(dispose.mock.callCount(), 3);
+  selection = { action: 'waiting', docs: [] };
+  await assert.rejects(client.pick(controller.signal), { name: 'AbortError' });
+  assert.equal(dispose.mock.callCount(), 4);
 });
 
 test('polling can request just the Docs revision without retrieving the document body', async (t) => {

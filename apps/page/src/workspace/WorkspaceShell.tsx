@@ -5,12 +5,14 @@ import { Sidebar } from '../editor/Surfaces';
 import { ToolbarControls } from '../editor/Toolbar';
 import { GitHubMark } from './BrandMarks';
 import { Connections } from './Connections';
+import { FolderRow } from './DocumentTree';
 import { dialogTitles, workspace } from './messages.en-US';
 
 type TopbarProps = {
   onRefresh?: () => void;
   onLibrary?: () => void;
   onHistory?: () => void;
+  onCommit?: () => void;
   onWriting?: () => void;
   writing?: boolean;
   previewing?: boolean;
@@ -23,6 +25,7 @@ export function Topbar({
   onRefresh,
   onLibrary,
   onHistory,
+  onCommit,
   onWriting,
   writing,
   previewing,
@@ -53,6 +56,18 @@ export function Topbar({
       {children}
       <div className='actions'>
         <div className='stats-slot' ref={statsRef} />
+        {onCommit && (
+          <button
+            type='button'
+            className='dark-button'
+            onClick={onCommit}
+            title={workspace.commitGithub}
+            aria-label={workspace.commitGithub}
+          >
+            <GitHubMark />
+            <span>{workspace.commit}</span>
+          </button>
+        )}
         {actions ?? (
           <button
             type='button'
@@ -151,8 +166,8 @@ export function OpeningWorkspace({ safe }: { safe: boolean }) {
       <div className='body'>
         <Library>
           <Connections safe={safe} />
-          <nav>
-            <h2>{workspace.documents}</h2>
+          <nav className='documents' aria-label={workspace.documents}>
+            <FolderRow />
           </nav>
         </Library>
         <div className='editor-area'>

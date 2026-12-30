@@ -11,8 +11,16 @@ import { locale } from './locale.ts';
 
 let wordBreaks: Intl.Segmenter | undefined;
 
+export const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+
+export function shortcut(key: string, shift = false) {
+  return mac
+    ? (shift ? '⇧⌘' : '⌘') + key
+    : (shift ? 'Ctrl+Shift+' : 'Ctrl+') + key;
+}
+
 // A link can span multiple text nodes with different formatting.
-function linkAt(pos: ResolvedPos) {
+export function linkAt(pos: ResolvedPos) {
   const link = schema.marks.link.isInSet(pos.nodeAfter?.marks ?? []);
   if (!link) return;
   let first = pos.index();

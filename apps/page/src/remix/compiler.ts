@@ -1,5 +1,5 @@
-import { formatMessage } from '../editor/locale.ts';
-import { compilerErrors } from './messages.en-US.ts';
+import { formatMessage, UserError } from '../editor/locale.ts';
+import { compilerErrors } from './errors.ts';
 
 export type Sources = Record<string, string>;
 export type TransformCache = Map<string, { source: string; factory: string }>;
@@ -7,10 +7,13 @@ export type TransformCache = Map<string, { source: string; factory: string }>;
 let bundle: Promise<string> | undefined;
 
 async function load(path: string) {
-  const response = await fetch(path);
-  if (!response.ok)
-    throw new Error(formatMessage(compilerErrors.load, { path }));
-  return response.text();
+  try {
+    const response = await fetch(path);
+    if (response.ok) return await response.text();
+  } catch {
+    // Fetch and stream errors can include private URLs.
+  }
+  throw new UserError(formatMessage(compilerErrors.load, { path }));
 }
 
 // This code runs exclusively in the isolated preview and its grading worker.
@@ -25,7 +28,7 @@ const loader = `
       return new Error(message.replace(/{(file|name)}/g, (_, key) => key === 'file' ? id : name))
     }
     function require(name) {
-      if (name === 'gt-grader') return load('gt-grader.ts')
+      if (name === 'yaml' && !globalThis.vendor?.yaml) installYaml()
       if (globalThis.vendor && Object.hasOwn(globalThis.vendor, name)) return globalThis.vendor[name]
       if (!name.startsWith('./') && !name.startsWith('../')) {
         throw importError(${JSON.stringify(compilerErrors.unavailablePackage)}, name)
@@ -54,7 +57,7 @@ export async function compile(
   sources: Sources,
   cache: TransformCache = new Map()
 ): Promise<{ js: string; css: string }> {
-  if (!sources['Page.tsx']) throw new Error(compilerErrors.missingEntry);
+  if (!sources['Page.tsx']) throw new UserError(compilerErrors.missingEntry);
   // Start both downloads on first preview, only after an edit is requested.
   bundle ??= load('/vendor.js').catch((error) => {
     bundle = undefined;
@@ -102,12 +105,16 @@ export async function compile(
   // the grader and its dependencies. It doesn't need the UI vendor bundle.
   const js = `${vendor}
     function start(entry) {
+      installGrader()
       const files = {${factories.join(',\n')}}
       ${loader}
       return load(entry)
     }
     function createGradingWorker() {
-      const blob = new Blob(['\\n(', start.toString(), ')("grading/worker.ts")'], {type:'text/javascript'})
+      const blob = new Blob([
+        installGrader.toString(), '\\n', installYaml.toString(),
+        '\\n(', start.toString(), ')("grading/worker.ts")'
+      ], {type:'text/javascript'})
       const url = URL.createObjectURL(blob)
       try { return new Worker(url) }
       finally { URL.revokeObjectURL(url) }

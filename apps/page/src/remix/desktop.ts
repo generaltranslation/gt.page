@@ -1,3 +1,5 @@
+import { UserError } from '../editor/locale.ts';
+import { desktopErrors } from './errors.ts';
 import type { ToolCall } from './toolDefinitions.ts';
 
 export type Pairing = { desktop: 'chatgpt'; channel: string };
@@ -17,9 +19,9 @@ export function desktopLink(
 ): Launch {
   const url = new URL(origin);
   if (url.protocol !== 'https:' && !localDesktop(url))
-    throw Error('Invalid site.');
+    throw new UserError(desktopErrors.site);
   if (channel && !localDesktop(url))
-    throw Error('Local pairing requires the loopback server.');
+    throw new UserError(desktopErrors.loopback);
   const page = new URL('/', url.origin);
   // Pairing is single use. The owner secret and MCP credential stay out of links.
   if (channel) {
@@ -64,14 +66,14 @@ export async function attachDesktop(
     cache: 'no-store',
     signal,
   });
-  if (!response.ok) throw Error('Pairing expired.');
+  if (!response.ok) throw new UserError(desktopErrors.pairing);
   const { token, expires } = await response.json();
   if (
     typeof token !== 'string' ||
     !/^[0-9a-f]{64}$/.test(token) ||
     !Number.isFinite(expires)
   )
-    throw Error('Invalid response.');
+    throw new UserError(desktopErrors.pairing);
   // A closed companion page cannot reuse its invitation. Release the owner
   // immediately so it can reconnect without waiting for the lease to expire.
   const detach = () => {
@@ -89,7 +91,7 @@ export async function attachDesktop(
   let serial = 0;
   return async (name, args, abort) => {
     const lost = {
-      error: 'The connection closed. Connect again from the gt.page Library.',
+      error: desktopErrors.closed,
     };
     if (signal.aborted || abort?.aborted || Date.now() >= expires) return lost;
     const id = ++serial;

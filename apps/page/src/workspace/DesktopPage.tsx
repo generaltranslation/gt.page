@@ -1,3 +1,4 @@
+import { connectionErrors } from './errors';
 import { useEffect, useState } from 'react';
 import { attachDesktop, readPairing } from '../remix/desktop';
 import { modelContext, registerTools } from '../remix/webmcp';
@@ -43,7 +44,7 @@ export function DesktopPage() {
   if (call) return <PairedPage call={call} />;
   return (
     <div className='startup-error'>
-      <output>{failed ? t.linkExpired : t.opening}</output>
+      <output>{failed ? connectionErrors.linkExpired : t.opening}</output>
     </div>
   );
 }

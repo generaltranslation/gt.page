@@ -5,7 +5,7 @@ import {
   Scope,
 } from 'quickjs-emscripten-core';
 import { transform } from 'sucrase';
-import { ruleErrors } from './messages.en-US.ts';
+import { ruleErrors } from './errors.ts';
 import { ruleLimits } from './rules.ts';
 
 export type RuleSpan = { start: number; end: number };

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  GitHubAccessError,
   githubFile,
-  githubFromPath,
-  githubPath,
   readGitHubFile,
 } from '../src/library/github.ts';
-import { githubErrors } from '../src/library/messages.en-US.ts';
+import { githubErrors, integrationErrors } from '../src/library/errors.ts';
+import { sourceUrl } from '../src/library/sourceUrl.ts';
 
 const repo = 'https://github.com/gt-workshop/gt.page';
 const raw = 'https://raw.githubusercontent.com/gt-workshop/gt.page';
@@ -17,32 +17,43 @@ const file = {
 };
 const signal = new AbortController().signal;
 
-test('the /gh/ shortcut accepts pasted, router-normalized and encoded links', () => {
-  const path = '/gh/github.com/gt-workshop/gt.page/blob/main/docs/Guide.md';
-  assert.equal(githubPath(file), path);
-  for (const url of [
-    path,
-    '/gh/' + file.url,
-    '/gh/' + file.url.replace('://', ':/'),
-    '/gh/' + file.rawUrl,
-    '/gh/' + encodeURIComponent(file.url + '?plain=1#L20'),
-  ])
-    assert.deepEqual(githubFromPath(url), file);
+test('a source URL after the domain opens the same GitHub file in each spelling', () => {
+  for (const input of [
+    file.url,
+    file.url.replace('://', ':/'),
+    file.url.slice('https://'.length),
+    file.rawUrl,
+    encodeURIComponent(file.url + '?plain=1#L20'),
+  ]) {
+    const url = sourceUrl('/' + input);
+    assert.ok(url);
+    assert.deepEqual(githubFile(url), file);
+  }
 
   const encoded = file.url.replace('Guide', 'A%20%23%20%2520');
   for (const url of [encoded, encodeURIComponent(encoded)]) {
-    const source = githubFromPath('/gh/' + url);
-    assert.equal(source?.name, 'A # %20.md');
-    assert.equal(source?.url, encoded);
-    assert.deepEqual(githubFromPath(githubPath(source)), source);
+    const source = sourceUrl('/' + url);
+    assert.equal(source, encoded);
+    assert.equal(githubFile(source)?.name, 'A # %20.md');
   }
-  for (const url of [
-    '/' + file.url,
-    '/gh/',
-    '/gh/%zz',
-    '/gh/https://elsewhere.org/user/repo/blob/main/file.md',
+});
+
+test('source routing leaves app paths alone and only a supported provider can open a URL', () => {
+  for (const path of [
+    '/',
+    '/mcp',
+    '/auth/callback',
+    '/gh/' + file.url,
+    '/http://github.com/owner/repo/blob/main/README.md',
+    '/https:///github.com/owner/repo/blob/main/README.md',
+    '/https%3A%2F%2F%zz',
+    '//github.com/owner/repo/blob/main/README.md',
   ])
-    assert.equal(githubFromPath(url), undefined);
+    assert.equal(sourceUrl(path), undefined);
+
+  const other = 'https://docs.google.com/document/d/example/edit';
+  assert.equal(sourceUrl('/' + other), other);
+  assert.equal(githubFile(other), undefined);
 });
 
 test('GitHub file and raw links share a clean editor URL without queries or line anchors', () => {
@@ -79,7 +90,7 @@ test('slash branches, commits, tags, Unicode and encoded path characters survive
   );
   assert.equal(
     githubFile(raw + '/refs/tags/v1/g.md')?.url,
-    repo + '/blob/v1/g.md'
+    repo + '/blob/refs/tags/v1/g.md'
   );
 });
 
@@ -138,6 +149,7 @@ test('a bounded anonymous raw request opens an editable local document via Markd
   assert.ok(options?.signal instanceof AbortSignal);
   assert.equal(draft.title, 'Guide');
   assert.equal(draft.githubUrl, file.url);
+  assert.equal(draft.githubSource, '# Café 🌊\n\nHello **world**');
   assert.equal(draft.content.attrs?.format, 'mdx');
   assert.equal(draft.content.content?.[0]?.type, 'heading');
   assert.equal(draft.content.content?.[0]?.content?.[0]?.text, 'Café 🌊');
@@ -145,6 +157,15 @@ test('a bounded anonymous raw request opens an editable local document via Markd
     draft.content.content?.[1]?.content?.[1]?.marks?.[0]?.type,
     'strong'
   );
+});
+
+test('the saved commit base retains a BOM and CRLF without showing them in the editor', async (t) => {
+  const original = '\uFEFF# Guide\r\n\r\nFirst draft\r\n';
+  t.mock.method(globalThis, 'fetch', async () => new Response(original));
+  const draft = await readGitHubFile(file, signal);
+  assert.equal(draft.githubSource, original);
+  assert.equal(draft.content.content?.[0]?.type, 'heading');
+  assert.equal(draft.content.content?.[0]?.content?.[0]?.text, 'Guide');
 });
 
 test('MDX files preserve component source without running it', async (t) => {
@@ -157,30 +178,58 @@ test('MDX files preserve component source without running it', async (t) => {
   assert.ok(mdx);
   const draft = await readGitHubFile(mdx, signal);
   assert.equal(draft.title, 'Notes');
-  assert.equal(draft.content.content?.[0]?.type, 'mdx_block');
-  assert.equal(
-    draft.content.content?.[0]?.content?.[0]?.text,
-    '<Note value={42} />'
-  );
+  assert.equal(draft.content.content?.[0]?.type, 'mdx_component');
+  assert.equal(draft.content.content?.[0]?.attrs?.open, '<Note value={42} />');
+});
+
+test('anonymous access errors preserve status and exclude GitHub rate limits', async (t) => {
+  const get = t.mock.method(globalThis, 'fetch', async () => assert.fail());
+  for (const status of [401, 403, 404]) {
+    get.mock.mockImplementationOnce(
+      async () => new Response('private', { status })
+    );
+    await assert.rejects(
+      readGitHubFile(file, signal),
+      (error) =>
+        error instanceof GitHubAccessError &&
+        error.status === status &&
+        error.message === githubErrors.missing
+    );
+  }
+  for (const response of [
+    new Response(null, {
+      status: 403,
+      headers: { 'x-ratelimit-remaining': '0' },
+    }),
+    new Response(null, { status: 403, headers: { 'retry-after': '60' } }),
+    new Response(null, { status: 429 }),
+  ]) {
+    get.mock.mockImplementationOnce(async () => response);
+    await assert.rejects(
+      readGitHubFile(file, signal),
+      (error) =>
+        error instanceof Error &&
+        !(error instanceof GitHubAccessError) &&
+        error.message === githubErrors.limit
+    );
+  }
 });
 
 test('unavailable, malformed or oversized responses are never opened as drafts', async (t) => {
   const responses: [Response, string][] = [
-    [new Response('private details', { status: 404 }), githubErrors.missing],
-    [new Response('limited', { status: 429 }), githubErrors.limit],
     [new Response('error', { status: 500 }), githubErrors.unavailable],
     [
       new Response('sign in', { headers: { 'content-type': 'text/html' } }),
-      githubErrors.invalid,
+      integrationErrors.invalid,
     ],
-    [new Response('malformed\0'), githubErrors.invalid],
-    [new Response(Uint8Array.of(0xff)), githubErrors.invalid],
+    [new Response('malformed\0'), integrationErrors.invalid],
+    [new Response(Uint8Array.of(0xff)), integrationErrors.invalid],
     [
       new Response('', { headers: { 'content-length': '9000000' } }),
-      githubErrors.tooLarge,
+      integrationErrors.tooLarge,
     ],
-    [new Response('a'.repeat(2 * 1024 * 1024 + 1)), githubErrors.tooLarge],
-    [new Response('<Broken>{'), githubErrors.invalid],
+    [new Response('a'.repeat(2 * 1024 * 1024 + 1)), integrationErrors.tooLarge],
+    [new Response('<Broken>{'), integrationErrors.invalid],
   ];
   const mdx = githubFile(repo + '/blob/main/Notes.mdx');
   assert.ok(mdx);

@@ -1,11 +1,15 @@
-import { starters, libraryErrors } from './messages.en-US.ts';
+import { markdownFile } from './markdownAddress.ts';
+import { starters } from './messages.en-US.ts';
+import { libraryErrors } from './errors.ts';
 import { documentName } from './documentName.ts';
 import { editor } from '../editor/messages.en-US.ts';
-import { locale } from '../editor/locale.ts';
+import { locale, UserError } from '../editor/locale.ts';
 import type { PageDocument, StoredDocument } from './storage';
 import { schema, serialize } from '../editor/schema.ts';
 
-export const documentVersion = 3;
+// Saved editor builds also use this version. Older schemas cannot open
+// structured JSX nodes, but their original MDX source nodes remain valid.
+export const documentVersion = 4;
 
 const p = (text: string) => ({
   type: 'paragraph',
@@ -36,12 +40,13 @@ export function readDocument(doc: StoredDocument): PageDocument {
     typeof title !== 'string' ||
     (formatVersion !== undefined &&
       formatVersion !== 2 &&
+      formatVersion !== 3 &&
       formatVersion !== documentVersion) ||
     content.type !== 'doc' ||
     !Array.isArray(content.content) ||
     !content.content.length
   )
-    throw Error(libraryErrors.invalidDocument);
+    throw new UserError(libraryErrors.invalidDocument);
   return {
     ...doc,
     formatVersion: documentVersion,
@@ -122,30 +127,53 @@ export function plaintext(doc: PageDocument) {
     node.type.name === 'hard_break' ? '\n' : ''
   );
 }
-export function markdownFile(name: string) {
-  return /\.(mdx?|markdown)$/i.test(name);
+function markdownFormat(filename: string) {
+  return /\.mdx$/i.test(filename) ? 'mdx' : 'md';
 }
 
-export async function readMarkdownFile(filename: string, text: string) {
+// Markdown and MDX share the editing schema. Keep the original file type
+// separate, including for older GitHub drafts that only have a source URL.
+export function documentFormat(doc: PageDocument, githubName?: string) {
+  if (githubName) return markdownFormat(githubName);
+  if (doc.importFormat === 'md' || doc.importFormat === 'mdx')
+    return doc.importFormat;
+  if (doc.content.attrs?.format === 'mdx') return 'mdx';
+  if (doc.importFormat === 'txt') return 'txt';
+}
+
+export async function readMarkdownFile(
+  filename: string,
+  text: string
+): Promise<PageDocument> {
   const { parseMarkdown } = await import('../editor/markdown.ts');
-  const body = parseMarkdown(text, /\.mdx$/i.test(filename) ? 'mdx' : 'md');
-  if (!body) throw Error(libraryErrors.invalidDocument);
-  return makeDocument(filename.replace(/\.[^.]+$/, ''), body.toJSON());
+  const importFormat = markdownFormat(filename);
+  const body = parseMarkdown(text, importFormat);
+  if (!body) throw new UserError(libraryErrors.invalidDocument);
+  return {
+    ...makeDocument(filename.replace(/\.[^.]+$/, ''), body.toJSON()),
+    importFormat,
+  };
 }
 
-export async function readFile(file: File) {
+export async function readFile(file: File): Promise<PageDocument> {
   const text = await file.text();
   if (markdownFile(file.name)) return readMarkdownFile(file.name, text);
   if (!file.name.toLowerCase().endsWith('.json'))
-    return makeDocument(file.name.replace(/\.[^.]+$/, ''), {
-      type: 'doc',
-      content: text.split(/\r?\n/).map(p),
-    });
-  const { formatVersion, title, content } = JSON.parse(text);
+    return {
+      ...makeDocument(file.name.replace(/\.[^.]+$/, ''), {
+        type: 'doc',
+        content: text.split(/\r?\n/).map(p),
+      }),
+      importFormat: 'txt',
+    };
+  const { formatVersion, title, content, importFormat } = JSON.parse(text);
+  const knownFormat =
+    importFormat === 'md' || importFormat === 'mdx' || importFormat === 'txt';
   const body = schema.nodeFromJSON(content);
   body.check();
   return readDocument({
     ...newIdentity(),
+    ...(knownFormat ? { importFormat } : {}),
     formatVersion,
     title,
     content: body.toJSON(),
@@ -153,7 +181,7 @@ export async function readFile(file: File) {
 }
 async function landscapeUri() {
   const response = await fetch('/landscape.svg');
-  if (!response.ok) throw Error(libraryErrors.exportImage);
+  if (!response.ok) throw new UserError(libraryErrors.exportImage);
   return 'data:image/svg+xml;base64,' + btoa(await response.text());
 }
 const exportTypes = {
@@ -163,7 +191,7 @@ const exportTypes = {
   json: 'application/json',
   txt: 'text/plain',
 };
-async function sourceText(doc: PageDocument, format: 'md' | 'mdx') {
+export async function sourceText(doc: PageDocument, format: 'md' | 'mdx') {
   const { markdown } = await import('./markdown.ts');
   return markdown(doc, landscapeUri, format);
 }

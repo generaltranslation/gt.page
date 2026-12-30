@@ -1,11 +1,10 @@
+import type { ErrorCatalog } from './locale.ts';
+
 // Translate visible text only. Keep object keys, placeholders and shortcut symbols intact.
 export const editor = {
   untitled: 'Untitled',
   startWriting: 'Start writing…',
   document: 'Document body',
-  invalidHeading: 'Invalid heading level.',
-  invalidFormat: 'Invalid document format.',
-  invalidFontSize: 'Invalid font size.',
   cancel: 'Cancel',
   delete: 'Delete',
   removeLink: 'Remove link',
@@ -32,6 +31,7 @@ export const toolbar = {
   heading: 'Heading {level}',
   codeBlock: 'Code block',
   mdxSource: 'MDX source',
+  mdx: 'Insert JSX or edit MDX source',
   undo: 'Undo (⌘Z)',
   redo: 'Redo (⇧⌘Z)',
   bold: 'Bold (⌘B)',
@@ -46,11 +46,38 @@ export const toolbar = {
   blockQuote: 'Block quote',
   inlineCode: 'Inline code',
   divider: 'Divider',
-  pasteUrl: 'Paste a URL',
+  pasteUrl: 'Paste a link or enter an email',
+  linkText: 'Text',
   linkAddress: 'Link address',
   applyLink: 'Apply link',
-  invalidUrl: 'Enter a valid URL.',
-  invalidImage: 'Choose a PNG, JPG, WebP or GIF under 8 MB.',
+  apply: 'Apply',
+} as const;
+
+export const mdx = {
+  source: 'Edit JSX source',
+  document: 'Document source',
+  insert: 'Insert JSX',
+  insertTabs: 'Insert tabs',
+  component: 'Component',
+  fragment: 'Fragment',
+  tabs: 'Tabs',
+  tab: 'Tab {number}',
+  add: 'Add tab',
+  rename: 'Rename tab',
+  remove: 'Delete tab “{label}”',
+  label: 'Tab name',
+  select: 'Select or drag component',
+  actions: 'Component actions',
+  deleteGroup: 'Delete tab group',
+  renameItem: 'Rename',
+  itemName: 'Name',
+  description: 'Card description',
+  playVideo: 'Play video from {host}',
+  delete: 'Delete component',
+  apply: 'Apply changes',
+  code: 'MDX source',
+  example: 'Write here.',
+  location: 'Line {line}, column {column}',
 } as const;
 
 export const editMenu = {
@@ -59,13 +86,6 @@ export const editMenu = {
   copy: 'Copy',
   paste: 'Paste',
   pastePlain: 'Paste without formatting',
-  clipboardHelp: {
-    cut: 'Use {keys} to cut.',
-    copy: 'Use {keys} to copy.',
-    paste: 'Use {keys} to paste.',
-    pastePlain: 'Use {keys} to paste without formatting.',
-  },
-  copyAddress: 'Select the address and press {keys} to copy it.',
   deleteImage: 'Delete image',
   deleteDivider: 'Delete divider',
   selectAll: 'Select all',
@@ -98,40 +118,144 @@ export const writing = {
   manage: 'Manage rules',
   customRules: 'Custom rules',
   customHint: 'Custom rules appear here.',
-  ruleError: 'Couldn’t run on this document. Ask ChatGPT to revise the rule.',
-  ruleErrors: {
-    one: 'One custom rule couldn’t run. See Manage rules.',
-    other: '{count} custom rules couldn’t run. See Manage rules.',
-  },
-  readingTarget: 'Reading target',
+  sentenceDifficulty: 'Sentence difficulty',
   accessible: 'Accessible',
-  general: 'General',
+  normal: 'Normal',
   technical: 'Technical',
+  fromGrade: 'From grade {score}',
   checks: 'Checks',
 } as const;
 
 export const checkMessages = {
-  hard: ['Hard to read', 'Try splitting the sentence at a natural pause.'],
-  veryHard: ['Very hard to read', 'Give each main idea its own sentence.'],
-  adverb: ['Adverbs', 'See if a more precise verb can carry the meaning.'],
-  passive: ['Passive voice', 'Consider naming who performed the action.'],
-  complex: [
+  'difficulty.hard': [
+    'Hard to read',
+    'Try splitting the sentence at a natural pause.',
+  ],
+  'difficulty.veryHard': [
+    'Very hard to read',
+    'Give each main idea its own sentence.',
+  ],
+  'english.adverb': [
+    'Adverbs',
+    'See if a more precise verb can carry the meaning.',
+  ],
+  'english.passive': [
+    'Passive voice',
+    'Consider naming who performed the action.',
+  ],
+  'english.complex': [
     'Complex wording',
     'Try a simpler expression that means the same thing.',
   ],
-  qualifier: ['Qualifiers', 'Keep this word if the uncertainty matters.'],
-  intensifier: [
+  'english.qualifier': [
+    'Qualifiers',
+    'Keep this word if the uncertainty matters.',
+  ],
+  'english.intensifier': [
     'Intensifiers',
     'Consider a stronger word that can stand on its own.',
   ],
-  filler: [
+  'english.filler': [
     'Filler words',
     'Would the sentence still work without this phrase?',
   ],
-  weakVerbUse: ['Weak verbs', 'Try a more specific verb.'],
-  hiddenAction: [
+  'english.weakVerbUse': ['Weak verbs', 'Try a more specific verb.'],
+  'english.hiddenAction': [
     'Hidden actions',
     'See if a direct verb could replace the noun phrase.',
   ],
-  negativeOrIndirect: ['Indirect wording', 'Try stating the idea directly.'],
+  'english.negativeOrIndirect': [
+    'Indirect wording',
+    'Try stating the idea directly.',
+  ],
 } as const;
+
+export const editorErrors = {
+  mdx: {
+    whatHappened: 'This source isn’t valid MDX.',
+    fix: 'Check the JSX tags, quotes and braces.',
+  },
+  jsx: {
+    whatHappened: 'This source doesn’t form a single JSX element.',
+    fix: 'Enter one element or wrap multiple elements in a fragment.',
+  },
+  video: {
+    whatHappened: 'The video didn’t play.',
+    fix: 'Open it in a new tab.',
+  },
+  mdxLoad: {
+    whatHappened: 'The MDX editor didn’t load.',
+    fix: 'Check your connection and reopen the document.',
+  },
+  mdxChanged: {
+    whatHappened: 'The document changed while you were editing the source.',
+    fix: 'Copy your changes and reopen the source editor.',
+  },
+  tabName: {
+    whatHappened: 'This tab name isn’t available.',
+    fix: 'Enter a unique name on one line.',
+  },
+  invalidHeading: {
+    whatHappened: 'The heading level is out of range.',
+    fix: 'Choose a whole number from 1 to 6.',
+  },
+  invalidFormat: {
+    whatHappened: 'The editor doesn’t recognize this document format.',
+    fix: 'Set the document format to “page” or “mdx”.',
+  },
+  invalidFontSize: {
+    whatHappened: 'The font size is out of range.',
+    fix: 'Use a size from {min} to {max} points.',
+  },
+  invalidUrl: {
+    whatHappened: 'gt.page can’t use this link format.',
+    fix: 'Enter a web address or email address.',
+  },
+  invalidImage: {
+    whatHappened: 'gt.page can’t insert this image format.',
+    fix: 'Choose a PNG, JPG, WebP or GIF.',
+  },
+  imageTooLarge: {
+    whatHappened: 'This image exceeds the 8 MB limit.',
+    fix: 'Compress the image or choose a smaller file.',
+  },
+  readImage: {
+    whatHappened: 'The browser couldn’t read this image.',
+    fix: 'Check that the file opens on your device or choose another image.',
+  },
+  copyAddress: {
+    whatHappened: 'The link wasn’t copied.',
+    fix: 'Select the address and press {keys}.',
+  },
+  ruleError: {
+    whatHappened: 'This rule couldn’t run on the document.',
+    fix: 'Ask ChatGPT to revise the rule.',
+  },
+} as const satisfies ErrorCatalog;
+
+export const clipboardErrors = {
+  cut: {
+    whatHappened: 'The selection wasn’t cut.',
+    fix: 'Press {keys} to cut.',
+  },
+  copy: {
+    whatHappened: 'The selection wasn’t copied.',
+    fix: 'Press {keys} to copy.',
+  },
+  paste: { whatHappened: 'Nothing was pasted.', fix: 'Press {keys} to paste.' },
+  pastePlain: {
+    whatHappened: 'Nothing was pasted.',
+    fix: 'Press {keys} to paste without formatting.',
+  },
+} as const satisfies ErrorCatalog;
+
+export const writingErrors = {
+  one: {
+    whatHappened: 'One custom rule couldn’t run.',
+    fix: 'Open Manage rules to see which one.',
+  },
+  other: {
+    whatHappened: '{count} custom rules couldn’t run.',
+    fix: 'Open Manage rules to see which ones.',
+  },
+} as const satisfies ErrorCatalog;

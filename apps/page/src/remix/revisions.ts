@@ -1,3 +1,5 @@
+import { UserError } from '../editor/locale.ts';
+import { revisionErrors } from './errors.ts';
 import type { Sources } from './edits.ts';
 
 export type Revision = {
@@ -14,7 +16,12 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 function parse(raw: string | null): Revision | undefined {
   if (!raw) return;
-  const build = JSON.parse(raw);
+  let build;
+  try {
+    build = JSON.parse(raw);
+  } catch {
+    throw new UserError(revisionErrors.invalid);
+  }
   if (!build) return;
   if (
     typeof build.id !== 'string' ||
@@ -24,7 +31,15 @@ function parse(raw: string | null): Revision | undefined {
     !build.sources ||
     typeof build.sources['Page.tsx'] !== 'string'
   )
-    throw Error('Invalid editor revision.');
+    throw new UserError(revisionErrors.invalid);
+  // Older builds routed package imports to an embedded source file. Keep
+  // their executable and stored bytes intact. New previews use the public
+  // packages, so exclude that obsolete dependency from editable sources.
+  if (
+    Object.hasOwn(build.sources, 'gt-grader.ts') &&
+    build.js.includes("return load('gt-grader.ts')")
+  )
+    delete build.sources['gt-grader.ts'];
   return build;
 }
 
@@ -42,7 +57,7 @@ export function changeBuild(
 ) {
   const raw = local.getItem(buildKey);
   if (parse(raw)?.id !== current?.id)
-    throw Error('Editor changed in another tab. Reload first.');
+    throw new UserError(revisionErrors.changed);
   if (change === 'reset') {
     local.removeItem(buildKey);
     session.removeItem(undoKey);
@@ -51,7 +66,7 @@ export function changeBuild(
   const backup = session.getItem(undoKey);
   if (change === 'undo') {
     if (!current || !backup?.startsWith(current.id + '\n'))
-      throw Error('No matching undo checkpoint.');
+      throw new UserError(revisionErrors.undo);
     const previous = backup.slice(current.id.length + 1);
     const build = parse(previous);
     if (build) local.setItem(buildKey, previous);

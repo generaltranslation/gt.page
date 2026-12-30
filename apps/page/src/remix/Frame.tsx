@@ -1,14 +1,17 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { locale } from '../editor/locale.ts';
+import { locale, UserError, userMessage } from '../editor/locale.ts';
 import { previewFrame } from './messages.en-US.ts';
+import { previewErrors } from './errors.ts';
 import type { PageProps } from '../editor/Page';
+import { validCodeBlocks } from '../editor/codeBlocks.ts';
 import {
   bindSelectAll,
   isBlankPage,
   selectAllEvent,
 } from '../editor/pageDocument';
 import { schema } from '../editor/schema';
-import { readSettings, type Settings } from '../grading/document';
+import type { Settings } from '../grading/document';
+import { readSettings } from '../library/settings';
 
 type Props = PageProps & {
   build: { js: string; css: string };
@@ -33,9 +36,10 @@ function shell(origin: string) {
     removeEventListener('message', connect)
     const port = e.ports[0]
     const send = (type, value) => port.postMessage({type, value})
-    const fail = error => send('error', String(error?.message || error || ''))
-    addEventListener('error', e => { if (e.error) fail(e.error) })
-    addEventListener('unhandledrejection', e => fail(e.reason))
+    // Runtime errors can contain draft text. Send only a failure signal.
+    const fail = () => send('error')
+    addEventListener('error', e => { if (e.error) fail() })
+    addEventListener('unhandledrejection', fail)
     port.onmessage = ({data}) => {
       try {
         const {build, theme, ...initial} = data
@@ -52,6 +56,14 @@ function shell(origin: string) {
             send('rules', text)
           })
         }
+        let pendingCode
+        function highlightCode(blocks) {
+          if (pendingCode) return Promise.resolve([])
+          return new Promise(resolve => {
+            send('highlight', blocks)
+            pendingCode = resolve
+          }).catch(() => [])
+        }
         function Editor() {
           const [props, setProps] = React.useState(initial)
           const merge = patch => setProps(prev => ({...prev, ...patch}))
@@ -61,6 +73,11 @@ function shell(origin: string) {
               if (data.ruleResult) {
                 pending?.(data.ruleResult)
                 pending = undefined
+                return
+              }
+              if (data.codeResult) {
+                pendingCode?.(data.codeResult)
+                pendingCode = undefined
                 return
               }
               if (data.theme !== undefined) document.documentElement.dataset.theme = data.theme
@@ -73,6 +90,7 @@ function shell(origin: string) {
           return React.createElement(Page, {
             ...props,
             runRules,
+            highlightCode,
             onChange(update) {
               setProps(prev => ({...prev, doc:{...prev.doc, ...update}}))
               send('edit', update)
@@ -83,7 +101,7 @@ function shell(origin: string) {
           })
         }
         createRoot(document.getElementById('root'), {onUncaughtError:fail}).render(React.createElement(Editor))
-      } catch (error) { fail(error) }
+      } catch { fail() }
     }
     send('connected')
   }
@@ -99,17 +117,18 @@ function frameSettings(settings: Settings) {
 function checkedEdit({ title, content }: Parameters<PageProps['onChange']>[0]) {
   const edit: Parameters<PageProps['onChange']>[0] = {};
   if (title !== undefined) {
-    if (typeof title !== 'string') throw Error(previewFrame.invalidTitle);
+    if (typeof title !== 'string')
+      throw new UserError(previewErrors.invalidTitle);
     edit.title = title;
   }
   if (content !== undefined) {
     const node = schema.nodeFromJSON(content);
     if (node.type !== schema.topNodeType)
-      throw Error(previewFrame.invalidDocument);
+      throw new UserError(previewErrors.invalidDocument);
     node.check();
     edit.content = node.toJSON();
   }
-  if (!Object.keys(edit).length) throw Error(previewFrame.emptyEdit);
+  if (!Object.keys(edit).length) throw new UserError(previewErrors.emptyEdit);
   return edit;
 }
 
@@ -167,6 +186,7 @@ export default function Frame(props: Props) {
     if (port.current || !frame.contentWindow) return;
     const { port1, port2 } = new MessageChannel();
     let checking = false;
+    let highlighting = false;
     port.current = port1;
     port1.onmessage = ({ data }) => {
       if (port.current !== port1 || !frame.isConnected || !data) return;
@@ -209,6 +229,23 @@ export default function Frame(props: Props) {
           case 'edit':
             host.onChange(checkedEdit(data.value));
             break;
+          case 'highlight': {
+            if (highlighting) return;
+            const blocks: unknown = data.value;
+            if (!host.highlightCode || !validCodeBlocks(blocks)) {
+              port1.postMessage({ codeResult: [] });
+              return;
+            }
+            highlighting = true;
+            void host
+              .highlightCode(blocks)
+              .catch(() => [])
+              .then((codeResult) => {
+                highlighting = false;
+                if (port.current === port1) port1.postMessage({ codeResult });
+              });
+            break;
+          }
           case 'rules': {
             // An isolated editor may request a check. Only the host selects
             // the saved rules to run. Their source never goes to the frame.
@@ -230,7 +267,7 @@ export default function Frame(props: Props) {
           }
           case 'settings': {
             const settings = readSettings(data.value);
-            if (!settings) throw Error(previewFrame.invalidSettings);
+            if (!settings) throw new UserError(previewErrors.invalidSettings);
             host.onSettings(settings);
             break;
           }
@@ -242,14 +279,11 @@ export default function Frame(props: Props) {
               host.onWritingWidth(data.value);
             break;
           case 'error':
-            if (typeof data.value === 'string')
-              host.onError(data.value.slice(0, 1000) || previewFrame.loadError);
+            host.onError(previewErrors.load);
             break;
         }
       } catch (error) {
-        host.onError(
-          error instanceof Error ? error.message : previewFrame.invalidMessage
-        );
+        host.onError(userMessage(error, previewErrors.invalidMessage));
       }
     };
     // The sandbox has an opaque origin. Only the empty channel is transferred here.

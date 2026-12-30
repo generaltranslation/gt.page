@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ruleErrors } from '../src/remix/messages.en-US.ts';
+import { ruleErrors } from '../src/remix/errors.ts';
 import { createRuleEngine, type RuleRequest } from '../src/remix/ruleEngine.ts';
 import { evaluateRule } from '../src/remix/ruleRuntime.ts';
 import { ruleLimits } from '../src/remix/rules.ts';
@@ -126,6 +126,8 @@ test('a hung worker is terminated before the next queued rule starts', async (t)
       requests.push(request);
       if (request.source === 'good')
         this.onmessage?.({ data: { matches: [] } });
+      if (request.source === 'leak')
+        this.onmessage?.({ data: { error: request.text } });
     }
     terminate() {
       terminated++;
@@ -157,4 +159,8 @@ test('a hung worker is terminated before the next queued rule starts', async (t)
   assert.deepEqual(await good, []);
   assert.equal(terminated, 1);
   assert.deepEqual(requests.at(1), { source: 'good', text: 'three' });
+  await assert.rejects(evaluateRule('leak', 'private draft'), {
+    message: ruleErrors.unavailable,
+  });
+  assert.equal(terminated, 2);
 });

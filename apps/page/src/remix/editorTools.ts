@@ -1,3 +1,5 @@
+import { formatMessage, userMessage } from '../editor/locale.ts';
+import { toolErrors, changeErrors, compilerErrors } from './errors.ts';
 import {
   applyEdits,
   object,
@@ -33,7 +35,7 @@ function readSource(
   { file, line = 1, offset = 0 }: Record<string, unknown>
 ) {
   if (!validPath(file) || !Object.hasOwn(files, file))
-    return { error: 'Choose a listed source file.' };
+    return { error: toolErrors.file };
   const lines = files[file]!.split('\n');
   if (
     typeof line !== 'number' ||
@@ -45,7 +47,7 @@ function readSource(
     offset < 0 ||
     offset > lines[line - 1]!.length
   )
-    return { error: 'Invalid line or offset.' };
+    return { error: toolErrors.position };
   // Bound both the number of lines and the UTF-16 units returned for very long lines.
   const page = lines
     .slice(line - 1, line + 99)
@@ -76,12 +78,11 @@ export function createEditorTools(host: Host): ToolCall {
   let busy = false;
   return async (name, args, signal) => {
     const state = host.current();
-    if (signal?.aborted || state.blocked)
-      return { error: 'The editor is unavailable.' };
-    if (!object(args)) return { error: 'Invalid tool arguments.' };
+    if (signal?.aborted) return { error: toolErrors.stopped };
+    if (state.blocked) return { error: toolErrors.unavailable };
+    if (!object(args)) return { error: toolErrors.arguments };
     if (state.ruleCall && ruleDefinitions.some((tool) => tool.name === name)) {
-      if (busy)
-        return { error: 'A preview is compiling. Wait for it to finish.' };
+      if (busy) return { error: toolErrors.compiling };
       return state.ruleCall(name, args, signal);
     }
     const { saved, preview } = state;
@@ -108,45 +109,35 @@ export function createEditorTools(host: Host): ToolCall {
       }
       if (name === 'read_editor_source')
         return readSource(await source(), args);
-      if (state.paused)
-        return {
-          error: 'Wait for the gt.page tab to finish its current action.',
-        };
-      if (busy)
-        return { error: 'A preview is compiling. Wait for it to finish.' };
+      if (state.paused) return { error: toolErrors.busy };
+      if (busy) return { error: toolErrors.compiling };
       if (name === 'discard_editor_preview') {
         if (preview) state.show();
         return { discarded: !!preview };
       }
       if (name === 'save_editor_preview') {
         if (!preview || args.id !== preview.id || !state.ready || state.failed)
-          return {
-            error:
-              'The exact preview must be ready and free of errors before saving.',
-          };
+          return { error: toolErrors.save };
         state.save(preview);
         return { saved: preview.id };
       }
       if (name === 'undo_editor_change') {
         if (!saved || saved.id !== args.id || !state.undoAvailable || preview)
-          return {
-            error:
-              'Discard any preview and supply the latest saved revision with undo available.',
-          };
+          return { error: toolErrors.undo };
         state.save('undo');
         return { undone: saved.id };
       }
       if (name !== 'preview_editor_changes')
-        return { error: 'Unknown editor tool.' };
+        return { error: toolErrors.unknown };
       busy = true;
       try {
         const before = await source();
-        compiling = true;
         const { sources } = applyEdits(args, before);
         const files = Object.keys(sources).filter(
           (file) => sources[file] !== before[file]
         );
-        if (!files.length) return { error: 'These edits make no changes.' };
+        if (!files.length) return { error: changeErrors.unchanged };
+        compiling = true;
         const build = await host.compile(sources);
         compiling = false;
         const now = host.current();
@@ -157,7 +148,7 @@ export function createEditorTools(host: Host): ToolCall {
           now.preview !== preview ||
           now.saved !== saved
         )
-          return { error: 'Preview canceled. Check the latest editor state.' };
+          return { error: toolErrors.canceled };
         const id = crypto.randomUUID();
         now.show({ ...build, sources, id });
         return { preview: id, files, saved: false };
@@ -166,11 +157,17 @@ export function createEditorTools(host: Host): ToolCall {
       }
     } catch (e) {
       // Never return runtime errors from frames, browser storage or documents.
+      if (compiling && e instanceof SyntaxError && e.message.trim())
+        return {
+          error: formatMessage(compilerErrors.syntax, {
+            diagnostic: e.message.slice(0, 480),
+          }),
+        };
       return {
-        error:
-          compiling && e instanceof Error
-            ? e.message.slice(0, 600)
-            : 'Could not load or update the current editor. Check storage and reload if another tab changed it.',
+        error: userMessage(
+          e,
+          compiling ? compilerErrors.compile : toolErrors.access
+        ),
       };
     }
   };

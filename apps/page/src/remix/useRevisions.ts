@@ -1,3 +1,5 @@
+import { userMessage } from '../editor/locale.ts';
+import { revisionErrors } from './errors.ts';
 import { useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { canUndo, changeBuild, readBuild, type Revision } from './revisions.ts';
@@ -8,7 +10,7 @@ import type { Settings } from '../grading/document.ts';
 export function useRevisions(
   documentVersion: number,
   blocked: boolean,
-  onError: (message?: string) => void,
+  onError: (message: string) => void,
   settings: Settings,
   onSettings: (settings: Settings) => void
 ) {
@@ -58,8 +60,8 @@ export function useRevisions(
   function keep(value: Revision | 'undo' | 'reset') {
     try {
       commit(value);
-    } catch {
-      onError();
+    } catch (error) {
+      onError(userMessage(error, revisionErrors.save));
     }
   }
   // Complete the React commit before returning a tool result so immediately

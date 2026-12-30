@@ -7,11 +7,7 @@ import {
   GoogleSession,
   localTabContent,
 } from '../src/library/googleSession.ts';
-import {
-  google,
-  googleErrors,
-  libraryErrors,
-} from '../src/library/messages.en-US.ts';
+import { googleErrors, libraryErrors } from '../src/library/errors.ts';
 
 function content(text: string) {
   return {
@@ -81,6 +77,51 @@ function setup(t: TestContext) {
   };
   return { client, session, remote, current, change };
 }
+
+test('opening a Docs tab link publishes only the requested tab and never falls back when missing', async (t) => {
+  const { session, current, client } = setup(t);
+  const shown: string[] = [];
+  const stop = session.subscribe(() => shown.push(current().tab.id));
+  assert.ok(await session.open('one', 'other'));
+  assert.deepEqual(shown, ['other']);
+  assert.deepEqual(current().tab.content, content('Second'));
+  await assert.rejects(session.open('two', 'missing'), {
+    code: 'missingTab',
+    message: googleErrors.missingTab,
+  });
+  assert.deepEqual(shown, ['other']);
+  assert.equal(current().doc.id, 'one');
+  assert.equal(client.save.mock.callCount(), 0);
+  stop();
+});
+
+test('cancelled Docs links cannot replace the previous document during either read', async (t) => {
+  const { session, client, current } = setup(t);
+  await session.open('one');
+  const original = current();
+  await assert.rejects(session.open('two', 'other', AbortSignal.abort()), {
+    name: 'AbortError',
+  });
+  assert.equal(client.metadata.mock.callCount(), 1);
+
+  const metadata = new AbortController();
+  const loading = session.open('two', 'other', metadata.signal);
+  metadata.abort();
+  await assert.rejects(loading, { name: 'AbortError' });
+  assert.equal(client.get.mock.callCount(), 1);
+
+  const read = new AbortController();
+  client.get.mock.mockImplementationOnce(async (documentId) => {
+    read.abort();
+    return { documentId, revisionId: 'r1', tabs: [tab('other', 'Remote')] };
+  });
+  await assert.rejects(session.open('three', 'other', read.signal), {
+    name: 'AbortError',
+  });
+  assert.equal(current(), original);
+  assert.ok(await session.open('four'));
+  assert.equal(current().tab.id, 'intro');
+});
 
 test('polls check metadata and update the open tab without writing', async (t) => {
   const { session, client, current, change } = setup(t);
@@ -221,7 +262,8 @@ test('the selected file must match the response and have both a revision and edi
     tabs: [tab('intro', 'Private')],
   }));
   await assert.rejects(session.open('one'), {
-    message: google.invalidDocument,
+    code: 'invalidDocument',
+    message: googleErrors.invalidDocument,
   });
   assert.equal(session.snapshot().file, undefined);
   remote.canEdit = false;
@@ -252,6 +294,21 @@ test('an unchanged revision keeps the draft editable until permissions change', 
   assert.equal(canEdit(current()), false);
   await session.save();
   assert.equal(client.save.mock.callCount(), 0);
+});
+
+test('an unexpected Google refresh failure hides the raw error and preserves the draft', async (t) => {
+  const { session, client, current } = setup(t);
+  await session.open('one');
+  session.edit(content('My draft'));
+  client.metadata.mock.mockImplementationOnce(async () => {
+    throw new Error('Private response details');
+  });
+  await session.refresh();
+  assert.equal(session.snapshot().offline, googleErrors.unavailable);
+  assert.deepEqual(current().draft, content('My draft'));
+  await session.refresh(true);
+  assert.equal(session.snapshot().offline, undefined);
+  assert.deepEqual(current().draft, content('My draft'));
 });
 
 test('rate limits pause background polling and a manual retry clears the error', async (t) => {

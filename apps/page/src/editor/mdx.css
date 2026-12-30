@@ -1,0 +1,226 @@
+.jsx-block {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 1.1em 0;
+  background: var(--bg);
+}
+.jsx-block > .jsx-controls {
+  cursor: default;
+  display: flex;
+  padding: 0 5px;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted);
+  background: var(--side);
+  border-radius: 8px 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  min-height: 39px;
+  user-select: none;
+}
+.jsx-controls > button,
+.jsx-controls .dropdown > button {
+  padding: 5px;
+}
+.jsx-controls .menu {
+  z-index: 8;
+  color: var(--ink);
+}
+.jsx-controls .jsx-grip {
+  color: var(--subtle);
+  cursor: grab;
+  padding-inline: 2px;
+}
+.jsx-controls .jsx-name {
+  font: 500 13px var(--mono);
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  justify-content: start;
+}
+.jsx-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-weight: 400;
+}
+.jsx-controls .jsx-code {
+  margin-left: auto;
+}
+.jsx-block > .jsx-body:not(:empty) {
+  border-top: 1px solid var(--line);
+  padding: 13px 16px;
+}
+.jsx-body > :first-child {
+  margin-top: 0;
+}
+.jsx-body > :last-child {
+  margin-bottom: 0;
+}
+.jsx-block:has(> .jsx-body:empty) > .jsx-controls {
+  border-radius: 8px;
+}
+.jsx-inline {
+  border-radius: 4px;
+  padding: 2px 4px;
+  background: var(--side);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.jsx-inline > .jsx-controls > button {
+  color: var(--blue);
+  font: 500 12px var(--mono);
+  min-height: 0;
+  padding: 2px;
+  vertical-align: 1px;
+}
+.jsx-inline > .jsx-body:not(:empty) {
+  margin-left: 5px;
+}
+
+.jsx-tabs > .jsx-controls {
+  container-type: inline-size;
+  gap: 0;
+}
+.jsx-controls [role='tablist'] {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  height: 42px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+.jsx-controls [role='tab'] {
+  display: block;
+  flex: none;
+  max-width: 100%;
+  height: 100%;
+  border-radius: 0;
+  padding: 0 clamp(6px, 6cqi - 8px, 12px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  outline-offset: -3px;
+}
+.jsx-controls [role='tab'][aria-selected='true'] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px var(--blue);
+  font-weight: 550;
+}
+.jsx-controls [role='tab']:focus-visible {
+  outline-color: transparent;
+  background: var(--active);
+  color: var(--blue);
+}
+@media (forced-colors: active) {
+  .jsx-controls [role='tab']:focus-visible {
+    outline-color: Highlight;
+  }
+}
+.jsx-controls [role='tablist'] input {
+  width: 112px;
+  padding: 4px 8px;
+  margin-inline: 4px;
+  outline-offset: -1px;
+}
+.jsx-tabs > .jsx-controls > .jsx-add,
+.jsx-tabs > .jsx-controls .dropdown > button {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+.jsx-tabs > .jsx-controls .menu {
+  min-width: min(182px, 100cqi);
+  max-width: min(280px, 100cqi);
+}
+.jsx-tabs > .jsx-controls .menu button {
+  min-width: 0;
+  min-height: 40px;
+  text-align: start;
+}
+.jsx-tabs > .jsx-controls .menu button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jsx-tabs > .jsx-controls .jsx-menu-source:not(:first-child) {
+  position: relative;
+  margin-top: 9px;
+}
+.jsx-tabs > .jsx-controls .jsx-menu-source:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  inset: -5px 6px auto;
+  border-top: 1px solid var(--line);
+}
+.jsx-tabs > .jsx-body:not(:empty) {
+  padding: 0;
+}
+.jsx-tabs > .jsx-body > .jsx-block {
+  margin: 0;
+  border: none;
+}
+.jsx-tabs > .jsx-body > .jsx-block > .jsx-controls {
+  display: none;
+}
+.jsx-tabs > .jsx-body > .jsx-block > .jsx-body {
+  border: 0;
+}
+.jsx-tabs > .jsx-body > .jsx-block > .jsx-body:has(> pre:only-child) {
+  padding: 0;
+}
+.jsx-tabs > .jsx-body > .jsx-block > .jsx-body > pre:only-child {
+  border: 0;
+  border-radius: 0 0 7px 7px;
+}
+
+dialog:has(.jsx-source) {
+  padding: 0;
+  width: 680px;
+  max-width: 94vw;
+  max-height: 90dvh;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 14px 50px #1112;
+}
+dialog:has(.jsx-source)::backdrop {
+  background: #10182842;
+}
+.jsx-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 20px;
+}
+.jsx-source h2 {
+  font-size: 18px;
+  font-weight: 540;
+  letter-spacing: -0.025em;
+}
+.jsx-modes,
+.jsx-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.jsx-modes {
+  font-size: 13px;
+}
+.jsx-actions {
+  justify-content: end;
+}
+.jsx-source textarea {
+  width: 100%;
+  height: min(44dvh, 420px);
+  resize: vertical;
+  font: 13px/1.65 var(--mono);
+  tab-size: 2;
+  padding: 12px;
+  background: var(--side);
+}
+.jsx-source [role='alert'] {
+  color: light-dark(#b32b1b, #ff9a8d);
+}

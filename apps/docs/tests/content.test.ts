@@ -123,14 +123,19 @@ test('the writing guide highlights the phrase described in the instructions', ()
   const sample = samples[0];
   assert.ok(sample?.type === 'code');
   const { issues } = grade(sample.value);
-  const passive = issues.find((issue) => issue.type === 'passive');
+  const passive = issues.find((issue) => issue.type === 'english.passive');
   assert.ok(passive);
-  assert.equal(sample.value.slice(passive.start, passive.end), 'was written');
+  assert.equal(
+    sample.value.slice(passive.range.start, passive.range.end),
+    'was written'
+  );
   const revised = sample.value.replace(
     'The letter was written by Sam.',
     'Sam wrote the letter.'
   );
-  assert.ok(!grade(revised).issues.some((issue) => issue.type === 'passive'));
+  assert.ok(
+    !grade(revised).issues.some((issue) => issue.type === 'english.passive')
+  );
 });
 
 test('search ranks titles first and can jump to a specific section across products', () => {

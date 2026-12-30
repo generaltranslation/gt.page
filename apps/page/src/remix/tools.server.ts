@@ -1,3 +1,4 @@
+import { bridgeErrors } from './errors.ts';
 import { randomBytes } from 'node:crypto';
 import { object } from './edits.ts';
 import { body, isLoopback, fromApp, json, error } from './local.server.ts';
@@ -43,7 +44,7 @@ export function createToolBridge() {
     clearTimeout(share.timer);
     share.wake?.();
     while (share.queue[0])
-      share.queue[0].finish({ error: 'Connection closed.' });
+      share.queue[0].finish({ error: bridgeErrors.closed });
   }
   function get(token: string) {
     const share = shares.get(token);
@@ -60,7 +61,7 @@ export function createToolBridge() {
   }
 
   function poll(token: string, share: Share, signal: AbortSignal) {
-    if (share.wake) return error('This tab already has a pending poll.', 409);
+    if (share.wake) return error(bridgeErrors.polling, 409);
     share.heartbeat = Date.now();
     clearTimeout(share.timer);
     share.timer = setTimeout(
@@ -73,9 +74,9 @@ export function createToolBridge() {
         clearTimeout(timer);
         signal.removeEventListener('abort', send);
         share.wake = undefined;
-        if (signal.aborted) return resolve(error('Poll stopped.', 408));
+        if (signal.aborted) return resolve(error(bridgeErrors.stopped, 408));
         if (get(token) !== share)
-          return resolve(error('Connection expired. Connect again.', 410));
+          return resolve(error(bridgeErrors.expired, 410));
         const pending = share.queue[0];
         const call = pending?.call;
         share.announced = share.connected;
@@ -93,10 +94,10 @@ export function createToolBridge() {
   async function manage(request: Request) {
     const url = new URL(request.url);
     if (!isLoopback(request, url, true) || !fromApp(request, url))
-      return error('Connect from the local gt.page app at 127.0.0.1.', 403);
+      return error(bridgeErrors.local, 403);
     const input = await body(request).catch(() => undefined);
-    if (request.signal.aborted) return error('Request stopped.', 408);
-    if (!input) return error('Invalid request.');
+    if (request.signal.aborted) return error(bridgeErrors.stopped, 408);
+    if (!input) return error(bridgeErrors.request);
     let pairing: Share['pairing'];
     if (
       input.action === 'attach' ||
@@ -109,7 +110,7 @@ export function createToolBridge() {
         typeof channel !== 'string' ||
         !uuid.test(channel)
       )
-        return error('Invalid desktop pairing.');
+        return error(bridgeErrors.pairing);
       if (input.action === 'attach') {
         for (const [token, share] of shares) {
           const grant = share.pairing;
@@ -122,17 +123,14 @@ export function createToolBridge() {
           share.wake?.();
           return json({ token, expires: share.expires });
         }
-        return error('Pairing unavailable. Connect again.', 410);
+        return error(bridgeErrors.pairing, 410);
       }
-      if (usedChannels.has(channel))
-        return error('Choose a new pairing channel.', 409);
-      if (usedChannels.size >= 65536)
-        return error('Restart the local server to pair again.', 429);
+      if (usedChannels.has(channel)) return error(bridgeErrors.pairing, 409);
+      if (usedChannels.size >= 65536) return error(bridgeErrors.exhausted, 429);
       pairing = { channel, until: Date.now() + pairingWindow };
     }
     if (input.action === 'share') {
-      if (shares.size >= 16)
-        return error('Close an existing connection first.', 429);
+      if (shares.size >= 16) return error(bridgeErrors.connections, 429);
       const token = secret();
       const share: Share = {
         origin: url.origin,
@@ -161,17 +159,17 @@ export function createToolBridge() {
       return json({});
     }
     if (!share || share.origin !== url.origin || share.owner !== input.owner)
-      return error('Connection expired. Connect again.', 410);
+      return error(bridgeErrors.expired, 410);
     if (input.action === 'end') {
       close(token);
       return json({});
     }
     if (input.action === 'poll') return poll(token, share, request.signal);
-    if (input.action !== 'result') return error('Unknown action.');
+    if (input.action !== 'result') return error(bridgeErrors.action);
     const first = share.queue[0];
     if (!first || first.call || first.id !== input.id)
-      return error('Call no longer pending.', 409);
-    if (!object(input.result)) return error('Expected a tool result object.');
+      return error(bridgeErrors.stale, 409);
+    if (!object(input.result)) return error(bridgeErrors.result);
     first.finish(input.result);
     return json({});
   }
@@ -183,13 +181,13 @@ export function createToolBridge() {
       !isLoopback(request, url, true) ||
       (origin !== null && origin !== url.origin)
     )
-      return error('Local connections only.', 403);
+      return error(bridgeErrors.local, 403);
     const token = /^Bearer ([a-f0-9]{64})$/i.exec(
       request.headers.get('authorization') ?? ''
     )?.[1];
     const share = token && get(token);
     if (!token || !share || share.origin !== url.origin)
-      return error('Connect from the gt.page Library.', 401);
+      return error(bridgeErrors.unauthorized, 401);
     const { signal } = request;
     return handleMcp(request, {
       connect() {
@@ -206,13 +204,12 @@ export function createToolBridge() {
       cancel(rpcId) {
         share.queue
           .find((item) => item.rpcId === rpcId)
-          ?.finish({ error: 'Call cancelled.' });
+          ?.finish({ error: bridgeErrors.cancelled });
       },
       async call(rpcId, name, args) {
         if (share.queue.some((item) => item.rpcId === rpcId))
-          return { error: 'This request is already in progress.' };
-        if (share.queue.length >= 8)
-          return { error: 'Wait for earlier requests to finish.' };
+          return { error: bridgeErrors.pending };
+        if (share.queue.length >= 8) return { error: bridgeErrors.queue };
         const id = secret();
         return new Promise<Payload>((resolve) => {
           const finish = (result: Payload) => {
@@ -225,9 +222,9 @@ export function createToolBridge() {
             if (share.queue[0]?.call) share.wake?.();
           };
           const item = { rpcId, id, call: { id, name, args }, finish };
-          const abort = () => finish({ error: 'Call cancelled.' });
+          const abort = () => finish({ error: bridgeErrors.cancelled });
           const timer = setTimeout(
-            () => finish({ error: 'The gt.page tab did not respond in time.' }),
+            () => finish({ error: bridgeErrors.timeout }),
             60_000
           );
           signal.addEventListener('abort', abort);

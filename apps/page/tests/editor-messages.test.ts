@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { runnerImport } from 'vite';
+import { defaultSettings } from '../src/library/settings.ts';
 
 test('the header shows only the word count and the color-coded grade', async () => {
   const {
@@ -14,8 +15,12 @@ test('the header shows only the word count and the color-coded grade', async () 
   function stats(words: number, score: number) {
     return renderToStaticMarkup(
       createElement(Writing, {
-        report: { words, sentences: 17, score, letters: words * 5, issues: [] },
-        settings: { target: 'NORMAL', disabled: [] },
+        report: {
+          counts: { words, sentences: 17, letters: words * 5 },
+          score,
+          issues: [],
+        },
+        settings: defaultSettings,
         onSettings() {},
         select() {},
       })

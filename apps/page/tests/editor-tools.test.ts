@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createEditorTools, type ToolState } from '../src/remix/editorTools.ts';
+import {
+  compilerErrors,
+  revisionErrors,
+  toolErrors,
+} from '../src/remix/errors.ts';
 import type { Sources } from '../src/remix/edits.ts';
 import {
   canUndo,
@@ -160,6 +165,10 @@ test('late compiles cannot replace a newer preview or survive cancellation', asy
     return { js: 'new bundle', css: '' };
   };
   const change = edit('original', 'pending');
+  assert.deepEqual(
+    await call('preview_editor_changes', change, AbortSignal.abort()),
+    { error: toolErrors.stopped }
+  );
   const pending = call('preview_editor_changes', change);
   assert.ok('error' in (await call('preview_editor_changes', change)));
   assert.partialDeepStrictEqual(await call('get_editor_state', {}), {
@@ -168,7 +177,7 @@ test('late compiles cannot replace a newer preview or survive cancellation', asy
   const newer = revision('newer');
   state.preview = newer;
   finish();
-  assert.ok('error' in (await pending));
+  assert.deepEqual(await pending, { error: toolErrors.canceled });
   assert.equal(state.preview, newer);
   const abort = new AbortController();
   const canceled = call(
@@ -194,11 +203,14 @@ test('bad edits and compiler errors preserve the preview', async () => {
     );
   }
   host.compile = async () => {
-    throw Error('Invalid JSX');
+    throw new SyntaxError('Unexpected token in Page.tsx');
   };
   assert.deepEqual(
     await call('preview_editor_changes', edit('current', 'broken')),
-    { error: 'Invalid JSX' }
+    {
+      error:
+        'The editor code has a syntax error (“Unexpected token in Page.tsx”). Correct the code and preview the changes again.',
+    }
   );
   assert.equal(state.preview, preview);
 });
@@ -209,6 +221,11 @@ test('host exceptions are never returned as compiler diagnostics', async () => {
     throw Error('private host details');
   };
   const change = edit('original', 'new');
+  host.compile = fail;
+  assert.deepEqual(await call('preview_editor_changes', change), {
+    error: compilerErrors.compile,
+  });
+  host.compile = async () => ({ js: '', css: '' });
   state.show = fail;
   const displayError = await call('preview_editor_changes', change);
   host.original = fail;
@@ -231,6 +248,40 @@ function storage() {
     removeItem: (key: string) => values.delete(key),
   };
 }
+
+test('a malformed revision never exposes stored source in a parse error', () => {
+  assert.throws(
+    () => readBuild({ ...storage(), getItem: () => 'private source' }),
+    {
+      message: revisionErrors.invalid,
+    }
+  );
+});
+
+test('saved editor builds keep running while previews drop the former embedded grader', async () => {
+  const local = storage();
+  const tab = storage();
+  const saved = {
+    ...revision('one'),
+    js: "function loadPackage() { return load('gt-grader.ts') }",
+    sources: { [file]: 'one', 'gt-grader.ts': 'old dependency' },
+  };
+  changeBuild(local, tab, undefined, { save: saved });
+  const loaded = readBuild(local);
+  assert.ok(loaded);
+  assert.equal(loaded.js, saved.js);
+  const { call, state } = editor(loaded);
+  assert.partialDeepStrictEqual(await call('get_editor_state', {}), {
+    files: [file],
+  });
+  await call('preview_editor_changes', edit('one', 'two'));
+  assert.ok(state.preview);
+  assert.deepEqual(state.preview.sources, { [file]: 'two' });
+  assert.equal(local.getItem('gt-page-build'), JSON.stringify(saved));
+  changeBuild(local, tab, loaded, { save: state.preview });
+  changeBuild(local, tab, state.preview, 'undo');
+  assert.equal(local.getItem('gt-page-build'), JSON.stringify(saved));
+});
 
 test('a different tab cannot use an old undo checkpoint or overwrite a newer save', () => {
   const local = storage();

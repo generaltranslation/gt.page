@@ -187,7 +187,7 @@ test('GitHub Markdown opens as editable blocks, retaining repository syntax on e
   }
 });
 
-test('MDX modules, expressions, components and frontmatter stay editable as inert source through backup and copy', async (t) => {
+test('MDX modules, expressions, components and frontmatter survive backup and copy without execution', async (t) => {
   const input = [
     '---',
     'title: Guide',
@@ -215,8 +215,12 @@ test('MDX modules, expressions, components and frontmatter stay editable as iner
   const doc = schema.nodeFromJSON(restored.content);
   assert.equal(doc.attrs.format, 'mdx');
   assert.equal(doc.firstChild?.type, schema.nodes.mdx_block);
-  assert.equal(doc.lastChild?.type, schema.nodes.mdx_block);
-  assert.equal(doc.child(4).child(1).marks[0]?.type, schema.marks.mdx_inline);
+  assert.equal(doc.lastChild?.type, schema.nodes.mdx_component);
+  assert.equal(doc.lastChild.attrs.open, '<Note title="Setup">');
+  assert.equal(doc.lastChild.textContent, 'Read carefully.');
+  assert.equal(doc.child(4).child(1).type, schema.nodes.mdx_span);
+  assert.equal(doc.child(4).child(1).attrs.open, '<Badge value={version} />');
+  assert.equal(doc.child(4).child(3).marks[0]?.type, schema.marks.mdx_inline);
   let copied = '';
   t.mock.getter(globalThis, 'navigator', () => ({
     clipboard: {

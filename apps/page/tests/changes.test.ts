@@ -82,7 +82,8 @@ test('change errors identify the affected file without disclosing source content
   const edits = [{ file: 'Page.tsx', before: 'missing', after: 'replacement' }];
   const text = JSON.stringify({ edits });
   assert.throws(() => applyChanges(text, {}), {
-    message: 'Missing source file Page.tsx.',
+    message:
+      'The editor has no source file named Page.tsx. Check the filename or leave “before” empty to create the file.',
   });
   assert.throws(() => applyChanges(text, { 'Page.tsx': 'private code' }), {
     message:

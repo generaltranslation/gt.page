@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { documentName } from '../src/library/documentName.ts';
 import {
+  documentFormat,
+  documentVersion,
   makeDocument,
   plaintext,
   readDocument,
@@ -125,6 +127,22 @@ test('legacy drafts, snapshots and backups preserve their visible title once', a
   assert.equal(plaintext(await backup({ ...renamed, content })), 'Opening.');
 });
 
+test('version 3 drafts and backups keep their MDX source and separate title', async () => {
+  const content = node('doc', { format: 'mdx' }, [
+    node('mdx_block', null, text('<Note>Read me</Note>')),
+    node('paragraph', null, text('<Icon />', [schema.mark('mdx_inline')])),
+  ]).toJSON();
+  const draft = { ...makeDocument('Guide', content), formatVersion: 3 };
+  const opened = readDocument(draft);
+  assert.ok(opened.formatVersion > draft.formatVersion);
+  assert.deepEqual(opened, { ...draft, formatVersion: documentVersion });
+  assert.deepEqual(readDocument(opened), opened);
+  const restored = await backup(draft);
+  assert.equal(restored.formatVersion, documentVersion);
+  assert.equal(restored.title, draft.title);
+  assert.deepEqual(restored.content, content);
+});
+
 test('import preserves text and formatting and assigns an independent document ID', async () => {
   const [, sample] = starterDocs();
   assert.ok(sample);
@@ -151,4 +169,33 @@ test('rejects malformed backups before storing them', async () => {
   ]) {
     await assert.rejects(backup({ title: 'Bad', content }));
   }
+});
+
+test('file indicators preserve import formats across renaming and backup restore', async () => {
+  for (const [extension, expected] of [
+    ['MD', 'md'],
+    ['markdown', 'md'],
+    ['mdx', 'mdx'],
+    ['txt', 'txt'],
+  ] as const) {
+    const doc = await readFile(new File(['Hello'], 'draft.' + extension));
+    assert.equal(documentFormat(doc), expected);
+    assert.equal(
+      documentFormat(await backup({ ...doc, title: 'Changed' })),
+      expected
+    );
+  }
+  const legacy = makeDocument('Readme', {
+    ...makeDocument().content,
+    attrs: { format: 'mdx' },
+  });
+  assert.equal(documentFormat(legacy), 'mdx');
+  assert.equal(documentFormat(legacy, 'README.md'), 'md');
+  assert.equal(documentFormat(makeDocument('Name.mdx')), undefined);
+  assert.equal(
+    documentFormat(
+      await backup({ ...makeDocument(), importFormat: 'unknown' })
+    ),
+    undefined
+  );
 });

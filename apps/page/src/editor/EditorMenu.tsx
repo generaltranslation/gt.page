@@ -21,15 +21,18 @@ import { NodeSelection, type Command } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { issueForMark } from '../grading/index.ts';
 import { clipboardAction, type PasteUrl } from './clipboard';
-import { clearFormatting, contextSelection, selectedLink } from './context';
-import { safeUrl, schema } from './schema';
+import { clearFormatting, contextSelection, mac, shortcut } from './context';
+import { canOpenLink, linkTarget, openLink, removeLink } from './links';
+import { schema } from './schema';
 import { ContextMenu } from './Surfaces';
+import { editorErrors, clipboardErrors } from './errors.ts';
 import { editor, editMenu } from './messages.en-US.ts';
 import { formatMessage } from './locale.ts';
 
 type Props = {
   view: EditorView;
   linked?: boolean;
+  canCopy: boolean;
   onPasteUrl?: PasteUrl;
   onOpen: () => void;
   onLink: () => void;
@@ -37,16 +40,11 @@ type Props = {
   onError: (message: string) => void;
 };
 type Anchor = { x: number; y: number; keyboard: boolean; issue?: number };
-const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-function shortcut(key: string, shift = false) {
-  return mac
-    ? (shift ? '⇧⌘' : '⌘') + key
-    : (shift ? 'Ctrl+Shift+' : 'Ctrl+') + key;
-}
 
 export function EditorMenu({
   view,
   linked,
+  canCopy,
   onPasteUrl,
   onOpen,
   onLink,
@@ -138,12 +136,9 @@ export function EditorMenu({
   const { empty, $from, $to } = selection;
   const node = selection instanceof NodeSelection ? selection.node : null;
   const singleBlock = $from.sameParent($to);
-  const canLink =
-    singleBlock &&
-    $from.parent.inlineContent &&
-    $from.parent.type.allowsMarkType(schema.marks.link);
-  const canFormat = canLink || !singleBlock;
-  const link = selectedLink(selection);
+  const target = linkTarget(selection);
+  const canFormat = !!target || !singleBlock;
+  const link = target?.href;
   const issue = anchor.issue;
   function close(restore: boolean) {
     setAnchor(undefined);
@@ -160,7 +155,9 @@ export function EditorMenu({
         view.state.selection.eq(selection)
       ) {
         onLink();
-        onError(formatMessage(editMenu.copyAddress, { keys: shortcut('C') }));
+        onError(
+          formatMessage(editorErrors.copyAddress, { keys: shortcut('C') })
+        );
       }
     }
   }
@@ -213,7 +210,7 @@ export function EditorMenu({
       () => {
         void clipboardAction(view, action, linked, onPasteUrl).then((ok) => {
           if (!ok && !view.isDestroyed)
-            onError(formatMessage(editMenu.clipboardHelp[action], { keys }));
+            onError(formatMessage(clipboardErrors[action], { keys }));
         });
       },
       keys,
@@ -240,23 +237,27 @@ export function EditorMenu({
       {issue !== undefined &&
         item(editMenu.showSuggestion, SpellCheck, () => onIssue(issue))}
       {link &&
-        safeUrl(link.href) &&
-        window.top === window &&
-        item(editMenu.openLink, ExternalLink, () =>
-          window.open(link.href, '_blank', 'noopener,noreferrer')
+        canOpenLink(link) &&
+        item(
+          editMenu.openLink,
+          ExternalLink,
+          () => openLink(link),
+          mac ? '⌥Enter' : 'Alt+Enter'
         )}
-      {link && item(editMenu.copyLink, Link2, () => void copyLink(link.href))}
-      {canLink &&
+      {link &&
+        canCopy &&
+        item(editMenu.copyLink, Link2, () => void copyLink(link))}
+      {target &&
         item(
           link ? editMenu.editLink : editMenu.insertLink,
           link ? Pencil : Link2,
-          onLink
+          onLink,
+          shortcut('K')
         )}
-      {link &&
+      {target &&
+        link &&
         item(editor.removeLink, Unlink, () =>
-          view.dispatch(
-            view.state.tr.removeMark(link.from, link.to, schema.marks.link)
-          )
+          view.dispatch(removeLink(view.state, target))
         )}
       {canFormat &&
         command(editMenu.clearFormatting, RemoveFormatting, clearFormatting)}

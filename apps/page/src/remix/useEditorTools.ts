@@ -1,3 +1,4 @@
+import { toolErrors } from './errors.ts';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { ToolState } from './editorTools.ts';
 import type { ToolCall } from './toolDefinitions.ts';
@@ -23,7 +24,7 @@ export function useEditorTools(state: ToolState, safe: boolean) {
       }
       return await controller.current(name, args, signal);
     } catch {
-      return { error: 'Unable to start editor tools.' };
+      return { error: toolErrors.start };
     }
   }, []);
 

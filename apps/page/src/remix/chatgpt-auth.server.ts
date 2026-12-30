@@ -1,3 +1,5 @@
+import { UserError } from '../editor/locale.ts';
+import { chatAuthErrors } from './errors.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
@@ -11,7 +13,7 @@ const dynamic = 'dynamic_agent_client';
 const planScope = 'chatgpt.tokens.use.direct';
 
 // Only this error type is safe to display to the person signing in.
-export class ChatGPTLoginError extends Error {}
+export class ChatGPTLoginError extends UserError {}
 
 export type Credentials = {
   clientId: string;
@@ -50,7 +52,7 @@ export function prepareLogin({
     !hostId.trim() ||
     (clientId !== undefined && (!token(clientId) || clientId === dynamic))
   ) {
-    throw new ChatGPTLoginError('Invalid ChatGPT sign-in configuration.');
+    throw new ChatGPTLoginError(chatAuthErrors.configuration);
   }
 
   const state = randomBytes(32).toString('base64url');
@@ -95,20 +97,20 @@ export async function finishLogin(pending: Pending, params: URLSearchParams) {
     params.get('state') !== pending.state ||
     (params.has('iss') && params.get('iss') !== issuer)
   )
-    throw new ChatGPTLoginError('ChatGPT sign-in could not be verified.');
+    throw new ChatGPTLoginError(chatAuthErrors.verification);
 
   const code = params.get('code');
   if (params.get('error') === 'access_denied')
-    throw new ChatGPTLoginError('ChatGPT access was declined.');
+    throw new ChatGPTLoginError(chatAuthErrors.declined);
   if (params.has('error') || !code)
-    throw new ChatGPTLoginError('ChatGPT sign-in was not completed.');
+    throw new ChatGPTLoginError(chatAuthErrors.interrupted);
   const clientId = params.get('client_id') ?? pending.clientId;
   if (
     !token(clientId) ||
     clientId === dynamic ||
     (pending.clientId && clientId !== pending.clientId)
   )
-    throw new ChatGPTLoginError('Invalid ChatGPT registration.');
+    throw new ChatGPTLoginError(chatAuthErrors.registration);
 
   return exchange(
     clientId,
@@ -123,8 +125,7 @@ export async function finishLogin(pending: Pending, params: URLSearchParams) {
 }
 
 export async function refreshLogin(current: Credentials): Promise<Credentials> {
-  if (!current.refreshToken)
-    throw new ChatGPTLoginError('Sign in with ChatGPT again.');
+  if (!current.refreshToken) throw new ChatGPTLoginError(chatAuthErrors.renew);
   return exchange(
     current.clientId,
     {
@@ -152,10 +153,10 @@ async function exchange(
     body: new URLSearchParams({ client_id: clientId, resource, ...grant }),
   });
   if (response.status !== 200)
-    throw new ChatGPTLoginError('ChatGPT token exchange failed.');
+    throw new ChatGPTLoginError(chatAuthErrors.exchange);
   const data: unknown = await response.json().catch(() => null);
   if (!data || typeof data !== 'object')
-    throw new ChatGPTLoginError('Invalid ChatGPT token response.');
+    throw new ChatGPTLoginError(chatAuthErrors.token);
   const {
     access_token: accessToken,
     refresh_token: refreshToken,
@@ -173,7 +174,7 @@ async function exchange(
     lifetime <= 0 ||
     (refreshToken !== undefined && !token(refreshToken))
   )
-    throw new ChatGPTLoginError('Invalid ChatGPT token response.');
+    throw new ChatGPTLoginError(chatAuthErrors.token);
 
   const current = 'accessToken' in previous ? previous : undefined;
   const scopes =
@@ -183,7 +184,7 @@ async function exchange(
         ? current?.scopes
         : undefined;
   if (!scopes?.includes(planScope) || !scopes.includes('resource.invoke'))
-    throw new ChatGPTLoginError('ChatGPT plan access was not granted.');
+    throw new ChatGPTLoginError(chatAuthErrors.plan);
 
   const grantData = {
     accessToken,
@@ -193,7 +194,7 @@ async function exchange(
     expiresAt: Date.now() + lifetime * 1000,
   };
   if (current && idToken === undefined) return { ...current, ...grantData };
-  if (!token(idToken)) throw new ChatGPTLoginError('Missing ChatGPT ID token.');
+  if (!token(idToken)) throw new ChatGPTLoginError(chatAuthErrors.identity);
   const { payload } = await jwtVerify(idToken, keys, {
     issuer,
     audience: clientId,
@@ -201,7 +202,7 @@ async function exchange(
     requiredClaims: ['sub', 'exp', 'iat'],
     clockTolerance: 5,
   }).catch(() => {
-    throw new ChatGPTLoginError('Invalid ChatGPT ID token.');
+    throw new ChatGPTLoginError(chatAuthErrors.identity);
   });
   if (
     !token(payload.sub) ||
@@ -214,7 +215,7 @@ async function exchange(
       payload.aud.length > 1 &&
       payload.azp !== clientId)
   )
-    throw new ChatGPTLoginError('ChatGPT identity could not be verified.');
+    throw new ChatGPTLoginError(chatAuthErrors.identity);
 
   return {
     ...grantData,

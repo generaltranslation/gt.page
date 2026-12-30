@@ -1,11 +1,12 @@
 import type { Node } from 'prosemirror-model';
+import { UserError } from '../editor/locale.ts';
 import { safeUrl, schema, type DocumentContent } from '../editor/schema.ts';
 import { textChanges } from '../editor/textChanges.ts';
 import type { GoogleParagraph, GoogleTab } from './googleTypes.ts';
-import { libraryErrors } from './messages.en-US.ts';
+import { libraryErrors } from './errors.ts';
 
 function unsupported(): never {
-  throw Error(libraryErrors.googleUnsupportedEdit);
+  throw new UserError(libraryErrors.googleUnsupportedEdit);
 }
 
 type Line = {

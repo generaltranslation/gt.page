@@ -1,3 +1,4 @@
+import { connectionErrors } from './errors';
 import { useEffect, useState } from 'react';
 import { formatMessage } from '../editor/locale';
 import { Picker } from '../editor/Surfaces';
@@ -44,7 +45,7 @@ function sourcePage(value: unknown, file: string, line: number): Source {
     value.line !== line ||
     typeof value.text !== 'string'
   )
-    throw Error(t.lost);
+    throw Error(connectionErrors.lost);
   const { text, nextLine, offset = 0 } = value;
   if (nextLine === undefined) return { text };
   if (
@@ -55,7 +56,7 @@ function sourcePage(value: unknown, file: string, line: number): Source {
     !Number.isSafeInteger(offset) ||
     offset < 0
   )
-    throw Error(t.lost);
+    throw Error(connectionErrors.lost);
   return { text, next: { line: nextLine, offset } };
 }
 
@@ -108,7 +109,9 @@ export function PairedPage({ call }: { call: ToolCall }) {
 
   if (lost || !state)
     return (
-      <output className='startup-error'>{lost ? t.lost : t.loading}</output>
+      <output className='startup-error'>
+        {lost ? connectionErrors.lost : t.loading}
+      </output>
     );
   const file = state.files.includes(selected) ? selected : state.files[0]!;
   const busy = pending || state.busy;
@@ -120,7 +123,7 @@ export function PairedPage({ call }: { call: ToolCall }) {
         ? t.working
         : preview
           ? state.failed
-            ? workspace.previewFailed
+            ? connectionErrors.previewFailed
             : state.ready
               ? t.previewReady
               : t.rendering

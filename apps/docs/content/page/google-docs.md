@@ -1,12 +1,14 @@
 # Editing Google Docs
 
-Open a file from Drive and decide whether to edit the original or make a local copy.
+Open a Google Docs link or pick a file from Drive. You can edit the original or make a local copy.
 
 ## Open a Google Doc
 
-1. In the Library, choose **Connect Google Docs**.
-2. Sign in with Google, approve access and select your file.
-3. If the document has multiple tabs, choose the one you want to edit.
+Put `gt.page/` before the link in your address bar, as in `gt.page/https://docs.google.com/document/d/DOCUMENT_ID/edit`. You can also paste the Google Docs link by itself into a local draft. If the link includes a tab, gt.page opens that tab.
+
+Sign in with Google if prompted. If you see **Choose in Google Drive**, select the same document to let gt.page open it. Use **View original** to check its name. Sharing a gt.page link leaves the document’s Google permissions unchanged.
+
+To browse without a link, choose **Connect Google Docs** in the Library and pick a file from Drive. Choose a document tab in the Library to switch tabs.
 
 With edit access, your changes save to the original Google Doc. To try changes privately, open the document menu and choose **Make a local copy** before editing. This option depends on your Drive permissions.
 

@@ -1,3 +1,4 @@
+import { useState, type CSSProperties } from 'react';
 import { DocumentTextIcon } from '@heroicons/react/16/solid';
 import {
   ChevronDown,
@@ -13,6 +14,7 @@ import {
 import { Dropdown, Modal } from '../editor/Surfaces';
 import { formatMessage } from '../editor/locale';
 import { editor } from '../editor/messages.en-US';
+import { GoogleDocsMark } from './BrandMarks';
 import { dialog, drive, workspace } from './messages.en-US';
 import type { GoogleControls } from './useGoogleDocs';
 
@@ -50,28 +52,64 @@ export function GoogleDiscardDialog({
   );
 }
 
-export function GoogleTabs({ google }: Props) {
+export type GoogleTabControls = Pick<
+  GoogleControls,
+  'file' | 'busy' | 'select'
+>;
+
+export function GoogleTabs({ google }: { google: GoogleTabControls }) {
+  const [expanded, setExpanded] = useState(true);
   const { file } = google;
   if (!file) return null;
+  const label = formatMessage(workspace.fileInfo, {
+    title: file.doc.title,
+    type: workspace.googleDocs,
+  });
   return (
-    <nav className='google-tabs' aria-label={drive.tabs}>
-      <h2 className='ellipsis' title={file.doc.title}>
-        {file.doc.title}
-      </h2>
-      {file.doc.tabs.map((tab) => (
+    <div className='google-tabs'>
+      <div className='document-row'>
         <button
-          key={tab.id}
           type='button'
-          aria-current={tab.id === file.tab.id ? 'page' : undefined}
-          disabled={google.busy || !!file.pendingWrite}
-          style={{ paddingLeft: 10 + 12 * tab.depth }}
-          onClick={() => google.select(tab.id)}
+          className='folder-toggle'
+          data-entry=''
+          aria-label={label}
+          title={label}
+          aria-expanded={expanded}
+          aria-current={!expanded ? 'page' : undefined}
+          onClick={() => setExpanded(!expanded)}
         >
-          <DocumentTextIcon className='inline-icon' />
-          <span className='ellipsis'>{tab.title}</span>
+          <GoogleDocsMark />
+          <span className='ellipsis'>{file.doc.title}</span>
+          <ChevronDown size={14} />
         </button>
-      ))}
-    </nav>
+      </div>
+      {expanded && (
+        <fieldset
+          className='folder-contents'
+          aria-label={drive.tabs}
+          style={{ '--level': 2 } as CSSProperties}
+        >
+          {file.doc.tabs.map((tab) => (
+            <div className='document-row' key={tab.id}>
+              <button
+                type='button'
+                data-entry=''
+                title={tab.title}
+                aria-current={tab.id === file.tab.id ? 'page' : undefined}
+                disabled={google.busy || !!file.pendingWrite}
+                style={{
+                  paddingLeft: 'min(' + (8 + 12 * tab.depth) + 'px, 40%)',
+                }}
+                onClick={() => google.select(tab.id)}
+              >
+                <DocumentTextIcon className='inline-icon' />
+                <span className='ellipsis'>{tab.title}</span>
+              </button>
+            </div>
+          ))}
+        </fieldset>
+      )}
+    </div>
   );
 }
 

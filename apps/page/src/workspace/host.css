@@ -209,33 +209,127 @@ body {
   letter-spacing: -0.01em;
   margin: 0 10px 8px;
 }
-.document-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+.documents {
+  --inset: 0px;
+  container-type: inline-size;
   user-select: none;
   -webkit-user-select: none;
 }
+.library .documents {
+  /* Use the space above Outline for a final top-level drop. */
+  padding-bottom: 24px;
+}
+.library .documents h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.documents h2 .folder-toggle {
+  font-weight: 550;
+  color: var(--ink);
+}
+.folder-row .folder-toggle > svg:last-child {
+  margin-left: 0;
+}
 .document-row {
-  --document-actions-width: 38px;
+  position: relative;
   display: flex;
+  margin-left: var(--inset);
+}
+.document-row button[data-entry] {
+  min-width: 0;
+  min-height: 32px;
+  padding: 6px 8px;
+  gap: 8px;
+}
+.documents
+  .folder-toggle[aria-expanded='true']:not(
+    :hover,
+    [aria-current],
+    [data-drop]
+  ) {
+  background: none;
+}
+.folder-toggle > svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.folder-toggle[aria-expanded='false'] > svg:last-child {
+  rotate: -90deg;
+}
+.folder-row {
+  gap: 6px;
+}
+.folder-row .new-folder {
+  justify-content: center;
+  width: 30px;
+  padding: 0;
+  min-height: 30px;
+  align-self: center;
+}
+.folder-contents {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  /* Keep space for the name and actions even in a narrow library. */
+  --inset: min(calc(6px + var(--level) * 16px), max(36px, 100cqi - 140px));
   position: relative;
 }
-.document-row > button {
-  padding-right: var(--document-actions-width);
+.folder-contents::before,
+.document-row:has(> [aria-current])::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  top: 3px;
+  bottom: 3px;
+  left: calc(var(--inset) - 6px);
+  width: 1px;
+  background: var(--line);
 }
-.document-row:hover > button:not([aria-current]) {
+.document-row:has(> [aria-current])::before {
+  left: -6px;
+  top: 8px;
+  bottom: 8px;
+  background: var(--blue);
+}
+.document-row > button[aria-current]:hover,
+.documents [data-folder][data-drop] {
+  background: var(--active);
+  color: var(--blue);
+}
+.documents [data-folder][data-drop] {
+  outline: 1px solid var(--blue);
+}
+.folder-row:has([data-drop]) + .folder-contents::before {
+  background: var(--blue);
+}
+.file-type {
+  flex: none;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font: 550 10px/1.4 var(--mono);
+  letter-spacing: 0.015em;
+}
+.google-tabs button.folder-toggle,
+.document-row:has(.document-actions) > button {
+  padding-right: 30px;
+}
+.document-row:hover
+  > button[data-entry]:not([aria-current], [data-drop], :disabled) {
   background: var(--hover);
   color: var(--ink);
 }
 .document-row .document-actions {
   position: absolute;
   inset: 0 0 0 auto;
-  width: var(--document-actions-width);
+  width: 30px;
   display: flex;
 }
 .document-row .document-actions > button {
-  padding: 0 0 0 4px;
-  border-radius: 0;
+  padding: 0;
+  min-height: 0;
   justify-content: center;
   background: transparent;
   -webkit-tap-highlight-color: transparent;
@@ -244,8 +338,20 @@ body {
   color: var(--blue);
 }
 .document-actions .menu {
-  min-width: 128px;
+  min-width: 142px;
   z-index: 2;
+}
+.document-actions .menu svg {
+  width: 16px;
+  height: 16px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .document-row:not(:hover, :focus-within) .document-actions > button {
+    opacity: 0;
+  }
+  .document-row:not(:hover, :focus-within) > [data-file] {
+    padding-right: 8px;
+  }
 }
 .document-list[data-sortable] .document-row > button {
   cursor: grab;
@@ -255,31 +361,38 @@ body {
   place-items: center;
   align-self: stretch;
   flex: none;
-  width: 34px;
-  margin: -7px -9px;
+  width: 32px;
+  margin: -6px -8px;
 }
 .document-list[data-sortable] .document-grip {
   touch-action: none;
 }
-.document-grip .inline-icon {
-  display: var(--show-document, block);
+.document-row[data-shift='leaving'] {
+  opacity: 0.45;
 }
-.document-grip svg + svg {
-  display: var(--show-grip, none);
+.document-list[data-sortable] .document-row[data-shift='leaving'] > button {
+  cursor: grabbing;
 }
-.document-list[data-sortable]
-  .document-row:is(:hover, :focus-within, [data-shift='dragging'])
-  .document-grip {
-  --show-document: none;
-  --show-grip: block;
+.document-row[data-insert]::after,
+.documents[data-insert] > .folder > .folder-contents::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--blue);
+  inset: -1px 0 auto;
+  z-index: 1;
 }
-@media (pointer: coarse) {
-  .document-list[data-sortable] .document-grip {
-    --show-document: none;
-    --show-grip: block;
-  }
+.document-row[data-insert='after']::after {
+  top: calc(100% - 1px);
+}
+.documents[data-insert] > .folder > .folder-contents::after {
+  top: calc(100% + 4px);
+  left: var(--inset);
 }
 .document-row[data-shift='dragging'] {
+  pointer-events: none;
   z-index: 1;
   translate: 0 var(--drag-y);
 }
@@ -313,6 +426,7 @@ body {
 }
 .library .outline {
   margin: 4px 10px;
+  padding-top: 7px;
 }
 .library .outline h2 {
   margin-left: 0;
@@ -441,6 +555,15 @@ dialog::backdrop {
   color: var(--muted);
   margin: 0 0 18px;
   overflow-wrap: anywhere;
+}
+.folder-dialog h2 {
+  overflow-wrap: anywhere;
+}
+.folder-dialog .gt-picker {
+  margin-bottom: 14px;
+}
+.folder-dialog .danger {
+  color: #d9503d;
 }
 .dialog-actions {
   display: flex;
@@ -842,4 +965,107 @@ dialog::backdrop {
   color: var(--muted);
   font-size: 13px;
   margin-top: 24px;
+}
+
+dialog:has(.github-diff) {
+  width: min(92vw, 640px);
+  max-width: 92vw;
+  max-height: 92dvh;
+}
+.github-dialog {
+  overflow-wrap: anywhere;
+}
+.github-dialog :is(h2, .dialog-actions, .github-account, .github-target span) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.github-dialog .dialog-actions {
+  flex-wrap: wrap;
+}
+.link-dialog a {
+  white-space: nowrap;
+}
+.link-dialog a,
+.github-dialog a {
+  color: var(--blue);
+  text-underline-offset: 2px;
+}
+.github-dialog .danger {
+  color: #d9503d;
+}
+.github-dialog label {
+  display: block;
+  font-weight: 500;
+}
+.github-dialog label input {
+  margin-top: 5px;
+  font-weight: 400;
+}
+.github-dialog .github-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-weight: 400;
+}
+.github-confirm input {
+  width: auto;
+  flex-shrink: 0;
+}
+.github-account,
+.github-target,
+.github-dialog details {
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.github-account {
+  justify-content: space-between;
+  margin-top: -10px;
+}
+.github-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+  color: var(--ink);
+}
+.github-target span {
+  background: var(--hover);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+.github-target div {
+  flex-basis: 100%;
+  font-family: var(--mono);
+}
+.github-dialog pre {
+  font: 12.5px/1.6 var(--mono);
+  color: var(--ink);
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  margin: 8px 0;
+  padding: 8px;
+  max-height: 32dvh;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.github-dialog summary {
+  cursor: pointer;
+}
+.github-dialog .github-diff {
+  padding-inline: 0;
+}
+.github-diff span {
+  display: block;
+  padding: 1px 10px 1px 4ch;
+  text-indent: -2ch;
+}
+.github-diff [data-line='added'] {
+  background: color-mix(in srgb, #26ae5b 15%, var(--bg));
+}
+.github-diff [data-line='removed'] {
+  background: color-mix(in srgb, #e95151 14%, var(--bg));
 }

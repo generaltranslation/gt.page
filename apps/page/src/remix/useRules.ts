@@ -1,3 +1,5 @@
+import { userMessage } from '../editor/locale.ts';
+import { ruleStorageErrors } from './errors.ts';
 import {
   useCallback,
   useEffect,
@@ -59,8 +61,8 @@ export function useRules(
       .then((saved) => {
         if (!canceled) setRules(saved);
       })
-      .catch((e: Error) => {
-        if (!canceled) error.current(e.message);
+      .catch((e: unknown) => {
+        if (!canceled) error.current(userMessage(e, ruleStorageErrors.access));
       });
     return () => {
       canceled = true;

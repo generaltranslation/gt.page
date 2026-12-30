@@ -1,5 +1,5 @@
-import { formatMessage } from '../editor/locale.ts';
-import { ruleStorageErrors as errors } from './messages.en-US.ts';
+import { formatMessage, UserError } from '../editor/locale.ts';
+import { ruleStorageErrors as errors } from './errors.ts';
 
 export type Rule = {
   id: string;
@@ -25,7 +25,7 @@ export const ruleColorPattern = /^#[0-9a-fA-F]{6}$/;
 function field(key: 'name' | 'description' | 'source', value: unknown) {
   const limit = ruleLimits[key];
   if (typeof value !== 'string' || value.length > limit || !value.trim())
-    throw Error(formatMessage(errors[key], { limit }));
+    throw new UserError(formatMessage(errors[key], { limit }));
   return value;
 }
 
@@ -33,14 +33,15 @@ function field(key: 'name' | 'description' | 'source', value: unknown) {
 // arguments or document data alongside a rule.
 export function parseRule(value: unknown): Rule {
   if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw Error(errors.invalid);
+    throw new UserError(errors.invalid);
   const { id, name, description, color, source } = value as Record<
     string,
     unknown
   >;
-  if (typeof id !== 'string' || !ruleIdPattern.test(id)) throw Error(errors.id);
+  if (typeof id !== 'string' || !ruleIdPattern.test(id))
+    throw new UserError(errors.id);
   if (typeof color !== 'string' || !ruleColorPattern.test(color))
-    throw Error(errors.color);
+    throw new UserError(errors.color);
   return {
     id,
     name: field('name', name),
@@ -51,7 +52,9 @@ export function parseRule(value: unknown): Rule {
 }
 
 function limitError() {
-  return Error(formatMessage(errors.limit, { limit: ruleLimits.count }));
+  return new UserError(
+    formatMessage(errors.limit, { limit: ruleLimits.count })
+  );
 }
 
 export function changeRules(
@@ -60,7 +63,7 @@ export function changeRules(
   next: Rule | null
 ) {
   const id = previous?.id ?? next?.id;
-  if (!id || (next && next.id !== id)) throw Error(errors.id);
+  if (!id || (next && next.id !== id)) throw new UserError(errors.id);
   const current = saved.find((rule) => rule.id === id);
   if (
     previous
@@ -71,7 +74,7 @@ export function changeRules(
         current.source !== previous.source
       : current
   )
-    throw Error(errors.changed);
+    throw new UserError(errors.changed);
 
   const updated = saved.filter((rule) => rule.id !== id);
   if (next) updated.push(next);
@@ -88,7 +91,7 @@ function openRules() {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   }).catch((cause) => {
-    throw Error(errors.access, { cause });
+    throw new UserError(errors.access, { cause });
   });
 }
 
@@ -120,10 +123,10 @@ async function run(change?: { previous: Rule | null; next: Rule | null }) {
       };
     });
   } catch (cause) {
-    if (cause instanceof Error && !(cause instanceof DOMException)) throw cause;
+    if (cause instanceof UserError) throw cause;
     const full =
       cause instanceof DOMException && cause.name === 'QuotaExceededError';
-    throw Error(full ? errors.quota : errors.access, { cause });
+    throw new UserError(full ? errors.quota : errors.access, { cause });
   } finally {
     db.close();
   }

@@ -1,35 +1,136 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import { grade } from 'gt-grader';
+import test, { type TestContext } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import { grade, Grader } from 'gt-grader';
+import { defaultDifficulty } from 'gt-grader/plugins';
 import { EditorState, type Transaction } from 'prosemirror-state';
-import type { EditorView } from 'prosemirror-view';
+import { Decoration, type EditorView } from 'prosemirror-view';
+import { parseMarkdown } from '../src/editor/markdown.ts';
 import { schema } from '../src/editor/schema.ts';
 import {
   project,
-  readSettings,
+  type GradeRequest,
+  type GradeResponse,
   type Report,
-  type Request,
+  type RuleRunner,
   type Settings,
 } from '../src/grading/document.ts';
-import { analyze } from '../src/grading/analyze.ts';
+import { analyze, createAnalyzer } from '../src/grading/analyze.ts';
+import { mapReport, projectEdit, textEdit } from '../src/grading/projection.ts';
+import {
+  defaultSettings as settings,
+  readSettings,
+} from '../src/library/settings.ts';
 import { createGradingPlugin, updateGrading } from '../src/grading/index.ts';
 
-const settings: Settings = { target: 'NORMAL', disabled: [] };
-
-test('keep the reading target and disabled checks from older writing settings', () => {
-  const saved = {
-    target: 'ACCESSIBLE',
-    disabled: ['custom', 'adverb'],
-    rules: [
-      { id: '1', phrase: 'check in', replacement: 'arrive', message: '' },
-    ],
+test('read custom thresholds and reject invalid settings before grading', () => {
+  const { hard, veryHard } = defaultDifficulty;
+  assert.deepEqual(settings.target, { hard, veryHard });
+  const saved: Settings = {
+    target: { hard: 6, veryHard: 13 },
+    disabled: ['english.filler', 'difficulty.hard', 'custom.adverb'],
   };
-  assert.deepEqual(readSettings(saved), {
-    target: 'ACCESSIBLE',
-    disabled: ['adverb'],
-  });
-  assert.equal(readSettings({ ...saved, disabled: [1] }), undefined);
-  assert.equal(readSettings({ ...saved, target: 'unknown' }), undefined);
+  assert.deepEqual(readSettings(saved), saved);
+  for (const invalid of [
+    1,
+    'filler',
+    'hard',
+    'custom-adverb',
+    '.adverb',
+    'english.',
+  ]) {
+    assert.equal(
+      readSettings({ ...saved, disabled: ['english.passive', invalid] }),
+      undefined
+    );
+  }
+  for (const target of [
+    'ACCESSIBLE',
+    'NORMAL',
+    'TECHNICAL',
+    { hard: 9, veryHard: 9 },
+    { hard: 11, veryHard: 10 },
+    { hard: 0, veryHard: 19 },
+    { hard: 1, veryHard: 19 },
+    { hard: '6', veryHard: 12 },
+    { hard: 1.5, veryHard: 7 },
+    { hard: 12 },
+    null,
+  ]) {
+    assert.equal(readSettings({ ...saved, target }), undefined);
+  }
+});
+
+test('the two difficulty controls hide their own findings independently', () => {
+  const hard =
+    'The museum will offer free admission to all visitors on Saturday morning.';
+  const veryHard =
+    'The committee unanimously recommended postponing the implementation of the regional development plan.';
+  const snapshot = {
+    text: hard + '\n' + veryHard,
+    runs: [{ start: 0, pos: 1 }],
+  };
+  const target = { hard: 8, veryHard: 11 };
+  const report = (disabled: Settings['disabled']) =>
+    analyze({ snapshot, settings: { target, disabled } });
+  const all = report([]);
+  assert.deepEqual(all.counts, grade(snapshot.text).counts);
+  assert.equal(
+    all.issues.find((i) => i.type === 'difficulty.hard')?.text,
+    hard
+  );
+  assert.equal(
+    all.issues.find((i) => i.type === 'difficulty.veryHard')?.text,
+    veryHard
+  );
+  const choices: Settings['disabled'][] = [
+    ['difficulty.hard'],
+    ['difficulty.veryHard'],
+    ['difficulty.hard', 'difficulty.veryHard'],
+  ];
+  for (const disabled of choices) {
+    assert.deepEqual(report(disabled), {
+      ...all,
+      issues: all.issues.filter((i) => !disabled.includes(i.type)),
+    });
+  }
+});
+
+test('projection preserves distinct plugin, built-in and custom IDs with the same suffix', () => {
+  const text = '🌲 We quickly left.';
+  const snapshot = { text, runs: [{ start: 0, pos: 3 }] };
+  const result = grade(text);
+  const builtIn = result.issues[0]!;
+  assert.equal(builtIn.type, 'english.adverb');
+  const { range } = builtIn;
+  const types = ['english.adverb', 'review.adverb', 'custom.adverb'] as const;
+  function report(disabled: Settings['disabled']) {
+    return mapReport(
+      snapshot,
+      { ...settings, disabled },
+      {
+        ...result,
+        issues: [builtIn, { type: 'review.adverb', range }],
+      },
+      { issues: [{ type: 'custom.adverb', ...range }], ruleErrors: [] }
+    );
+  }
+  const all = report([]);
+  assert.deepEqual(
+    all.issues,
+    types.map((type) => ({
+      type,
+      from: 9,
+      to: 16,
+      text: 'quickly',
+    }))
+  );
+  for (const type of types) {
+    assert.deepEqual(report([type]), {
+      ...all,
+      issues: all.issues.filter((issue) => issue.type !== type),
+    });
+  }
 });
 
 test('a title alone receives the same grade and suggestions as the same paragraph', () => {
@@ -56,8 +157,10 @@ test('grade the title and body as separate lines and highlight matches in both',
   ]);
   const report = analyze({ snapshot: project(page), settings });
   assert.equal(report.score, grade(title + '\n' + body).score);
-  assert.equal(report.sentences, 2);
-  const adverbs = report.issues.filter((issue) => issue.type === 'adverb');
+  assert.equal(report.counts.sentences, 2);
+  const adverbs = report.issues.filter(
+    (issue) => issue.type === 'english.adverb'
+  );
   assert.deepEqual(
     adverbs.map(({ from, to }) => page.textBetween(from, to)),
     ['quickly', 'quickly']
@@ -67,6 +170,55 @@ test('grade the title and body as separate lines and highlight matches in both',
     page.resolve(adverbs[1]!.from).parent.type,
     schema.nodes.paragraph
   );
+});
+
+test('skip language-tagged code in the grade and map later suggestions past it', () => {
+  const doc = parseMarkdown(
+    [
+      'Definition:',
+      '> ~~~TS title="types.ts"\n> type List = readonly string[]; // 🌳\n> ~~~',
+      'We quickly left.',
+    ].join('\n\n'),
+    'md'
+  )!;
+  const snapshot = project(doc);
+  assert.equal(snapshot.text, 'Definition:\nWe quickly left.');
+  const report = analyze({ snapshot, settings });
+  assert.equal(report.counts.words, 4);
+  assert.equal(report.score, grade(snapshot.text).score);
+  assert.deepEqual(
+    report.issues.map(({ from, to }) => doc.textBetween(from, to)),
+    ['quickly']
+  );
+});
+
+test('known source languages are excluded and untagged or prose fences stay readable', () => {
+  const text = 'We quickly left.';
+  function block(info: string) {
+    return project(parseMarkdown('~~~' + info + '\n' + text + '\n~~~', 'md')!);
+  }
+  for (const info of ['typescript', 'js', 'python', 'bash', 'c++']) {
+    assert.deepEqual(block(info), { text: '', runs: [] }, info);
+  }
+  for (const info of [
+    '',
+    'text',
+    'txt',
+    'plain',
+    'plaintext',
+    'example',
+    'md',
+    'markdown',
+    'unknown',
+  ]) {
+    const snapshot = block(info);
+    assert.equal(snapshot.text, text, info);
+    assert.equal(
+      analyze({ snapshot, settings }).issues[0]?.text,
+      'quickly',
+      info
+    );
+  }
 });
 
 test('map UTF-16 text through marks, hard breaks, empty blocks and nested blocks', () => {
@@ -92,7 +244,7 @@ test('map UTF-16 text through marks, hard breaks, empty blocks and nested blocks
   for (const issue of report.issues) {
     assert.equal(doc.textBetween(issue.from, issue.to), issue.text);
   }
-  const passive = report.issues.filter((i) => i.type === 'passive');
+  const passive = report.issues.filter((i) => i.type === 'english.passive');
   assert.deepEqual(
     passive.map((i) => i.text),
     ['was reviewed', 'was reviewed']
@@ -108,7 +260,10 @@ test('preserve overlapping findings, and change checks without changing the scor
   const before = analyze({ snapshot, settings });
   const after = analyze({
     snapshot,
-    settings: { ...settings, target: 'ACCESSIBLE', disabled: ['adverb'] },
+    settings: {
+      target: { hard: 7, veryHard: 12 },
+      disabled: ['english.adverb'],
+    },
   });
   assert.deepEqual(
     before.issues.slice(0, 2).map((i) => i.text),
@@ -116,35 +271,92 @@ test('preserve overlapping findings, and change checks without changing the scor
   );
   assert.equal(before.score, after.score);
   assert.equal(
-    before.issues.some((i) => i.type === 'hard'),
+    before.issues.some((i) => i.type === 'difficulty.hard'),
     false
   );
   assert.equal(
-    after.issues.some((i) => i.type === 'hard'),
+    after.issues.some((i) => i.type === 'difficulty.hard'),
     true
   );
   assert.equal(
-    after.issues.some((i) => i.type === 'adverb'),
+    after.issues.some((i) => i.type === 'english.adverb'),
     false
   );
 });
 
-test('discard stale worker responses, coalesce typing, and remap decorations during edits', (t) => {
+test('a one-block projection shifts following runs and falls back for structured edits', () => {
+  const doc = parseMarkdown(
+    'Intro\n\nWe quickly left.\n\n~~~json\n["It was reviewed."]\n~~~',
+    'md'
+  )!;
+  const snapshot = project(doc);
+  const state = EditorState.create({ doc });
+  const updated = state.tr.insertText('🌲 ', snapshot.runs[1]!.pos).doc;
+  const partial = projectEdit({ doc, snapshot }, updated);
+  assert.deepEqual(partial?.edit, { from: 6, to: 6, insert: '🌲 ' });
+  assert.deepEqual(partial?.snapshot, project(updated));
+  const structured = state.tr.insertText('🌲 ', snapshot.runs[2]!.pos).doc;
+  assert.equal(projectEdit({ doc, snapshot }, structured), undefined);
+  assert.equal(
+    projectEdit({ doc, snapshot }, state.tr.split(3).doc),
+    undefined
+  );
+});
+
+test('inserting between identical paragraphs is a structural edit', () => {
+  const doc = parseMarkdown('Same\n\nSame', 'md')!;
+  const added = parseMarkdown('Same\n\nNew\n\nSame', 'md')!;
+  assert.equal(projectEdit({ doc, snapshot: project(doc) }, added), undefined);
+  assert.equal(
+    projectEdit({ doc: added, snapshot: project(added) }, doc),
+    undefined
+  );
+});
+
+test('projected edits keep surrogate pairs intact at both boundaries', () => {
+  for (const [before, after] of [
+    ['🌲 Tree', '🌴 Tree'],
+    ['A 🌲', 'A 𐌲'],
+    ['We left.', 'We quickly left.'],
+    ['🌲', ''],
+    ['Same.', 'Same.'],
+  ] as const) {
+    const { from, to, insert } = textEdit(before, after);
+    assert.equal(before.slice(0, from) + insert + before.slice(to), after);
+    assert.ok((before.codePointAt(from - 1) ?? 0) <= 0xffff);
+    assert.ok((before.codePointAt(to - 1) ?? 0) <= 0xffff);
+  }
+});
+
+class FakeWorker {
+  readonly jobs: GradeRequest[] = [];
+  readonly analyzer: ReturnType<typeof createAnalyzer>;
+  onmessage!: (event: { data: GradeResponse }) => void;
+  onerror!: () => void;
+  constructor(open?: Parameters<typeof createAnalyzer>[1]) {
+    this.analyzer = createAnalyzer((data) => this.onmessage({ data }), open);
+  }
+  postMessage(job: GradeRequest) {
+    this.jobs.push(structuredClone(job));
+  }
+  respond() {
+    this.analyzer.update(this.jobs.shift()!);
+  }
+  terminate() {
+    this.analyzer.dispose();
+  }
+}
+
+function mountGrading(
+  t: TestContext,
+  current = settings,
+  runRules?: RuleRunner,
+  open?: Parameters<typeof createAnalyzer>[1]
+) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const reports: Report[] = [];
-  const jobs: Request[] = [];
-  class FakeWorker {
-    postMessage(job: Request) {
-      jobs.push(job);
-    }
-    onmessage!: (event: { data: Report }) => void;
-    respond() {
-      this.onmessage({ data: analyze(jobs.shift()!) });
-    }
-    terminate() {}
-  }
-  const worker = new FakeWorker();
-  const previous = globalThis.Worker;
+  const worker = new FakeWorker(open);
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
   Object.defineProperty(globalThis, 'Worker', {
     value: function () {
       return worker;
@@ -152,13 +364,14 @@ test('discard stale worker responses, coalesce typing, and remap decorations dur
     configurable: true,
   });
   t.after(() => {
-    if (previous)
-      Object.defineProperty(globalThis, 'Worker', { value: previous });
+    if (previous) Object.defineProperty(globalThis, 'Worker', previous);
     else Reflect.deleteProperty(globalThis, 'Worker');
   });
 
-  const plugin = createGradingPlugin(settings, (report) =>
-    reports.push(report)
+  const plugin = createGradingPlugin(
+    current,
+    (report) => reports.push(report),
+    runRules
   );
   const view = {
     state: EditorState.create({
@@ -174,24 +387,175 @@ test('discard stale worker responses, coalesce typing, and remap decorations dur
   const mounted = plugin.spec.view!(view);
   t.after(() => mounted.destroy?.());
   t.mock.timers.tick(0);
+  return { reports, worker, view, plugin };
+}
+
+test('discard stale worker responses, coalesce typing, and remap decorations during edits', (t) => {
+  const { reports, worker, view, plugin } = mountGrading(t);
+  const { jobs } = worker;
+  assert.deepEqual(jobs[0], { id: 1, settings, text: '' });
   view.dispatch(view.state.tr.insertText('We '));
   view.dispatch(view.state.tr.insertText('quickly left.'));
   t.mock.timers.tick(200);
   assert.equal(jobs.length, 1);
   worker.respond();
   assert.equal(reports.length, 0);
-  assert.equal(jobs[0]?.snapshot.text, 'We quickly left.');
-  const next: Settings = { ...settings, target: 'TECHNICAL' };
+  assert.deepEqual(jobs[0], {
+    id: 2,
+    edit: { from: 0, to: 0, insert: 'We quickly left.' },
+  });
+  const next: Settings = { ...settings, target: { hard: 12, veryHard: 18 } };
   updateGrading(view, next);
   worker.respond();
   assert.equal(reports.length, 0);
   t.mock.timers.tick(0);
+  assert.deepEqual(jobs[0], {
+    id: 3,
+    settings: next,
+    text: 'We quickly left.',
+  });
   worker.respond();
   assert.equal(reports[0]?.score, grade('We quickly left.').score);
   assert.equal(reports[0]?.issues[0]?.text, 'quickly');
+  assert.equal(reports[0]?.issues[0]?.type, 'english.adverb');
+  assert.deepEqual(plugin.getState(view.state)?.decorations.find(), [
+    Decoration.inline(
+      4,
+      11,
+      {
+        class: 'gt-issue gt-english.adverb',
+        'data-issue': '0',
+      },
+      { issue: 0 }
+    ),
+  ]);
   const start = () => plugin.getState(view.state)?.decorations.find()[0]?.from;
   updateGrading(view, next);
   assert.equal(start(), 4);
   view.dispatch(view.state.tr.insertText('Now ', 1));
   assert.equal(start(), 8);
+  t.mock.timers.tick(130);
+  assert.deepEqual(jobs[0], {
+    id: 4,
+    edit: { from: 0, to: 0, insert: 'Now ' },
+  });
+  worker.onmessage({ data: { id: 3, result: grade('Old.') } });
+  assert.equal(reports.length, 1);
+  worker.respond();
+  assert.equal(reports[1]?.issues[0]?.from, 8);
+});
+
+test('a delayed sentence result follows the text across edits without a second request', async (t) => {
+  const calls: string[] = [];
+  let finish!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const grader = new Grader({
+    plugins: [
+      {
+        name: 'mock-review',
+        mode: 'async',
+        scope: 'sentence',
+        async run({ text, range }) {
+          calls.push(text);
+          if (text !== 'Keep.') return [];
+          await delayed;
+          return [{ type: 'possibleAI', range }];
+        },
+      },
+    ],
+  });
+  const { worker, reports, view, plugin } = mountGrading(
+    t,
+    settings,
+    undefined,
+    () => grader.createSession()
+  );
+  worker.respond();
+  view.dispatch(view.state.tr.insertText('Keep.'));
+  t.mock.timers.tick(130);
+  worker.respond();
+  await setImmediate();
+  assert.equal(reports.at(-1)?.issues.length, 0);
+  view.dispatch(view.state.tr.insertText('Wait. ', 1));
+  t.mock.timers.tick(130);
+  worker.respond();
+  await setImmediate();
+  assert.deepEqual(calls, ['Keep.', 'Wait.']);
+  assert.equal(reports.at(-1)?.counts.words, 2);
+  finish();
+  await setImmediate();
+  assert.equal(reports.at(-1)?.issues[0]?.type, 'mock-review.possibleAI');
+  assert.equal(reports.at(-1)?.issues[0]?.text, 'Keep.');
+  assert.equal(plugin.getState(view.state)?.decorations.find()[0]?.from, 7);
+});
+
+test('a worker failure restarts the session with an entire snapshot before resuming edits', async (t) => {
+  const { worker, reports, view } = mountGrading(t);
+  worker.respond();
+  view.dispatch(view.state.tr.insertText('We quickly left.'));
+  t.mock.timers.tick(130);
+  worker.onerror();
+  await setImmediate();
+  assert.deepEqual(
+    reports.at(-1),
+    analyze({ snapshot: project(view.state.doc), settings })
+  );
+  view.dispatch(view.state.tr.insertText('🌲 ', 1));
+  t.mock.timers.tick(130);
+  assert.deepEqual(
+    reports.at(-1),
+    analyze({ snapshot: project(view.state.doc), settings })
+  );
+});
+
+test('slow sandbox rules never delay local grades or publish stale highlights', async (t) => {
+  const rule = {
+    id: 'custom.start' as const,
+    name: 'Start',
+    description: 'Opening',
+    color: 'red',
+  };
+  const calls: string[] = [];
+  let finish!: () => void;
+  const { worker, reports, view } = mountGrading(
+    t,
+    { ...settings, rules: [rule] },
+    (text) => {
+      calls.push(text);
+      return new Promise((resolve) => {
+        finish = () =>
+          resolve({
+            issues: [{ type: rule.id, start: 0, end: 2 }],
+            ruleErrors: [],
+          });
+      });
+    }
+  );
+  worker.respond();
+  for (const part of ['We ', 'quickly left.']) {
+    view.dispatch(view.state.tr.insertText(part));
+    t.mock.timers.tick(130);
+    worker.respond();
+  }
+  assert.deepEqual(
+    reports.map((r) => r.counts.words),
+    [0, 1, 3]
+  );
+  assert.deepEqual(calls, ['']);
+  finish();
+  await setImmediate();
+  assert.deepEqual(calls, ['', 'We quickly left.']);
+  assert.equal(reports.length, 3);
+  finish();
+  await setImmediate();
+  assert.deepEqual(
+    reports[2]?.issues.map((i) => i.text),
+    ['quickly']
+  );
+  assert.deepEqual(
+    reports[3]?.issues.map((i) => i.text),
+    ['We', 'quickly']
+  );
 });

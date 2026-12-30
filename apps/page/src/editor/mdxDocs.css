@@ -1,0 +1,207 @@
+.jsx-block[data-docs] {
+  position: relative;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.jsx-block[data-docs] > .jsx-controls {
+  padding: 0;
+  background: none;
+  min-height: 0;
+  gap: 8px;
+}
+.jsx-block[data-docs] > .jsx-body:not(:empty) {
+  padding: 0;
+  border: 0;
+}
+[data-docs] .jsx-disclosure svg {
+  flex: none;
+  color: var(--muted);
+}
+[data-docs] > .jsx-controls > input {
+  width: 100%;
+  min-width: 0;
+  font:
+    14px/1.5 'Katagami Text',
+    sans-serif;
+  color: var(--ink);
+}
+[data-docs] > .jsx-controls > .dropdown {
+  margin-left: auto;
+  flex: none;
+}
+[data-docs] > .jsx-controls > .dropdown > button {
+  height: 30px;
+  width: 30px;
+}
+@media (hover: hover) {
+  [data-docs]:not([data-docs='File'], :hover, :focus-within)
+    > .jsx-controls
+    > .dropdown {
+    opacity: 0;
+  }
+}
+
+/* Group actions sit in the outer margin, separate from editable rows. */
+[data-docs] > .jsx-controls > .jsx-gutter {
+  position: absolute;
+  top: 3px;
+  left: max(-32px, -6cqw);
+}
+[data-docs] > .jsx-controls > .jsx-gutter > button {
+  width: clamp(24px, 6cqw, 30px);
+  color: var(--subtle);
+}
+.jsx-block:is([data-docs='Cards'], [data-docs='Video']) {
+  border: 0;
+}
+[data-docs] > .jsx-body > .jsx-block[data-docs] {
+  margin: 0;
+}
+
+.jsx-block[data-docs='Callout'] {
+  --tone: var(--blue);
+  background: color-mix(in srgb, var(--tone) 5%, var(--bg));
+  border-color: color-mix(in srgb, var(--tone) 20%, var(--line));
+  border-inline-start: 3px solid var(--tone);
+  padding: 13px 39px 13px 16px;
+}
+.jsx-block[data-tone='warning'] {
+  --tone: light-dark(#a65b04, #ffbd65);
+}
+.jsx-block[data-tone='error'] {
+  --tone: light-dark(#c23633, #ff938f);
+}
+.jsx-block:is([data-tone='tip'], [data-tone='success']) {
+  --tone: light-dark(#168050, #78dcae);
+}
+[data-docs='Callout'] > .jsx-controls > strong {
+  color: var(--ink);
+  font-size: 15px;
+  margin-bottom: 3px;
+}
+:is([data-docs='Callout'], [data-docs='Card']) > .jsx-controls > .dropdown {
+  position: absolute;
+  top: 8px;
+  right: 6px;
+}
+[data-docs='Cards'] > .jsx-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 212px), 1fr));
+  gap: 10px;
+}
+.jsx-block[data-docs='Card'] {
+  color: var(--muted);
+  font-size: 14px;
+  padding: 16px;
+}
+.jsx-block[data-docs='Card'] > .jsx-controls {
+  padding-right: 22px;
+  margin-bottom: 3px;
+}
+.jsx-tile {
+  min-width: 0;
+  font-size: 15px;
+}
+.jsx-tile > strong,
+.ProseMirror .jsx-tile > a {
+  color: var(--ink);
+  font-weight: 580;
+  text-decoration: none;
+}
+.ProseMirror .jsx-tile > a:hover {
+  color: var(--blue);
+}
+.jsx-tile a svg {
+  vertical-align: middle;
+}
+.jsx-tile > :is(button, textarea) {
+  width: 100%;
+  text-align: left;
+  font-weight: 400;
+  padding: 0;
+  cursor: text;
+  overflow-wrap: anywhere;
+  display: block;
+  font-size: 14px;
+  margin-top: 3px;
+}
+.jsx-tile textarea {
+  field-sizing: content;
+  min-height: 4.5em;
+  resize: vertical;
+}
+[data-docs='Accordions'] > .jsx-body > .jsx-block {
+  border: none;
+  border-radius: 0;
+  background: none;
+}
+[data-docs='Accordions'] > .jsx-body > .jsx-block + .jsx-block {
+  border-top: 1px solid var(--line);
+}
+[data-jsx-collapsed] > .jsx-body {
+  display: none;
+}
+.jsx-block[data-docs='Accordion'] > .jsx-controls {
+  padding: 6px 7px;
+}
+.jsx-block[data-docs='Accordion'] > .jsx-body:not(:empty) {
+  padding: 2px 18px 16px 35px;
+  color: var(--muted);
+}
+.jsx-controls > button.jsx-disclosure {
+  justify-content: start;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  padding: 7px;
+  font-size: 15px;
+  font-weight: 540;
+}
+button.jsx-disclosure[aria-expanded='true']:not(:hover) {
+  background: none;
+}
+.jsx-block[data-docs='Files'] {
+  padding: 9px 7px;
+}
+.jsx-block:is([data-docs='Folder'], [data-docs='File']) {
+  border: 0;
+}
+.jsx-block[data-docs='Folder'] > .jsx-body:not(:empty) {
+  padding-left: 8px;
+  margin-left: 14px;
+  border-left: 1px solid var(--line);
+}
+[data-docs='File'] > .jsx-controls > .dropdown:only-child {
+  flex: 1;
+  min-width: 0;
+}
+[data-docs='File'] > .jsx-controls > .dropdown:only-child > button {
+  width: 100%;
+  height: auto;
+  justify-content: flex-start;
+  text-align: left;
+  padding-left: 28px;
+}
+[data-docs='File'] > .jsx-controls > .dropdown:only-child > button svg {
+  color: var(--muted);
+  flex: none;
+}
+[data-docs='File'] > .jsx-controls > .dropdown:only-child > button,
+[data-docs='Folder'] button.jsx-disclosure {
+  font: 13px/1.5 var(--mono);
+  padding-block: 6px;
+  color: var(--ink);
+}
+[data-docs='Video'] video,
+.jsx-controls .jsx-play {
+  width: 100%;
+  border-radius: 8px;
+}
+.jsx-controls .jsx-play {
+  min-height: 108px;
+  background: var(--side);
+  border: 1px solid var(--line);
+}

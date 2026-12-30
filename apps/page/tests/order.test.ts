@@ -1,10 +1,48 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { moveDocument, restoreOrder } from '../src/library/order.ts';
+import {
+  insertionIndex,
+  moveDocument,
+  restoreOrder,
+} from '../src/library/order.ts';
 
 const a = { id: 'a', title: 'Untitled' };
 const b = { id: 'b', title: 'Untitled' };
 const c = { id: 'c', title: 'Notes' };
+
+test('cross-folder insertion preserves sibling order regardless of the original position', () => {
+  const other = { id: 'other', title: 'Unrelated' };
+  const siblings = [a, c];
+  for (const docs of [
+    [b, a, other, c],
+    [a, b, other, c],
+    [a, other, c, b],
+  ]) {
+    for (const gap of [0, 1, 2]) {
+      const to = insertionIndex(docs, b.id, siblings, gap);
+      assert.ok(to !== undefined);
+      const moved = moveDocument(docs, b.id, to);
+      assert.deepEqual(
+        moved.filter((doc) => doc !== b),
+        [a, other, c]
+      );
+      assert.deepEqual(
+        moved.filter((doc) => doc !== other),
+        siblings.toSpliced(gap, 0, b)
+      );
+    }
+    assert.equal(insertionIndex(docs, b.id, siblings), 3);
+    assert.equal(insertionIndex(docs, b.id, []), docs.indexOf(b));
+  }
+});
+
+test('ignore invalid gaps and missing source or destination files', () => {
+  const docs = [a, b];
+  for (const gap of [-1, 0.5, 2, NaN])
+    assert.equal(insertionIndex(docs, b.id, [a], gap), undefined);
+  assert.equal(insertionIndex(docs, b.id, [c]), undefined);
+  assert.equal(insertionIndex(docs, c.id, [a]), undefined);
+});
 
 test('move by ID to the final index without changing the originals', () => {
   const docs = [a, b, c];

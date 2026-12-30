@@ -36,7 +36,7 @@ test('registers the same editor and rule tools on either WebMCP surface and clos
   );
   assert.ok(registered.some((tool) => tool.name === 'create_rule'));
   const read = registered.find((tool) => tool.name === 'read_editor_source')!;
-  const args = { file: 'gt-grader.ts' };
+  const args = { file: 'grading/analyze.ts' };
   assert.deepEqual(await read.execute(args), { name: read.name, args });
   assert.ok(read.annotations.readOnlyHint);
   assert.deepEqual(

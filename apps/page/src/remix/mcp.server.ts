@@ -1,3 +1,4 @@
+import { bridgeErrors } from './errors.ts';
 import { object } from './edits.ts';
 import { headers, json } from './local.server.ts';
 import { toolDefinitions, toolInstructions } from './toolDefinitions.ts';
@@ -217,9 +218,7 @@ export async function handleMcp(
   } catch {
     return result({
       isError: true,
-      content: [
-        { type: 'text', text: 'Could not complete this gt.page request.' },
-      ],
+      content: [{ type: 'text', text: bridgeErrors.failed }],
     });
   }
 }

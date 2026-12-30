@@ -1,17 +1,18 @@
 import { useState } from 'react';
-import { grade, issueLabels, type Issue } from 'gt-grader';
+import { issueLabels } from '@gt-grader/en';
+import { grade } from 'gt-grader';
 import { RotateCcw } from 'lucide-react';
 import { DocumentTextIcon } from '@heroicons/react/16/solid';
 
 // Paint overlapping ranges without repeating the underlying text.
-function highlights(text: string, issues: Issue[]) {
+function highlights(text: string, issues: ReturnType<typeof grade>['issues']) {
   const pieces = [];
   let start = 0;
-  const ends = new Set(issues.flatMap((issue) => [issue.start, issue.end]));
+  const ends = new Set(issues.flatMap(({ range }) => [range.start, range.end]));
   for (const end of [...ends].sort((a, b) => a - b)) {
     if (end === start) continue;
     const issue = issues.findLast(
-      (item) => item.start <= start && item.end >= end
+      ({ range }) => range.start <= start && range.end >= end
     );
     const value = text.slice(start, end);
     pieces.push(
@@ -33,9 +34,10 @@ function highlights(text: string, issues: Issue[]) {
     </>
   );
 }
+
 export function Example({ sample }: { sample: string }) {
   const [text, setText] = useState(sample);
-  const { issues, score, words } = grade(text);
+  const { score, counts, issues } = grade(text);
   const types = [...new Set(issues.map((issue) => issue.type))];
   return (
     <section aria-label='Live writing example' className='example'>
@@ -71,14 +73,14 @@ export function Example({ sample }: { sample: string }) {
               {' '}
               {issues
                 .filter((issue) => issue.type === type)
-                .map((issue) => text.slice(issue.start, issue.end))
+                .map(({ range }) => text.slice(range.start, range.end))
                 .join(', ')}
             </span>
           </span>
         ))}
         {!types.length && <span>{text ? 'No suggestions' : 'No text'}</span>}
         <b>
-          {words} {words === 1 ? 'word' : 'words'}
+          {counts.words} {counts.words === 1 ? 'word' : 'words'}
           <i>·</i>Grade {score}
         </b>
       </div>

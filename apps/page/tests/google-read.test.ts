@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { schema, type DocumentContent } from '../src/editor/schema.ts';
 import { readGoogleDocument } from '../src/library/googleRead.ts';
-import { google } from '../src/library/messages.en-US.ts';
+import { googleErrors } from '../src/library/errors.ts';
 import { project } from '../src/grading/document.ts';
 
 function line(startIndex: number, value: string, attrs = {}) {
@@ -358,7 +358,7 @@ test('Google Docs rejects incomplete documents and duplicate tabs before display
     { documentId: 'book', body: { content: ['bad'] } },
   ])
     assert.throws(() => readGoogleDocument(item), {
-      message: google.invalidDocument,
+      message: googleErrors.invalidDocument,
     });
 });
 

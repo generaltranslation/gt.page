@@ -1,3 +1,4 @@
+import { driveErrors } from './errors';
 import { useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -60,7 +61,7 @@ function Composer({
           <blockquote>{draft.quote}</blockquote>
           {stale && (
             <p role='alert'>
-              {drive.selectionChanged}{' '}
+              {driveErrors.selectionChanged}{' '}
               <button
                 type='button'
                 disabled={posting}
@@ -93,8 +94,8 @@ function Composer({
           }
         }}
       />
-      {missing && <p role='alert'>{drive.missingThread}</p>}
-      {long && <p role='alert'>{drive.tooLong}</p>}
+      {missing && <p role='alert'>{driveErrors.missingThread}</p>}
+      {long && <p role='alert'>{driveErrors.tooLong}</p>}
       {writingError && (
         <p role='alert'>
           {writingError} {drive.retryComment}

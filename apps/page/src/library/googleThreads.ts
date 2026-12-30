@@ -3,7 +3,7 @@ import {
   type GoogleClient,
   type GoogleComment,
 } from './googleClient.ts';
-import { googleErrors } from './messages.en-US.ts';
+import { googleErrorMessage } from './errors.ts';
 
 type Client = Pick<
   GoogleClient,
@@ -39,12 +39,6 @@ type State = {
   writingError?: string;
   posting?: boolean;
 };
-
-function problem(error: unknown) {
-  return error instanceof GoogleError
-    ? error.message
-    : googleErrors.unavailable;
-}
 
 // One store per open file. Closing the panel keeps a reply in progress.
 // A read that started before a mutation must never roll the result back.
@@ -113,7 +107,7 @@ export class GoogleThreads {
       const limited = error instanceof GoogleError && error.code === 'limit';
       this.#retryAt = Date.now() + (limited ? 60000 : 5000);
       this.#set({
-        readingError: problem(error),
+        readingError: googleErrorMessage(error),
         ...(error instanceof GoogleError &&
         ['missing', 'denied'].includes(error.code)
           ? { threads: undefined }
@@ -166,7 +160,7 @@ export class GoogleThreads {
       void this.refresh(true);
       return id;
     } catch (error) {
-      this.#set({ posting: false, writingError: problem(error) });
+      this.#set({ posting: false, writingError: googleErrorMessage(error) });
     }
   }
 }

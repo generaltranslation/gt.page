@@ -1,6 +1,6 @@
 import wasmLocation from '@jitl/quickjs-wasmfile-release-sync/wasm?url';
 import { createRuleEngine, type RuleRequest } from './ruleEngine.ts';
-import { ruleErrors } from './messages.en-US.ts';
+import { ruleErrors } from './errors.ts';
 
 function unavailable() {
   self.postMessage({ error: ruleErrors.unavailable });

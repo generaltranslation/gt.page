@@ -1,12 +1,72 @@
-import { checkTypes } from './checks.ts';
-import { grade } from 'gt-grader';
-import { mapFindings, type Report, type Request } from './document.ts';
+import { Grader, type GradingSession } from 'gt-grader';
+import {
+  defaultDifficulty,
+  defaultPlugins,
+  sentenceDifficulty,
+} from 'gt-grader/plugins';
+import type {
+  GradeRequest,
+  GradeResponse,
+  Report,
+  Request,
+  Settings,
+} from './document.ts';
+import { mapReport } from './projection.ts';
+
+function createGrader({ disabled, target }: Settings) {
+  // The default grader runs English rules together over the same tokens.
+  if (
+    !disabled.length &&
+    target.hard === defaultDifficulty.hard &&
+    target.veryHard === defaultDifficulty.veryHard
+  )
+    return new Grader();
+
+  const plugins = defaultPlugins.filter(
+    (plugin) =>
+      plugin.name !== 'difficulty' &&
+      !disabled.includes(`${plugin.namespace}.${plugin.name}`)
+  );
+  if (
+    !disabled.includes('difficulty.hard') ||
+    !disabled.includes('difficulty.veryHard')
+  )
+    plugins.unshift(sentenceDifficulty(target));
+  return new Grader({ plugins });
+}
 
 export function analyze({ snapshot, settings }: Request): Report {
-  const { disabled, target } = settings;
-  const builtIns = disabled.length
-    ? checkTypes.filter((type) => !disabled.includes(type))
-    : undefined;
-  const { issues, ...stats } = grade(snapshot.text, { target, builtIns });
-  return { ...stats, issues: mapFindings(snapshot, issues) };
+  return mapReport(
+    snapshot,
+    settings,
+    createGrader(settings).grade(snapshot.text)
+  );
+}
+
+/** Shared by the worker and the in-page fallback. */
+export function createAnalyzer(
+  send: (reply: GradeResponse) => void,
+  open: (settings: Settings) => GradingSession = (settings) =>
+    createGrader(settings).createSession()
+) {
+  let session: GradingSession | undefined;
+  let id = 0;
+  function dispose() {
+    session?.dispose();
+    session = undefined;
+  }
+  return {
+    update(request: GradeRequest) {
+      id = request.id;
+      if ('edit' in request) {
+        session!.apply(request.edit);
+        return;
+      }
+      dispose();
+      session = open(request.settings);
+      session.subscribe(({ result }) => send({ id, result }));
+      session.update(request.text);
+    },
+    dispose,
+  };
 }

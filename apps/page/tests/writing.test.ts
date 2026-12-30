@@ -9,12 +9,14 @@ import type { PageProps } from '../src/editor/Page.tsx';
 import type { EditorView } from 'prosemirror-view';
 import { noteSpacing } from '../src/editor/noteLayout.ts';
 import { analyze } from '../src/grading/analyze.ts';
+import { checkTypes } from '../src/grading/checks.ts';
+import { defaultSettings } from '../src/library/settings.ts';
 
 const props: PageProps = {
   doc: { id: 'draft', title: '', content: { type: 'doc' } },
   panel: false,
   writingWidth: 300,
-  settings: { target: 'NORMAL', disabled: [] },
+  settings: defaultSettings,
   onWritingWidth() {},
   onPanel() {},
   onChange() {},
@@ -84,11 +86,62 @@ test('the indicator stays hidden until the first report, even for an empty draft
   const ready = renderToStaticMarkup(
     createElement(module.Writing, {
       ...summary,
-      report: { ...report, words: 2, score: 3 },
+      report: { ...report, counts: { ...report.counts, words: 2 }, score: 3 },
     })
   );
   assert.match(ready, /class="doc-stats"><span class="word-count">2 words</);
   assert.match(ready, /class="grade-label">Grade 3</);
+});
+
+test('every built-in has a mark color for its fully qualified CSS class', () => {
+  const sheet = parse(readFileSync('src/editor/page.css', 'utf8'));
+  const colors = new Set<string>();
+  sheet.walkRules((rule) => {
+    rule.walkDecls('--mark', () => {
+      for (const selector of rule.selectors) colors.add(selector);
+    });
+  });
+  for (const type of checkTypes) {
+    assert.ok(colors.has('.gt-' + type.replace('.', '\\.')), type);
+  }
+});
+
+test('sentence difficulty matches both grades and keeps the slider handles ordered', async () => {
+  const { module } = await runnerImport<
+    typeof import('../src/editor/Writing.tsx')
+  >('./src/editor/Writing.tsx', { configFile: false });
+  for (const [hard, veryHard, preset] of [
+    [8, 12, 'Accessible'],
+    [10, 14, 'Normal'],
+    [14, 18, 'Technical'],
+    [8, 14, undefined],
+    [1, 2, undefined],
+    [17, 18, undefined],
+  ] as const) {
+    const html = renderToStaticMarkup(
+      createElement(module.SentenceDifficulty, {
+        target: { hard, veryHard },
+        onChange() {},
+      })
+    );
+    assert.deepEqual(
+      Array.from(html.matchAll(/aria-pressed="true">([^<]+)</g), (m) => m[1]),
+      preset ? [preset] : []
+    );
+    const sliders = html.match(/<input [^>]*type="range"[^>]*>/g) ?? [];
+    assert.equal(sliders.length, 2);
+    assert.match(sliders[0]!, /class="gt-difficulty\.hard"/);
+    assert.match(sliders[1]!, /class="gt-difficulty\.veryHard"/);
+    for (const [input, value, min, max] of [
+      [sliders[0]!, hard, 1, veryHard - 1],
+      [sliders[1]!, veryHard, hard + 1, 18],
+    ] as const) {
+      assert.ok(input.includes('min="' + min + '"'));
+      assert.ok(input.includes('max="' + max + '"'));
+      assert.ok(input.includes('value="' + value + '"'));
+      assert.ok(input.includes('aria-valuetext="From grade ' + value + '"'));
+    }
+  }
 });
 
 test('stack overlapping suggestions and use gaps to realign with later lines', () => {
@@ -100,7 +153,7 @@ test('stack overlapping suggestions and use gaps to realign with later lines', (
   assert.deepEqual(noteSpacing(anchors, heights, 8, 2), [0, 0, 0, 196]);
 });
 
-test('custom rules appear in the suggestion list and on the corresponding margin notes', async () => {
+test('custom and English adverb rules have separate suggestion groups and margin notes', async () => {
   const {
     module: { Writing },
   } = await runnerImport<typeof import('../src/editor/Writing.tsx')>(
@@ -114,27 +167,31 @@ test('custom rules appear in the suggestion list and on the corresponding margin
     { configFile: false }
   );
   const rule = {
-    id: 'custom-openings',
-    name: 'Weak openings',
-    description: 'Consider <cutting> the first word.',
+    id: 'custom.adverb' as const,
+    name: 'Optional modifiers',
+    description: 'Consider <cutting> this adverb.',
     color: '#13a2db',
   };
   const settings = { ...props.settings, rules: [rule] };
   const report = analyze({
     settings,
-    snapshot: { text: 'Foxes run.', runs: [{ start: 0, pos: 1 }] },
+    snapshot: { text: 'Foxes quickly left.', runs: [{ start: 0, pos: 1 }] },
   });
-  report.issues.push({ type: rule.id, from: 1, to: 6, text: 'Foxes' });
+  assert.equal(report.issues[0]?.type, 'english.adverb');
+  report.issues.push({ ...report.issues[0]!, type: rule.id });
   const summary = renderToStaticMarkup(
     createElement(Writing, { ...props, settings, report, select() {} })
   );
-  assert.match(summary, /Weak openings<\/span><span class="tally">1</);
+  assert.match(summary, /Optional modifiers<\/span><span class="tally">1</);
+  assert.match(summary, /Adverbs<\/span><span class="tally">1</);
+  assert.match(summary, /class="swatch gt-custom\.adverb"/);
+  assert.match(summary, /class="swatch gt-english\.adverb"/);
   assert.match(summary, /--mark:#13a2db/);
   const notes = renderToStaticMarkup(
     createElement(WritingNotes, {
       rules: settings.rules,
       report,
-      selected: report.issues.length - 1,
+      selected: 1,
       select() {},
       view: {} as EditorView,
       paper: { current: null },
@@ -142,9 +199,11 @@ test('custom rules appear in the suggestion list and on the corresponding margin
   );
   assert.match(
     notes,
-    /--mark:#13a2db.*aria-current="true".*Weak openings.*“Foxes”/
+    /--mark:#13a2db.*aria-current="true".*Optional modifiers.*“quickly”/
   );
-  assert.match(notes, /Consider &lt;cutting&gt; the first word/);
+  assert.match(notes, /Consider &lt;cutting&gt; this adverb/);
+  assert.match(notes, /class="note gt-custom\.adverb"/);
+  assert.match(notes, /class="note gt-english\.adverb".*Adverbs.*“quickly”/);
 
   const failed = renderToStaticMarkup(
     createElement(Writing, {

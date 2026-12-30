@@ -127,7 +127,7 @@ export const toolDefinitions = [
   {
     name: 'read_editor_source',
     description:
-      'Read a virtual editor or grader source file. Pages start at line 1. Continue with nextLine and offset when provided. No access to drafts or disk files.',
+      'Read a virtual editor file. Configure grading in grading/analyze.ts with gt-grader and gt-grader/plugins. Pages start at line 1. Continue with nextLine and offset when provided. No access to drafts or disk files.',
     inputSchema: {
       type: 'object',
       required: ['file'],

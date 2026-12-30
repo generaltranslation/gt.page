@@ -157,7 +157,7 @@ test('only valid point sizes can enter through commands, JSON or pasted CSS', ()
     assert.ok(!changeFontSize(pt)(view.state, view.dispatch));
     assert.throws(
       () => schema.markFromJSON({ type: 'font_size', attrs: { pt } }),
-      /Invalid font size/
+      /The font size is out of range\. Use a size from 1 to 400 points\./
     );
   }
   for (const [bound, step] of [

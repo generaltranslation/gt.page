@@ -1,4 +1,9 @@
-import { defineConfig, type PreviewServer, type ViteDevServer } from 'vite';
+import {
+  defineConfig,
+  loadEnv,
+  type PreviewServer,
+  type ViteDevServer,
+} from 'vite';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
@@ -26,6 +31,19 @@ function fontHeaders(server: ViteDevServer | PreviewServer) {
 export default defineConfig({
   plugins: [
     {
+      name: 'gt-page-github-oauth',
+      apply: 'serve',
+      configResolved({ mode, envDir }) {
+        // The dev and preview servers use the same runtime variables as
+        // production. Keep these out of Vite's client environment.
+        const keys = ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET'];
+        const env = loadEnv(mode, envDir, keys);
+        for (const key of keys) {
+          if (env[key]) process.env[key] ??= env[key];
+        }
+      },
+    },
+    {
       name: 'gt-page-fonts',
       configureServer: fontHeaders,
       configurePreviewServer: fontHeaders,
@@ -34,13 +52,20 @@ export default defineConfig({
     react(),
   ],
   worker: { format: 'es' },
-  // The rule worker is discovered only after a tool call. Resolve its packages
-  // at dev startup so Vite doesn't reload the tab and lose that first preview.
+  // Pre-bundle lazy dependencies in development so the first highlighted
+  // fence, commit review or rule preview doesn't reload the editing tab.
   optimizeDeps: {
     include: [
       '@jitl/quickjs-wasmfile-release-sync',
+      'diff',
       'quickjs-emscripten-core',
+      'shiki/core',
+      'shiki/engine/oniguruma',
+      'shiki/langs',
+      'shiki/themes/github-dark.mjs',
+      'shiki/themes/github-light.mjs',
       'sucrase',
+      'yaml',
     ],
   },
   server: {

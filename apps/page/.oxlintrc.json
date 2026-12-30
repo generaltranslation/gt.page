@@ -46,7 +46,7 @@
       }
     },
     {
-      "files": ["src/remix/*.server.ts"],
+      "files": ["src/remix/*.server.ts", "src/library/*.server.ts"],
       "env": { "browser": false, "node": true },
       "rules": { "import/no-nodejs-modules": "off" }
     },

@@ -4,7 +4,7 @@ import { type DocumentContent } from '../src/editor/schema.ts';
 import { readGoogleDocument } from '../src/library/googleRead.ts';
 import type { GoogleTab } from '../src/library/googleTypes.ts';
 import { googleRequests } from '../src/library/googleWrite.ts';
-import { libraryErrors } from '../src/library/messages.en-US.ts';
+import { libraryErrors } from '../src/library/errors.ts';
 
 const tabId = 't.writing';
 const text = (value: string, ...marks: string[]) => ({

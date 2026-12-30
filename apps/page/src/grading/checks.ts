@@ -1,17 +1,19 @@
-import type { IssueType } from 'gt-grader';
+import type { grade, ReadabilityResult } from 'gt-grader';
 
-// Shared display order and allowlist for preferences from older editors.
-// Never pass unknown or custom detector IDs to the built-in grader.
+type BuiltIn = ReturnType<typeof grade>['issues'][number]['type'];
+export type IssueType = ReadabilityResult['issues'][number]['type'];
+
+// The editor toggles individual issue types, including both difficulty bands.
 export const checkTypes = [
-  'hard',
-  'veryHard',
-  'adverb',
-  'passive',
-  'complex',
-  'qualifier',
-  'intensifier',
-  'filler',
-  'weakVerbUse',
-  'hiddenAction',
-  'negativeOrIndirect',
-] as const satisfies readonly IssueType[];
+  'difficulty.hard',
+  'difficulty.veryHard',
+  'english.adverb',
+  'english.passive',
+  'english.complex',
+  'english.qualifier',
+  'english.intensifier',
+  'english.filler',
+  'english.weakVerbUse',
+  'english.hiddenAction',
+  'english.negativeOrIndirect',
+] as const satisfies readonly BuiltIn[];

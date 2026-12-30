@@ -2,6 +2,8 @@ import { WritingNotes } from './WritingNotes';
 import {
   type CSSProperties,
   type ReactNode,
+  lazy,
+  Suspense,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -44,6 +46,17 @@ import {
   issueForMark,
 } from '../grading/index.ts';
 import { Toolbar } from './Toolbar';
+import {
+  jsxKey,
+  jsxViews,
+  revealJsx,
+  upgradeDraft,
+  type SourceRequest,
+} from './jsxView';
+import { autoLink } from './autolink';
+import { linkAt, selectedLink } from './context';
+import { linkShortcut, linkTarget, openLink } from './links';
+import { LinkPopover, type LinkPanel } from './LinkPopover';
 import { changeFontSize, keepFontSizeOnEnter } from './fontSize';
 import { Writing } from './Writing';
 import {
@@ -64,12 +77,40 @@ import {
   type CommentSelection,
 } from './linked';
 import { editor } from './messages.en-US.ts';
+import { editorErrors } from './errors.ts';
+import { Modal } from './Surfaces';
+import { codeHighlight } from './codeHighlight.ts';
+import type { HighlightCode } from './codeBlocks.ts';
+
+const MdxSource = lazy(async () => {
+  try {
+    const [module] = await Promise.all([
+      import('./MdxSource'),
+      import('./mdx.css'),
+    ]);
+    return { default: module.MdxSource };
+  } catch {
+    return {
+      default: ({ close }: { close: () => void }) => (
+        <Modal label={editorErrors.mdxLoad} onClose={close} onSubmit={close}>
+          <p>{editorErrors.mdxLoad}</p>
+          <button type='submit'>{editor.cancel}</button>
+        </Modal>
+      ),
+    };
+  }
+});
 
 export type PageProps = {
   // The host can place controls in its header. Isolated frames keep them
   // in the editor toolbar, next to the formatting controls.
   renderStats?: (stats: ReactNode) => ReactNode;
-  doc: { id: string; title: string; content: DocumentContent };
+  doc: {
+    id: string;
+    title: string;
+    content: DocumentContent;
+    markdownUrl?: string;
+  };
   writingWidth: number;
   onWritingWidth: (width: number | null) => void;
   panel: boolean;
@@ -78,6 +119,7 @@ export type PageProps = {
   onChange: (update: { title?: string; content?: DocumentContent }) => void;
   settings: Settings;
   runRules?: RuleRunner;
+  highlightCode?: HighlightCode;
   onSettings: (s: Settings) => void;
   jump?: { index: number };
   linked?: {
@@ -125,16 +167,36 @@ export default function Page(props: PageProps) {
   const scrollPage = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<EditorView>();
+  const [mdx, setMdx] = useState<SourceRequest>();
   const [report, setReport] = useState<Report>();
   const [issue, setIssue] = useState<number>();
+  const [link, setLink] = useState<LinkPanel>();
   const [emphasis, setEmphasis] = useState<TextSelection>();
   const [, redraw] = useState(0);
   const live = useRef(props);
   useLayoutEffect(() => {
     live.current = props;
   });
+  const linkKey = useEffectEvent((view: EditorView, event: KeyboardEvent) => {
+    if (link && event.key === 'Escape' && !event.isComposing) {
+      event.preventDefault();
+      setLink(undefined);
+      return true;
+    }
+    const action = linkShortcut(event);
+    if (!action) return false;
+    const target = link?.target ?? linkTarget(view.state.selection);
+    if (!target || (action === 'edit' ? !view.editable : !target.href))
+      return false;
+    event.preventDefault();
+    if (!event.repeat) {
+      if (action === 'edit') setLink({ target, editing: true });
+      else if (target.href) openLink(target.href);
+    }
+    return true;
+  });
   useLayoutEffect(() => {
-    const { doc, settings, linked } = live.current;
+    const { doc, settings, linked, highlightCode } = live.current;
     const mount = body.current!;
     const initial = schema.nodeFromJSON(doc.content);
     const pageFields = createPageFields();
@@ -145,7 +207,9 @@ export default function Page(props: PageProps) {
     }
     const v = new EditorView(mount, {
       editable: () => !live.current.linked?.readOnly,
-      nodeViews: linked ? { google_image: googleImageView } : {},
+      nodeViews: linked
+        ? { google_image: googleImageView }
+        : jsxViews(setMdx, doc.markdownUrl),
       decorations: selectedImages,
       state: EditorState.create({
         schema,
@@ -154,6 +218,8 @@ export default function Page(props: PageProps) {
           keys,
           keymap(baseKeymap),
           history(),
+          autoLink(),
+          ...(highlightCode ? [codeHighlight(highlightCode)] : []),
           ...(linked ? [incomingHighlights(), commentHighlights()] : []),
           createGradingPlugin(settings, setReport, live.current.runRules),
         ],
@@ -166,6 +232,8 @@ export default function Page(props: PageProps) {
         spellcheck: 'true',
       }),
       transformCopied: openCopiedParagraph,
+      handleKeyDown: (view, event) =>
+        linkKey(view, event) || (!linked && jsxKey(view, event, setMdx)),
       handlePaste: (view, event, slice, plain) =>
         pasteMarkdown(
           view,
@@ -179,7 +247,34 @@ export default function Page(props: PageProps) {
         cut: restrictCopy,
         dragstart: restrictCopy,
         beforeinput: replaceAllText,
+        mousedown: (_, e) => {
+          // ProseMirror would otherwise select the enclosing block on Mod+click.
+          if (
+            e.button === 0 &&
+            (e.metaKey || e.ctrlKey) &&
+            (e.target as Element).closest('a')
+          ) {
+            e.preventDefault();
+            return true;
+          }
+          return false;
+        },
         click: (view, e) => {
+          const anchor = (e.target as Element).closest('a');
+          if (anchor) {
+            e.preventDefault();
+            // The caret may land just beyond the final glyph of the link.
+            const start = view.posAtDOM(anchor, 0);
+            const target = linkAt(view.state.doc.resolve(start));
+            if (target) {
+              if (e.metaKey || e.ctrlKey) openLink(target.href);
+              else if (document.getSelection()?.isCollapsed) {
+                setIssue(undefined);
+                setLink({ target, editing: false });
+              }
+            }
+            return true;
+          }
           // A drag can end over a highlight without intending to open a note.
           if (!document.getSelection()?.isCollapsed) return false;
           const comment = (e.target as Element).closest<HTMLElement>(
@@ -204,6 +299,21 @@ export default function Page(props: PageProps) {
         const prev = this.state;
         const next = prev.apply(tr);
         this.updateState(next);
+        if (
+          tr.selectionSet &&
+          next.selection.$head.depth > 1 &&
+          !next.selection.eq(prev.selection)
+        )
+          revealJsx(this.domAtPos(next.selection.head).node);
+        if (tr.docChanged) setLink(undefined);
+        // A read-only anchor can move the browser selection after the click.
+        else if (this.editable && !next.selection.eq(prev.selection)) {
+          const target =
+            !tr.getMeta('pointer') && next.selection.empty && this.hasFocus()
+              ? selectedLink(next.selection)
+              : undefined;
+          setLink(target ? { target, editing: false } : undefined);
+        }
         if (!next.selection.eq(prev.selection) || tr.docChanged)
           live.current.linked?.onCommentSelection?.(commentSelection(next));
         if (tr.selectionSet || tr.docChanged) setEmphasis(undefined);
@@ -219,6 +329,7 @@ export default function Page(props: PageProps) {
         }
       },
     });
+    if (!linked) upgradeDraft(v);
     setView(v);
     linked?.onCommentSelection?.();
     function addComment(event: KeyboardEvent) {
@@ -300,6 +411,7 @@ export default function Page(props: PageProps) {
   useEffect(() => {
     if (jump && view) {
       const target = view.dom.querySelectorAll('h1,h2,h3,h4,h5,h6')[jump.index];
+      if (target) revealJsx(target);
       target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
   }, [jump, view]);
@@ -405,7 +517,13 @@ export default function Page(props: PageProps) {
             <Toolbar
               view={view}
               linked={!!props.linked}
+              canCopy={props.linked?.canCopy !== false}
+              onLink={() => {
+                const target = linkTarget(view.state.selection);
+                if (target) setLink({ target, editing: true });
+              }}
               onPasteUrl={props.onPasteUrl}
+              onMdx={() => setMdx({ state: view.state })}
               onIssue={select}
             />
           ) : (
@@ -457,6 +575,26 @@ export default function Page(props: PageProps) {
             )}
           </div>
         </div>
+        {mdx && view && !view.isDestroyed && !props.linked && (
+          <Suspense fallback={null}>
+            <MdxSource
+              request={mdx}
+              view={view}
+              close={() => setMdx(undefined)}
+            />
+          </Suspense>
+        )}
+        {link && view && !view.isDestroyed && !props.linked?.busy && (
+          <LinkPopover
+            key={link.target.from + '-' + link.target.to}
+            view={view}
+            panel={link}
+            editable={!props.linked?.readOnly}
+            canCopy={props.linked?.canCopy !== false}
+            onEdit={() => setLink({ ...link, editing: true })}
+            onDismiss={() => setLink(undefined)}
+          />
+        )}
       </main>
     </div>
   );

@@ -2,6 +2,14 @@
 
 In the Library, choose **Connect Google Docs**. Sign in with Google, approve access to the documents you choose and select a file in Google Drive. While the connection is active, the same button opens the picker directly. Local documents work offline.
 
+## Open a link
+
+Prefix a Google Docs URL with the editor origin, as in `gt.page/https://docs.google.com/document/d/DOCUMENT_ID/edit?tab=t.1`. On a self-hosted installation use your own origin. You can also paste a Google Docs link by itself into the built-in editor while working on a local draft. A link pasted inside a live Google Doc stays in the document.
+
+Choose **Connect Google Docs** if prompted. The editor tries to open the requested document and tab directly. If Google has not granted this app access to the file, choose **Choose in Google Drive** and select that same file. **View original** opens the link in Google Docs so you can check the file name. Choosing another file or a link to a deleted tab will never open a different document or tab for editing.
+
+The address follows the selected tab. It includes the document ID and tab ID, so these can appear in browser history and the editor host’s request logs. The link grants no access by itself. Closing the Google Doc restores the previous draft and its address.
+
 ## One-time setup for the app owner
 
 Register gt.page once per deployment. Everyone using that deployment signs in with their own Google account. Users never need to create a project or supply API keys. For a hosted deployment, use the site's HTTPS origin in the restrictions below.

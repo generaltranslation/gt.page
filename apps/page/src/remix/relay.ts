@@ -1,3 +1,5 @@
+import { UserError } from '../editor/locale.ts';
+import { desktopErrors } from './errors.ts';
 import type { Pairing } from './desktop.ts';
 import type { ToolCall } from './toolDefinitions.ts';
 
@@ -22,7 +24,7 @@ async function manage<T>(
     signal,
   });
   if (action === 'result' && response.status === 409) return {} as T;
-  if (!response.ok) throw Error('Connection failed.');
+  if (!response.ok) throw new UserError(desktopErrors.pairing);
   return response.json();
 }
 

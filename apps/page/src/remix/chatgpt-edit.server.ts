@@ -1,3 +1,4 @@
+import { chatAuthErrors, chatErrors } from './errors.ts';
 import {
   EditError as ChatGPTError,
   applyEdits,
@@ -14,7 +15,7 @@ function parse(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    throw new ChatGPTError('ChatGPT sent an invalid response. Try again.');
+    throw new ChatGPTError(chatErrors.response);
   }
 }
 
@@ -29,33 +30,31 @@ function upstream(response: Response, problem: unknown) {
       ? cause.code
       : 'request_failed';
   let status = response.ok ? 502 : response.status;
-  let message = 'ChatGPT could not complete this request. Try again.';
+  let message = chatErrors.failed;
   if (code === 'subscription_sharing_usage_limit_exceeded' || status === 429) {
     status = 429;
-    message =
-      'ChatGPT usage limit reached. Check https://chatgpt.com/settings/usage before trying again.';
+    message = chatErrors.limit;
   } else if (
     code === 'subscription_sharing_usage_unavailable' ||
     status === 503
   ) {
     status = 503;
-    message = 'ChatGPT is temporarily unavailable. Try again later.';
+    message = chatErrors.busy;
   } else if (code === 'subscription_sharing_invalid_user' || status === 401) {
     status = 401;
-    message = 'Please sign in to ChatGPT again.';
+    message = chatAuthErrors.disconnected;
   } else if (
     code === 'subscription_sharing_user_not_eligible' ||
     status === 403
   ) {
     status = 403;
-    message = 'Your ChatGPT account or workspace does not allow this request.';
+    message = chatErrors.denied;
   } else if (
     code === 'subscription_sharing_unsupported_capability' ||
     status === 400
   ) {
     status = 400;
-    message =
-      'ChatGPT could not process this request. Try another model or a shorter request.';
+    message = chatErrors.unsupported;
   }
   return new ChatGPTError(
     message,
@@ -67,8 +66,7 @@ function upstream(response: Response, problem: unknown) {
 
 // Enforce limits even when Content-Length is missing (e.g. chunked SSE).
 async function* chunks(response: Response, signal: AbortSignal, limit: number) {
-  if (!response.body)
-    throw new ChatGPTError('ChatGPT returned an empty response.');
+  if (!response.body) throw new ChatGPTError(chatErrors.response);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const cancel = () => {
@@ -82,10 +80,7 @@ async function* chunks(response: Response, signal: AbortSignal, limit: number) {
       signal.throwIfAborted();
       if (done) break;
       limit -= value.byteLength;
-      if (limit < 0)
-        throw new ChatGPTError(
-          'The ChatGPT response is too large. Ask for a smaller change.'
-        );
+      if (limit < 0) throw new ChatGPTError(chatErrors.size);
       yield decoder.decode(value, { stream: true });
     }
     yield decoder.decode();
@@ -110,11 +105,7 @@ async function openAI<T>(
 ): Promise<T> {
   signal.throwIfAborted();
   if (!accessToken.trim() || /\s/.test(accessToken))
-    throw new ChatGPTError(
-      'Please sign in to ChatGPT again.',
-      401,
-      'invalid_token'
-    );
+    throw new ChatGPTError(chatAuthErrors.disconnected, 401, 'invalid_token');
   try {
     const response = await fetch('https://api.openai.com/v1/' + path, {
       method: input ? 'POST' : 'GET',
@@ -135,11 +126,7 @@ async function openAI<T>(
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof ChatGPTError) throw error;
-    throw new ChatGPTError(
-      'Could not reach ChatGPT. Check your connection and try again.',
-      502,
-      'connection_error'
-    );
+    throw new ChatGPTError(chatErrors.connection, 502, 'connection_error');
   }
 }
 
@@ -149,7 +136,7 @@ export async function listModels(
 ): Promise<{ id: string; name: string }[]> {
   const data = await openAI(accessToken, signal, 'models', readJSON);
   if (!object(data) || !Array.isArray(data.models))
-    throw new ChatGPTError('Could not load the ChatGPT model list.');
+    throw new ChatGPTError(chatErrors.models);
   const models: { id: string; name: string }[] = [];
   for (const model of data.models) {
     if (
@@ -183,31 +170,25 @@ async function collect(response: Response, signal: AbortSignal) {
         .join('\n');
       if (!data || data === '[DONE]') continue;
       const item = parse(data);
-      if (!object(item)) throw new ChatGPTError('Invalid ChatGPT response.');
+      if (!object(item)) throw new ChatGPTError(chatErrors.response);
       if (item.type === 'response.failed' || item.type === 'error')
         throw upstream(response, item.response ?? item);
       if (item.type === 'response.incomplete')
-        throw new ChatGPTError('ChatGPT did not finish. Try a smaller change.');
+        throw new ChatGPTError(chatErrors.interrupted);
       if (item.type === 'response.refusal.done')
-        throw new ChatGPTError(
-          'ChatGPT declined this request. Try rephrasing it.'
-        );
+        throw new ChatGPTError(chatErrors.refused);
       if (
         item.type === 'response.output_text.delta' &&
         typeof item.delta === 'string'
       ) {
         output += item.delta;
         if (output.length > maxSourceBytes)
-          throw new ChatGPTError('Ask for a smaller change.');
+          throw new ChatGPTError(chatErrors.size);
       }
       if (item.type === 'response.completed') return parse(output);
     }
   }
-  throw new ChatGPTError(
-    'ChatGPT disconnected before finishing. Try again.',
-    502,
-    'interrupted'
-  );
+  throw new ChatGPTError(chatErrors.interrupted, 502, 'interrupted');
 }
 
 export async function editWithChatGPT(
@@ -217,7 +198,7 @@ export async function editWithChatGPT(
 ): Promise<{ reply: string; sources: Sources }> {
   signal.throwIfAborted();
   const { model, instructions, messages, schema } = modelInput(request);
-  if (!modelId.test(model)) throw new ChatGPTError('Invalid model.', 400);
+  if (!modelId.test(model)) throw new ChatGPTError(chatErrors.model, 400);
   const output = await openAI(accessToken, signal, 'responses', collect, {
     model,
     instructions,

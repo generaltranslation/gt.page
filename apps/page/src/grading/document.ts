@@ -1,36 +1,41 @@
 import type { Node } from 'prosemirror-model';
-import type { Target } from 'gt-grader';
+import type {
+  GradingSession,
+  ReadabilityResult,
+  SessionSnapshot,
+} from 'gt-grader';
+import type { DifficultyOptions } from 'gt-grader/plugins';
+import type { IssueType } from './checks.ts';
+import { projectWith } from './projection.ts';
+import { valueRanges } from './values.ts';
+import { readYaml } from './yaml.ts';
 
 // Only display metadata crosses into the editor. The host retains the code.
 export type RuleInfo = {
-  id: string;
+  id: IssueType;
   name: string;
   description: string;
   color: string;
 };
 export type Settings = {
-  target: Target;
-  disabled: string[];
+  target: Required<Pick<DifficultyOptions, 'hard' | 'veryHard'>>;
+  disabled: IssueType[];
   rules?: RuleInfo[];
 };
-export type RuleMatch = { type: string; start: number; end: number };
+export type RuleMatch = { type: IssueType; start: number; end: number };
 export type RuleRunner = (text: string) => Promise<{
   issues: RuleMatch[];
-  ruleErrors: string[];
+  ruleErrors: IssueType[];
 }>;
 export type Finding = {
-  type: string;
+  type: IssueType;
   from: number;
   to: number;
   text: string;
 };
-export type Report = {
-  score: number;
-  words: number;
-  letters: number;
-  sentences: number;
+export type Report = Omit<ReadabilityResult, 'issues'> & {
   issues: Finding[];
-  ruleErrors?: string[];
+  ruleErrors?: IssueType[];
 };
 
 export type Snapshot = {
@@ -39,58 +44,15 @@ export type Snapshot = {
 };
 export type Request = { snapshot: Snapshot; settings: Settings };
 
-// Both detectors report UTF-16 ranges in projected text. A sorted list lets
-// us map overlapping and repeated findings with one pass through the runs.
-export function mapFindings(
-  { text, runs }: Snapshot,
-  issues: readonly RuleMatch[]
-): Finding[] {
-  let cursor = 0;
-  return issues.map(({ start, end, type }) => {
-    while (cursor + 1 < runs.length && runs[cursor + 1]!.start <= start)
-      cursor++;
-    const run = runs[cursor]!;
-    const from = run.pos + start - run.start;
-    return { type, from, to: from + end - start, text: text.slice(start, end) };
-  });
-}
+// A worker owns one session. Keep document positions on the editor side and
+// send only the projected text or a replacement within its previous version.
+export type GradeRequest = { id: number } & (
+  | { settings: Settings; text: string }
+  | { edit: Parameters<GradingSession['apply']>[0] }
+);
+export type GradeResponse = { id: number; result: SessionSnapshot['result'] };
 
-// Read only current writing preferences from storage or a saved editor.
-export function readSettings(value: unknown): Settings | undefined {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    !('target' in value) ||
-    !('disabled' in value)
-  )
-    return;
-  const { target, disabled } = value;
-  if (
-    (target !== 'NORMAL' &&
-      target !== 'ACCESSIBLE' &&
-      target !== 'TECHNICAL') ||
-    !Array.isArray(disabled) ||
-    !disabled.every((id) => typeof id === 'string')
-  )
-    return;
-  return { target, disabled: disabled.filter((id) => id !== 'custom') };
-}
-
-// Formatting can split a word into several text nodes without using any
-// document positions. A gap, on the other hand, means a block or inline atom.
-// Give each uninterrupted run one offset pair, both in UTF-16 units.
+// Synchronous fallback for browsers without module workers.
 export function project(doc: Node): Snapshot {
-  const runs: Snapshot['runs'] = [];
-  let text = '';
-  let end = -1;
-  doc.descendants((node, pos) => {
-    if (!node.isText) return;
-    if (pos !== end) {
-      if (text.length) text += '\n';
-      runs.push({ start: text.length, pos });
-    }
-    text += node.text;
-    end = pos + node.nodeSize;
-  });
-  return { text, runs };
+  return projectWith(doc, (block) => valueRanges(block, readYaml));
 }

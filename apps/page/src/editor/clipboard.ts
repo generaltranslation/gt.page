@@ -8,12 +8,31 @@ import {
   type Transaction,
 } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
-import { parseMarkdown } from './markdown.ts';
+import { autoLinkHref } from './autolink.ts';
+import { applyLink, linkSelection } from './links.ts';
 import { schema } from './schema.ts';
 
+// The Markdown grammar is sizeable. Keep ordinary typing, links, internal
+// copies and plain text on the synchronous path without loading it.
+let parser: typeof import('./markdown.ts') | undefined;
+
+export async function loadMarkdown() {
+  return (parser ??= await import('./markdown.ts'));
+}
+
 type PasteTarget = Pick<EditorView, 'state' | 'dispatch'>;
+type ClipboardView = PasteTarget &
+  Pick<EditorView, 'isDestroyed' | 'pasteHTML' | 'pasteText'>;
 type ClipboardData = Pick<DataTransfer, 'getData'>;
-export type PasteUrl = (text: string) => boolean;
+export type PasteUrl = (text: string, fallback: () => void) => boolean;
+
+function sameTarget(view: ClipboardView, { doc, selection }: EditorState) {
+  return (
+    !view.isDestroyed &&
+    view.state.doc === doc &&
+    view.state.selection.eq(selection)
+  );
+}
 
 export function openCopiedParagraph(
   slice: Slice,
@@ -106,35 +125,99 @@ function uriList(data: ClipboardData) {
   return data.getData('text/uri-list').replace(/^#.*$/gm, '').trim();
 }
 
+function pasteLink(
+  view: ClipboardView,
+  text: string,
+  html: string,
+  open?: PasteUrl
+) {
+  const url = text.trim();
+  if (!url || /\s/.test(url)) return false;
+  const { state } = view;
+  const { doc, selection } = state;
+  const target = linkSelection(selection);
+  const marks = state.storedMarks ?? selection.$from.marks();
+  if (
+    [schema.marks.code, schema.marks.mdx_inline].some((mark) =>
+      target && !target.empty
+        ? doc.rangeHasMark(target.from, target.to, mark)
+        : mark.isInSet(marks)
+    )
+  )
+    return false;
+
+  const href = autoLinkHref(url);
+  function insert() {
+    // At a caret, let ProseMirror preserve the original rich link and label.
+    if (!target || (target.empty && html) || !href) return false;
+    return dispatchPaste(
+      view,
+      applyLink(view.state, target, href, target.empty ? url : undefined)
+    );
+  }
+
+  // The host may discover there's no Markdown after the paste event ends.
+  // Replay the captured clipboard formats only at the original selection.
+  function fallback() {
+    if (!sameTarget(view, state)) return;
+    if (insert()) return;
+    if (html) view.pasteHTML(html);
+    else view.pasteText(text);
+  }
+
+  // A text selection is the label for the link. A standalone URL can still
+  // open in the host at a caret or after Select All.
+  if (
+    open &&
+    (selection.empty || selection instanceof AllSelection) &&
+    (/^https?:\/\//i.test(href ?? '') || /^https:\/[^/]/i.test(url)) &&
+    open(url, fallback)
+  )
+    return true;
+  return insert();
+}
+
+// Keep the common prose path synchronous, even across paragraphs. These are
+// hints only. The parser still decides whether a candidate has formatting.
+function mayBeMarkdown(source: string) {
+  return (
+    /^[ \t]*(?:#{1,6}(?:\s|$)|>|(?:[-+*]|\d+[.)])(?:\s|$)|-[-|:]|=|[|:][ |:]*-|_[ \t]+_)/m.test(
+      source
+    ) ||
+    /^(?:import|export)\s/m.test(source) ||
+    /<[\w>]|~~|`|\*\S|(?:^|\W)_\S|\]\(|\]\[|\]:/.test(source)
+  );
+}
+
 export function pasteMarkdown(
-  view: Pick<EditorView, 'state' | 'dispatch' | 'pasteText'>,
+  view: ClipboardView,
   data: ClipboardData | null,
   plain: boolean,
   linked = false,
   onPasteUrl?: PasteUrl
 ) {
   const { state } = view;
-  if (!data || plain || linked || state.selection.$from.parent.type.spec.code)
+  if (!data || plain || state.selection.$from.parent.type.spec.code)
     return false;
 
   const html = data.getData('text/html');
   if (/\bdata-pm-slice\s*=/i.test(html)) return false;
   const mdx = data.getData('text/mdx');
   const md = data.getData('text/markdown');
-  const source = mdx || md || data.getData('text/plain');
-  // Let the host recognize a single URL before rich link HTML takes over.
-  // The isolated editor has no host callback or network access.
-  if (onPasteUrl) {
-    const url = source.trim() || uriList(data);
-    const marks = state.storedMarks ?? state.selection.$from.marks();
-    if (
-      /^(?:https?:\/\/)?[\w.-]+\/\S+$/i.test(url) &&
-      !schema.marks.code.isInSet(marks) &&
-      !schema.marks.mdx_inline.isInSet(marks) &&
-      onPasteUrl(url)
+  const text = data.getData('text/plain');
+  const source = mdx || md || text;
+  if (
+    !mdx &&
+    !md &&
+    pasteLink(
+      view,
+      /\S/.test(source) ? source : uriList(data),
+      html,
+      linked ? undefined : onPasteUrl
     )
-      return true;
-  }
+  )
+    return true;
+  if (linked) return false;
   // Source editors often include syntax highlighting alongside the raw text.
   // Let ProseMirror keep the original formatting of other HTML selections.
   if (
@@ -146,13 +229,41 @@ export function pasteMarkdown(
   )
     return false;
   if (!source.trim()) return false;
+  const mode = mdx ? 'mdx' : md ? 'md' : 'paste';
+  if (!parser) {
+    if (mode === 'paste' && !mayBeMarkdown(source)) return false;
+    // ClipboardData is cleared after the event. Capture the alternatives in
+    // case this is ordinary text or the first parser download fails.
+    void loadMarkdown()
+      .catch(() => undefined)
+      .then((loaded) => {
+        if (!sameTarget(view, state)) return;
+        if (loaded && insertMarkdown(view, loaded, source, mode, html, text))
+          return;
+        if (html) view.pasteHTML(html);
+        else view.pasteText(text || source);
+      });
+    return true;
+  }
+  return insertMarkdown(view, parser, source, mode, html, text);
+}
+
+function insertMarkdown(
+  view: ClipboardView,
+  { parseMarkdown }: typeof import('./markdown.ts'),
+  source: string,
+  mode: 'mdx' | 'md' | 'paste',
+  html: string,
+  text: string
+) {
+  const { state } = view;
   let parsed: Node | undefined;
   try {
-    parsed = parseMarkdown(source, mdx ? 'mdx' : md ? 'md' : 'paste');
+    parsed = parseMarkdown(source, mode);
   } catch {
     // Some applications provide only the source MIME type. ProseMirror can
     // fall back on its own when HTML or plain text is also on the clipboard.
-    return !html && !data.getData('text/plain') && view.pasteText(source);
+    return !html && !text && view.pasteText(source);
   }
   if (!parsed) return false;
 

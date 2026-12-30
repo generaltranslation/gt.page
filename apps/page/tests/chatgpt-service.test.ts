@@ -286,7 +286,7 @@ test('refreshes before inference and revokes the rotated token after restart', a
     api.revokeLogin.mock.calls[0]!.arguments[0].refreshToken,
     'private-rotated'
   );
-  assert.ok(result.notice);
+  assert.match(result.notice, /couldn’t confirm.*signed out.*ChatGPT settings/);
   assert.equal(result.active, -1);
   client.restart(createChatGPTService(directory, api));
   assert.equal((await client.post('models')).status, 401);
@@ -304,7 +304,7 @@ test('keeps provider exceptions out of callback, status and inference responses'
   assert.equal((await client.callback(state)).status, 400);
   const before = await (await client.post('status')).json();
   assert.equal(before.active, -1);
-  assert.ok(before.notice);
+  assert.match(before.notice, /couldn’t verify.*start a new sign-in/);
   await signIn(client);
   api.editWithChatGPT.mock.mockImplementationOnce(fail);
   assert.equal((await client.post('edit', edit)).status, 502);

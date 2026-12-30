@@ -1,3 +1,4 @@
+import { workspaceErrors as problems } from './errors';
 import { createPortal } from 'react-dom';
 import { panelWidth, type Panel } from '../editor/sidebar';
 import { SidebarHandle } from '../editor/SidebarHandle';
@@ -29,8 +30,10 @@ import {
 import { localDocuments as store, type PageDocument } from '../library/storage';
 import { documentName } from '../library/documentName';
 import { moveDocument, restoreOrder } from '../library/order';
+import { moveToFolder, readFolders, type Folder } from '../library/folders';
 import {
   copyMdx,
+  documentFormat,
   documentVersion,
   download,
   makeDocument,
@@ -41,20 +44,17 @@ import {
 } from '../library/documents';
 import Page, { type PageProps } from '../editor/Page';
 import { Dropdown, useSidebarEntrance } from '../editor/Surfaces';
-import { readSettings, type Settings } from '../grading/document';
+import type { Settings } from '../grading/document';
+import { defaultSettings, readSettings } from '../library/settings';
 import { useRevisions } from '../remix/useRevisions';
 import { useDesktop } from '../remix/useDesktop';
 import { editor } from '../editor/messages.en-US';
-import { formatMessage } from '../editor/locale';
-import {
-  workspace,
-  problems,
-  dialogTitles,
-  rulePreview,
-} from './messages.en-US';
+import { libraryErrors } from '../library/errors';
+import { formatMessage, UserError, userMessage } from '../editor/locale';
+import { workspace, dialogTitles, rulePreview } from './messages.en-US';
 import type { Mode } from './Dialog';
 import { Library, OpeningWorkspace, Topbar } from './WorkspaceShell';
-import { DocumentList } from './DocumentList';
+import { DocumentTree } from './DocumentTree';
 import { scheduleSaveStatus, type SaveStatus } from './saveStatus';
 import { Connections } from './Connections';
 import {
@@ -62,22 +62,29 @@ import {
   GoogleDiscardDialog,
   GoogleFeedback,
   GoogleMenu,
-  GoogleTabs,
 } from './GoogleDocs';
 import { GoogleComments } from './GoogleComments';
 import { useGoogleDocs } from './useGoogleDocs';
-import { useGitHub } from './useGitHub';
+import { createIntegrations } from '../library/integrations';
+import { useDocumentLinks } from './useDocumentLinks';
+import { DocumentLinkDialog } from './DocumentLinkDialog';
 import { GitHubMark } from './BrandMarks';
+import { highlightCode } from './highlightCode';
 
 const Dialog = lazy(async () => ({
   default: (await import('./Dialog')).Dialog,
+}));
+const GitHubConnect = lazy(async () => ({
+  default: (await import('./GitHubDialog')).GitHubConnect,
+}));
+const GitHubDialog = lazy(async () => ({
+  default: (await import('./GitHubDialog')).GitHubDialog,
 }));
 
 const Frame = lazy(() => import('../remix/Frame'));
 const RulePreview = lazy(async () => ({
   default: (await import('./RulePreview')).RulePreview,
 }));
-const defaults: Settings = { target: 'NORMAL', disabled: [] };
 function preference<T>(name: string, fallback: T): T {
   try {
     return (
@@ -164,17 +171,30 @@ export function Workspace() {
   const doc = docs.find((d) => d.id === active);
   const [saves, setSaves] = useState(() => new Map<string, SaveState>());
   const [error, setError] = useState('');
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const initialFolders = useRef(folders);
+  useEffect(() => {
+    if (
+      folders !== initialFolders.current &&
+      !remember('document-folders', folders)
+    )
+      setError(problems.folders);
+  }, [folders]);
   const [copied, setCopied] = useState<{ id: string }>();
   useEffect(() => {
     if (!copied) return;
     const timeout = setTimeout(() => setCopied(undefined), 2000);
     return () => clearTimeout(timeout);
   }, [copied]);
-  const [dialog, setDialog] = useState<{ mode: Mode; id: string }>();
+  const [dialog, setDialog] = useState<{ mode: Mode | 'commit'; id: string }>();
+  const [integrations] = useState(createIntegrations);
   const dialogDoc = dialog && docs.find((d) => d.id === dialog.id);
-  const requestDelete = useCallback((id: string) => {
-    setDialog({ mode: 'delete', id });
-  }, []);
+  const requestDocument = useCallback(
+    (mode: 'delete' | 'rename', id: string) => {
+      setDialog({ mode, id });
+    },
+    []
+  );
   const [left, setLeft] = useState(
     () => !narrow() && preference('library', true)
   );
@@ -182,7 +202,7 @@ export function Workspace() {
     () => window.innerWidth >= 900 && preference('writing', true)
   );
   const [settings, setSettings] = useState<Settings>(
-    () => readSettings(preference('settings', null)) ?? defaults
+    () => readSettings(preference('settings', null)) ?? defaultSettings
   );
   const [theme, setTheme] = useState(
     () => document.documentElement.dataset.theme || 'light'
@@ -193,7 +213,7 @@ export function Workspace() {
   const tools = useRevisions(
     documentVersion,
     !doc || !!dialog,
-    (message) => fail(message ?? problems.editor),
+    setError,
     settings,
     changeSettings
   );
@@ -206,7 +226,8 @@ export function Workspace() {
       save ? 'save_rule' : 'discard_rule_preview',
       { previewId: draft.id }
     );
-    if ('error' in result) fail(result.error);
+    if ('error' in result && typeof result.error === 'string')
+      setError(result.error);
   }
   const chatgpt = useDesktop(tools.call);
   const [showNotice, setShowNotice] = useState(true);
@@ -232,16 +253,13 @@ export function Workspace() {
       tablet.removeEventListener('change', writingMode);
     };
   }, []);
-  function fail(e: unknown) {
-    setError(e instanceof Error ? e.message : String(e));
-  }
   async function copyAsMdx(page: PageDocument) {
     try {
       await copyMdx(page);
       setError((message) => (message === problems.copyMdx ? '' : message));
       setCopied({ id: page.id });
-    } catch {
-      fail(problems.copyMdx);
+    } catch (error) {
+      setError(userMessage(error, problems.copyMdx));
     }
   }
   const open = useCallback((id: string) => {
@@ -252,6 +270,7 @@ export function Workspace() {
     if (narrow()) setLeft(false);
   }, []);
   const google = useGoogleDocs(
+    integrations.googleDocs,
     () => {
       setJump(undefined);
       setDialog(undefined);
@@ -286,17 +305,24 @@ export function Workspace() {
         manualOrder.current = list.map((item) => item.id);
       }
       const first = list[0];
-      if (!first) throw Error(problems.starter);
+      if (!first) throw new UserError(problems.starter);
+      initialFolders.current = readFolders(
+        preference('document-folders', null),
+        list
+      );
+      setFolders(initialFolders.current);
       setDocs(list);
       const saved = preference('active', '');
       setActive(list.some((d) => d.id === saved) ? saved : first.id);
     }
-    load().catch(fail);
+    load().catch((e: unknown) => {
+      if (!canceled) setError(userMessage(e, libraryErrors.access));
+    });
     return () => {
       canceled = true;
     };
   }, []);
-  // Keep new and deleted documents in sync without writing on every keystroke.
+  // A first drop can change folders without changing the global file order.
   useEffect(() => {
     const order = manualOrder.current;
     if (
@@ -306,8 +332,9 @@ export function Workspace() {
     )
       return;
     manualOrder.current = docs.map((item) => item.id);
-    if (!remember('document-order', manualOrder.current)) fail(problems.order);
-  }, [docs]);
+    if (!remember('document-order', manualOrder.current))
+      setError(problems.order);
+  }, [docs, folders]);
   const reorder = useCallback(
     (id: string, to: number) => {
       manualOrder.current ??= [];
@@ -320,58 +347,92 @@ export function Workspace() {
   useEffect(() => {
     if (title) document.title = formatMessage(workspace.pageTitle, { title });
   }, [title]);
-  function setStatus(id: string, status: SaveStatus, write?: SaveState) {
-    const entry = { status };
-    setSaves((prev) => {
-      // A newer edit or deletion supersedes this write for this document.
-      if (write && prev.get(id) !== write) return prev;
-      const next = new Map(prev);
-      if (status === 'saved') next.delete(id);
-      else next.set(id, entry);
-      return next;
-    });
-    return entry;
-  }
-  function save(d: PageDocument) {
-    const write = setStatus(d.id, 'saving');
-    store
-      .save(d)
-      .then(() => setStatus(d.id, 'saved', write))
-      .catch((e) => {
-        fail(e);
-        setStatus(d.id, 'unsaved', write);
+  const setStatus = useCallback(
+    (id: string, status: SaveStatus, write?: SaveState) => {
+      const entry = { status };
+      setSaves((prev) => {
+        // A newer edit or deletion supersedes this write for this document.
+        if (write && prev.get(id) !== write) return prev;
+        const next = new Map(prev);
+        if (status === 'saved') next.delete(id);
+        else next.set(id, entry);
+        return next;
       });
-  }
-  function add(d: PageDocument) {
-    leaveGoogle(() => {
-      setDocs((prev) => [d, ...prev]);
-      open(d.id);
-      save(d);
-    });
-  }
-  const github = useGitHub(
-    docs,
-    visibleDoc,
-    !!file || google.busy || previewing || !!dialog,
-    open,
-    add
+      return entry;
+    },
+    []
   );
-  function update(change: Parameters<PageProps['onChange']>[0]) {
-    if (!doc) return;
+  const save = useCallback(
+    (d: PageDocument) => {
+      const write = setStatus(d.id, 'saving');
+      store
+        .save(d)
+        .then(() => setStatus(d.id, 'saved', write))
+        .catch((e) => {
+          setError(userMessage(e, problems.save));
+          setStatus(d.id, 'unsaved', write);
+        });
+    },
+    [setStatus]
+  );
+  const add = useCallback(
+    (d: PageDocument, path = '') => {
+      leaveGoogle(() => {
+        if (path) setFolders((prev) => moveToFolder(prev, d.id, path));
+        setDocs((prev) => [d, ...prev]);
+        open(d.id);
+        save(d);
+      });
+    },
+    [leaveGoogle, open, save]
+  );
+  const links = useDocumentLinks(
+    integrations,
+    docs,
+    doc,
+    google.busy || previewing || !!dialog,
+    open,
+    add,
+    google.opened
+  );
+  const github = links.active?.provider === 'github' ? links.active : undefined;
+  function update(
+    change: Partial<Pick<PageDocument, 'content' | 'title' | 'githubSource'>>,
+    target = doc
+  ) {
+    if (!target) return;
     const next = {
-      ...(latest.current?.id === doc.id ? latest.current : doc),
+      ...(latest.current?.id === target.id ? latest.current : target),
       ...change,
       updatedAt: Date.now(),
     };
-    latest.current = next;
-    setDocs((prev) => prev.map((d) => (d.id === doc.id ? next : d)));
+    if (target.id === active) latest.current = next;
+    setDocs((prev) => prev.map((d) => (d.id === target.id ? next : d)));
     save(next);
+  }
+  async function openLatest(content: PageDocument['content'], source: string) {
+    if (!doc) return;
+    const copy = makeDocument(
+      formatMessage(workspace.copyTitle, { title }),
+      doc.content
+    );
+    // Save a separate copy before replacing the linked draft.
+    await store.save(copy);
+    setDocs((prev) => [copy, ...prev]);
+    update({ content, githubSource: source });
+    reset((n) => n + 1);
+    setDialog(undefined);
   }
   async function remove(id: string) {
     const next = docs.find((d) => d.id !== id) ?? makeDocument();
     if (docs.length === 1) await store.save(next);
     await store.remove(id);
     setStatus(id, 'saved');
+    setFolders((prev) =>
+      prev.some((folder) => folder.files.includes(id))
+        ? moveToFolder(prev, id, '')
+        : prev
+    );
     setDocs((prev) => {
       const remaining = prev.filter((d) => d.id !== id);
       return remaining.length ? remaining : [next];
@@ -391,40 +452,55 @@ export function Workspace() {
     try {
       localStorage.setItem('gt-page-theme', next);
     } catch {
-      fail(problems.theme);
+      setError(problems.theme);
     }
   }
   function changeSettings({ target, disabled }: Settings) {
     const next = { target, disabled };
     setSettings(next);
-    if (!remember('settings', next)) fail(problems.rules);
+    if (!remember('settings', next)) setError(problems.rules);
   }
   const visibleBody = left ? visibleDoc?.content : undefined;
   const headings = useMemo(
     () => (visibleBody ? outline(visibleBody) : []),
     [visibleBody]
   );
-  const githubFeedback = github.loading ? (
-    <output className='warning'>
-      {formatMessage(workspace.openingGithub, { name: github.loading })}{' '}
-      <button type='button' onClick={github.cancel}>
-        {editor.cancel}
-      </button>
-    </output>
-  ) : github.error ? (
-    <div className='warning' role='alert'>
-      {github.error}{' '}
-      <button type='button' onClick={github.dismiss}>
-        {workspace.dismiss}
-      </button>
-    </div>
-  ) : null;
-  if (!doc || github.starting) {
+  const { prompt } = links;
+  const linkFeedback =
+    prompt?.kind === 'authorize' && prompt.provider === 'github' ? (
+      <Suspense fallback={null}>
+        <GitHubConnect
+          url={prompt.url}
+          opening={prompt.message}
+          access='private'
+          integration={integrations.github}
+          onConnected={prompt.proceed}
+          close={links.cancel}
+        />
+      </Suspense>
+    ) : prompt?.kind === 'prompt' ? (
+      <DocumentLinkDialog prompt={prompt} close={links.cancel} />
+    ) : links.loading ? (
+      <output className='warning'>
+        {links.loading}{' '}
+        <button type='button' onClick={links.cancel}>
+          {editor.cancel}
+        </button>
+      </output>
+    ) : links.error ? (
+      <div className='warning' role='alert'>
+        {links.error}{' '}
+        <button type='button' onClick={links.dismiss}>
+          {workspace.dismiss}
+        </button>
+      </div>
+    ) : null;
+  if (!doc || links.starting) {
     if (!error)
       return (
         <>
           <OpeningWorkspace safe={tools.safe} />
-          {githubFeedback}
+          {linkFeedback}
         </>
       );
     return (
@@ -433,9 +509,11 @@ export function Workspace() {
       </div>
     );
   }
+  const format = documentFormat(doc, github?.name);
   const current = google.page ?? doc;
   const pageProps: PageProps = {
     doc: current,
+    highlightCode,
     onChange: file
       ? ({ content }) => {
           if (content) {
@@ -468,12 +546,13 @@ export function Workspace() {
   };
   const previewProps: PageProps = {
     doc: previewDoc,
+    highlightCode,
     onChange: () => {},
     panel: panel && !narrow(),
     onPanel: () => {},
     writingWidth,
     onWritingWidth: () => {},
-    settings: defaults,
+    settings: defaultSettings,
     onSettings: () => {},
   };
   const key = current.id + ':' + generation;
@@ -498,6 +577,11 @@ export function Workspace() {
           if (!narrow()) remember('library', !left);
         }}
         onHistory={() => setDialog({ mode: 'history', id: doc.id })}
+        onCommit={
+          github && !previewing && !file
+            ? () => setDialog({ mode: 'commit', id: doc.id })
+            : undefined
+        }
         onWriting={() => togglePanel(google.comments || !panel)}
         writing={panel && !google.comments}
         previewing={previewing}
@@ -545,9 +629,7 @@ export function Workspace() {
               trigger={
                 <>
                   <span className='ellipsis'>{title}</span>
-                  {doc.content.attrs?.format === 'mdx' && (
-                    <small>{workspace.mdx}</small>
-                  )}
+                  {format && <small>{workspace[format]}</small>}
                   <ChevronDown size={14} />
                 </>
               }
@@ -559,10 +641,15 @@ export function Workspace() {
               <button
                 onClick={() =>
                   add(
-                    makeDocument(
-                      formatMessage(workspace.copyTitle, { title }),
-                      doc.content
-                    )
+                    {
+                      ...makeDocument(
+                        formatMessage(workspace.copyTitle, { title }),
+                        doc.content
+                      ),
+                      importFormat: format,
+                    },
+                    folders.find((folder) => folder.files.includes(doc.id))
+                      ?.path
                   )
                 }
               >
@@ -573,14 +660,10 @@ export function Workspace() {
                 <Upload />
                 {workspace.importDocument}
               </button>
-              {github.active && (
+              {github && (
                 <button
                   onClick={() =>
-                    window.open(
-                      github.active?.url,
-                      '_blank',
-                      'noopener,noreferrer'
-                    )
+                    window.open(github.url, '_blank', 'noopener,noreferrer')
                   }
                 >
                   <GitHubMark />
@@ -593,7 +676,9 @@ export function Workspace() {
               </button>
               <button
                 onClick={() =>
-                  download(doc, 'mdx').catch(() => fail(problems.download))
+                  download(doc, 'mdx').catch((error: unknown) =>
+                    setError(userMessage(error, problems.download))
+                  )
                 }
               >
                 <CodeBracketIcon />
@@ -601,7 +686,9 @@ export function Workspace() {
               </button>
               <button
                 onClick={() =>
-                  download(doc, 'md').catch(() => fail(problems.download))
+                  download(doc, 'md').catch((error: unknown) =>
+                    setError(userMessage(error, problems.download))
+                  )
                 }
               >
                 <DocumentTextIcon />
@@ -623,7 +710,10 @@ export function Workspace() {
                   {workspace.restore}
                 </button>
               )}
-              <button className='danger' onClick={() => requestDelete(doc.id)}>
+              <button
+                className='danger'
+                onClick={() => requestDocument('delete', doc.id)}
+              >
                 <Trash2 />
                 {editor.delete}
               </button>
@@ -638,7 +728,7 @@ export function Workspace() {
                 if (file)
                   readFile(file)
                     .then(add)
-                    .catch(() => fail(problems.import));
+                    .catch(() => setError(problems.import));
                 e.target.value = '';
               }}
             />
@@ -673,13 +763,16 @@ export function Workspace() {
                 desktop={chatgpt}
                 safe={tools.safe}
               />
-              <GoogleTabs google={google} />
-              <DocumentList
+              <DocumentTree
                 docs={docs}
                 active={file ? '' : active}
+                google={file ? google : undefined}
                 open={openLocal}
-                requestDelete={requestDelete}
+                add={add}
+                request={requestDocument}
                 reorder={reorder}
+                folders={folders}
+                saveFolders={setFolders}
               />
               {headings.length > 0 && (
                 <nav className='outline'>
@@ -715,7 +808,7 @@ export function Workspace() {
         {/* Keep the real editor mounted behind a preview so discarding a change
             preserves the cursor, scroll position and undo stack. */}
         <div className='real-page' hidden={previewing}>
-          {custom && !file ? (
+          {custom && !file && doc.githubAccess !== 'private' ? (
             <Suspense fallback={null}>
               <Frame
                 key={key + custom.id}
@@ -723,14 +816,14 @@ export function Workspace() {
                 theme={theme}
                 build={custom}
                 onReady={() => {}}
-                onError={fail}
+                onError={setError}
               />
             </Suspense>
           ) : (
             <Page
               key={key}
               {...pageProps}
-              onPasteUrl={github.onPasteUrl}
+              onPasteUrl={file ? undefined : links.onPasteUrl}
               renderStats={(stats) =>
                 !previewing && statsSlot && createPortal(stats, statsSlot)
               }
@@ -765,7 +858,19 @@ export function Workspace() {
           submit={google.discard}
         />
       )}
-      {dialog && dialogDoc && (
+      {dialog?.mode === 'commit' && github && (
+        <Suspense fallback={null}>
+          <GitHubDialog
+            doc={doc}
+            file={github}
+            integration={integrations.github}
+            close={() => setDialog(undefined)}
+            committed={(githubSource) => update({ githubSource })}
+            openLatest={openLatest}
+          />
+        </Suspense>
+      )}
+      {dialog && dialogDoc && dialog.mode !== 'commit' && (
         <Suspense fallback={null}>
           <Dialog
             mode={dialog.mode}
@@ -773,7 +878,7 @@ export function Workspace() {
             close={() => setDialog(undefined)}
             remove={() => remove(dialogDoc.id)}
             apply={(patch) => {
-              update(patch);
+              update(patch, dialogDoc);
               // Renaming a file leaves the editor's selection and undo history intact.
               if (patch.content) reset((n) => n + 1);
               setDialog(undefined);
@@ -783,14 +888,14 @@ export function Workspace() {
       )}
       {previewError && (
         <div className='warning' role='alert'>
-          {workspace.previewFailed} {previewError}{' '}
+          {previewError}{' '}
           <button onClick={tools.discard}>{workspace.discardPreview}</button>
         </div>
       )}
       {!warning &&
         !previewing &&
         !file &&
-        (githubFeedback ??
+        (linkFeedback ??
           (copied?.id === doc.id && (
             <output className='warning'>{workspace.copiedMdx}</output>
           )))}

@@ -1,4 +1,4 @@
-import { useRef, useState, type SyntheticEvent } from 'react';
+import { useRef, useState } from 'react';
 import {
   Bold,
   Italic,
@@ -14,33 +14,27 @@ import {
   ImagePlus,
   Minus,
   Plus,
-  Check,
-  Unlink,
 } from 'lucide-react';
 import { toggleMark, wrapIn, lift } from 'prosemirror-commands';
 import { wrapInList, liftListItem } from 'prosemirror-schema-list';
 import { redo, undo } from 'prosemirror-history';
-import {
-  TextSelection,
-  type Command,
-  type EditorState,
-} from 'prosemirror-state';
+import type { Command, EditorState } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import {
   isFontSize,
-  markdownUrl,
   maxFontSize,
   minFontSize,
-  safeUrl,
   schema,
   type MarkName,
   type NodeName,
 } from './schema';
-import { focusInput, Picker } from './Surfaces';
+import { Picker } from './Surfaces';
 import { EditorMenu } from './EditorMenu';
 import type { PasteUrl } from './clipboard';
-import { selectedLink } from './context';
-import { editor, toolbar } from './messages.en-US.ts';
+import { shortcut } from './context';
+import { linkSelection } from './links';
+import { editorErrors } from './errors.ts';
+import { toolbar } from './messages.en-US.ts';
 import { textStylePicker } from './textStyle';
 import { changeFontSize, selectedFontSize } from './fontSize';
 import { formatMessage } from './locale';
@@ -69,86 +63,44 @@ function active(state: EditorState | undefined, name: MarkName | NodeName) {
 export function Toolbar({
   view,
   onIssue,
+  onLink,
+  canCopy,
   onPasteUrl,
+  onMdx,
   linked,
 }: {
   view: EditorView;
   onIssue: (index: number) => void;
+  onLink: () => void;
+  canCopy: boolean;
   onPasteUrl?: PasteUrl;
+  onMdx: () => void;
   linked?: boolean;
 }) {
-  const { state } = view;
-  const [editLink, setEditLink] = useState(false);
-  const [url, setUrl] = useState('');
   const [error, setError] = useState('');
   const image = useRef<HTMLInputElement>(null);
   const open = () => {
     setError('');
-    const link = selectedLink(state.selection);
-    if (link) {
-      view.dispatch(
-        state.tr.setSelection(
-          TextSelection.create(state.doc, link.from, link.to)
-        )
-      );
-    }
-    setUrl(link?.href ?? '');
-    setEditLink(true);
+    onLink();
   };
-  function closeLink() {
-    setEditLink(false);
-    view.focus();
-  }
-  // Enter clicks the default button even in Preview, where the sandbox blocks
-  // form submission before the submit event can fire.
-  function applyLink(event: SyntheticEvent) {
-    event.preventDefault();
-    link();
-  }
-  function link(remove = false) {
-    const { selection, doc } = view.state;
-    const { from, to } = selection;
-    const address = url.trim();
-    const repositoryLink =
-      doc.attrs.format === 'mdx' &&
-      !safeUrl(address) &&
-      markdownUrl(address) &&
-      (address === selectedLink(selection)?.href ||
-        /^(?:[#/?]|\.{1,2}\/)|\.(?:mdx?|markdown)(?:[?#]|$)/i.test(address));
-    const href =
-      repositoryLink || safeUrl(address) ? address : 'https://' + address;
-    if (!remove && !repositoryLink) {
-      try {
-        const parsed = new URL(href);
-        if (!/^(https?:|mailto:)$/.test(parsed.protocol)) throw Error();
-      } catch {
-        setError(toolbar.invalidUrl);
-        return;
-      }
-    }
-    const tr = view.state.tr;
-    if (!remove && from === to) tr.insertText(address, from);
-    tr.removeMark(from, to, schema.marks.link);
-    if (!remove)
-      tr.addMark(
-        from,
-        to === from ? from + address.length : to,
-        schema.marks.link.create({ href })
-      );
-    view.dispatch(tr.scrollIntoView());
-    closeLink();
-  }
   function insertImage(file: File) {
     if (
       !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(
         file.type
-      ) ||
-      file.size > 8_000_000
+      )
     ) {
-      setError(toolbar.invalidImage);
+      setError(editorErrors.invalidImage);
       return;
     }
+    if (file.size > 8_000_000) {
+      setError(editorErrors.imageTooLarge);
+      return;
+    }
+    setError('');
     const reader = new FileReader();
+    reader.onerror = () => {
+      if (!view.isDestroyed) setError(editorErrors.readImage);
+    };
     reader.onload = () => {
       if (view.isDestroyed) return;
       view.dispatch(
@@ -169,6 +121,7 @@ export function Toolbar({
           view,
           linked,
           openLink: open,
+          onMdx,
           chooseImage: () => {
             view.focus();
             image.current?.click();
@@ -195,50 +148,10 @@ export function Toolbar({
         onPasteUrl={onPasteUrl}
         onIssue={onIssue}
         onLink={open}
-        onOpen={() => {
-          setEditLink(false);
-          setError('');
-        }}
+        canCopy={canCopy}
+        onOpen={() => setError('')}
         onError={setError}
       />
-      {editLink && (
-        <form
-          className='linkbar'
-          onKeyDownCapture={(e) => {
-            if (e.key === 'Enter' && e.repeat) e.preventDefault();
-            if (e.key === 'Escape' && !e.nativeEvent.isComposing) closeLink();
-          }}
-          onSubmit={applyLink}
-        >
-          <input
-            ref={focusInput}
-            placeholder={toolbar.pasteUrl}
-            value={url}
-            aria-label={toolbar.linkAddress}
-            onChange={(e) => setUrl(e.target.value)}
-          />
-          <button
-            type='submit'
-            aria-label={toolbar.applyLink}
-            disabled={!url.trim()}
-            onClick={applyLink}
-          >
-            <Check size={16} />
-          </button>
-          {!state.selection.empty && active(state, 'link') && (
-            <button
-              aria-label={editor.removeLink}
-              type='button'
-              onClick={() => link(true)}
-            >
-              <Unlink size={16} />
-            </button>
-          )}
-          <button type='button' onClick={closeLink}>
-            {editor.cancel}
-          </button>
-        </form>
-      )}
       {error && (
         <button
           type='button'
@@ -260,6 +173,7 @@ export function ToolbarControls({
     view: EditorView;
     linked?: boolean;
     openLink: () => void;
+    onMdx: () => void;
     chooseImage: () => void;
   };
 }) {
@@ -284,7 +198,9 @@ export function ToolbarControls({
         type='button'
         key={title}
         aria-label={title}
-        title={title}
+        title={
+          view && Icon === Link2 ? title + ' (' + shortcut('K') + ')' : title
+        }
         disabled={disabled}
         aria-pressed={isActive}
         onMouseDown={(e) => e.preventDefault()}
@@ -360,7 +276,8 @@ export function ToolbarControls({
           editor?.openLink();
           return true;
         },
-        active(state, 'link')
+        active(state, 'link'),
+        !state || !linkSelection(state.selection)
       )}
       {!linked && (
         <button
@@ -397,6 +314,16 @@ export function ToolbarControls({
             active(state, 'blockquote')
           )}
           {button(toolbar.inlineCode, CodeXml, 'code', active(state, 'code'))}
+          <button
+            type='button'
+            className='mdx-insert'
+            aria-label={toolbar.mdx}
+            title={toolbar.mdx}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={editor?.onMdx}
+          >
+            MDX
+          </button>
           {button(toolbar.divider, Minus, (state, dispatch) => {
             dispatch?.(
               state.tr

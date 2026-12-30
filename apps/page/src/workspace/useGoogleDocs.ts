@@ -1,3 +1,4 @@
+import { driveErrors } from './errors';
 import {
   useCallback,
   useEffect,
@@ -6,17 +7,14 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { googleErrorMessage } from '../library/errors';
 import { formatMessage } from '../editor/locale';
 import { commentTargets, type CommentSelection } from '../editor/linked';
 import { GoogleThreads, type CommentDraft } from '../library/googleThreads';
 import { googleCommentRange } from '../library/googleRange';
 import { watchGoogle } from '../library/googlePoll';
-import { GoogleClient } from '../library/googleClient';
-import {
-  canEdit,
-  GoogleSession,
-  localTabContent,
-} from '../library/googleSession';
+import type { Integrations } from '../library/integrations';
+import { canEdit, localTabContent } from '../library/googleSession';
 import { makeDocument } from '../library/documents';
 import { localDocuments, type PageDocument } from '../library/storage';
 import { drive } from './messages.en-US';
@@ -24,16 +22,12 @@ import { drive } from './messages.en-US';
 export type GoogleControls = ReturnType<typeof useGoogleDocs>;
 
 export function useGoogleDocs(
+  integration: Integrations['googleDocs'],
   onOpen: () => void,
   onCopy: (doc: PageDocument) => void,
   previewing: boolean
 ) {
-  // Keep the authorizing client and its document session together across
-  // renders and module reloads. A new client has no in-memory access token.
-  const [{ client, session }] = useState(() => {
-    const client = new GoogleClient();
-    return { client, session: new GoogleSession(client) };
-  });
+  const { client, session } = integration;
   const state = useSyncExternalStore(session.subscribe, session.snapshot);
   const { file } = state;
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -45,7 +39,7 @@ export function useGoogleDocs(
   const [anchor, setAnchor] = useState<{ id: string }>();
   const dirty = !!file?.draft;
   const id = file?.doc.id;
-  const connected = client.connected;
+  const connected = integration.connected;
   const discussion = useMemo(
     () =>
       new GoogleThreads(client, id ?? '', () => session.invalidateAnchors()),
@@ -72,7 +66,7 @@ export function useGoogleDocs(
   const keepReply = useCallback(() => {
     if (!unsent) return false;
     showComments(true);
-    setError(drive.unsent);
+    setError(driveErrors.unsent);
     return true;
   }, [unsent]);
   const withSaved = useCallback(
@@ -84,7 +78,7 @@ export function useGoogleDocs(
         return;
       }
       setSwitching(true);
-      void session.flush().then((saved) => {
+      void integration.save().then((saved) => {
         setSwitching(false);
         if (saved) proceed();
         else if (
@@ -92,10 +86,10 @@ export function useGoogleDocs(
           !session.snapshot().offline &&
           !session.snapshot().file?.conflict
         )
-          setError(drive.unsaved);
+          setError(driveErrors.unsaved);
       });
     },
-    [busy, confirmDiscard, session]
+    [busy, confirmDiscard, session, integration]
   );
 
   const leave = useCallback(
@@ -116,7 +110,7 @@ export function useGoogleDocs(
     if (!id || !connected || busy || confirmDiscard || previewing) return;
     const stop = session.autosave();
     function onHide() {
-      if (document.hidden) void session.flush();
+      if (document.hidden) void integration.save();
     }
     function resume() {
       if (session.snapshot().offline) void session.refresh(true);
@@ -128,7 +122,7 @@ export function useGoogleDocs(
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('online', resume);
     };
-  }, [session, id, connected, busy, confirmDiscard, previewing]);
+  }, [integration, session, id, connected, busy, confirmDiscard, previewing]);
 
   useEffect(() => {
     if (!id || pending || !connected) return;
@@ -169,46 +163,41 @@ export function useGoogleDocs(
         !event.repeat
       ) {
         setError('');
-        void session.flush();
+        void integration.save();
       }
     }
     document.addEventListener('keydown', keydown);
     return () => document.removeEventListener('keydown', keydown);
-  }, [session, id, previewing, busy, connected, confirmDiscard]);
+  }, [integration, id, previewing, busy, connected, confirmDiscard]);
 
   function run(action: () => Promise<void>) {
     setPending(true);
     setError('');
     action()
-      .catch((e: Error) => setError(e.message))
+      .catch((e: unknown) => setError(googleErrorMessage(e)))
       .finally(() => setPending(false));
   }
-  function prepare() {
-    if (client.configured)
-      void client.prepare().catch(() => {
-        // A click retries loading the SDK and reports any failure.
-      });
+  function opened() {
+    setAnchor(undefined);
+    showComments(false);
+    setError('');
+    onOpen();
   }
   function open() {
     if (keepReply()) return;
     withSaved(() =>
       run(async () => {
-        const selected = await client.pick();
-        if (selected && (await session.open(selected))) {
-          setAnchor(undefined);
-          showComments(false);
-          onOpen();
-        }
+        if (await integration.pick()) opened();
       })
     );
   }
   function reconnect() {
     run(async () => {
-      if (await client.connect()) await session.refresh(true);
+      if (await integration.connect()) await session.refresh(true);
     });
   }
   function disconnect() {
-    leave(() => run(() => client.disconnect()));
+    leave(() => run(integration.disconnect));
   }
   function copy() {
     if (!file?.metadata.canCopy || busy || keepReply()) return;
@@ -254,7 +243,7 @@ export function useGoogleDocs(
     setSelected(!!next);
   }
   function compose(draft?: CommentDraft) {
-    if (error === drive.unsent) setError('');
+    if (error === driveErrors.unsent) setError('');
     discussion.compose(draft);
   }
   function addComment() {
@@ -277,7 +266,7 @@ export function useGoogleDocs(
     const thread = await discussion.post(command);
     if (session.snapshot().file?.doc.id !== id) return;
     if (!thread) return;
-    if (error === drive.unsent) setError('');
+    if (error === driveErrors.unsent) setError('');
     if (command.kind === 'create') setAnchor({ id: thread });
     if (command.kind === 'delete' || command.kind === 'resolve')
       setAnchor(undefined);
@@ -286,10 +275,12 @@ export function useGoogleDocs(
   const message =
     error ||
     (file?.conflict
-      ? drive.changes
+      ? file.metadata.canCopy
+        ? driveErrors.changes
+        : driveErrors.changesRestricted
       : state.error ||
         state.offline ||
-        (dirty && !editable ? drive.unavailable : ''));
+        (dirty && !editable ? driveErrors.unavailable : ''));
   const page = file && {
     id: 'google:' + file.doc.id + ':' + file.tab.id,
     title: file.doc.title,
@@ -311,7 +302,8 @@ export function useGoogleDocs(
     confirmDiscard,
     setConfirmDiscard,
     discard,
-    prepare,
+    prepare: integration.prepare,
+    opened,
     open,
     select,
     leave,

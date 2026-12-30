@@ -6,6 +6,17 @@ import { paths, repository } from '../src/navigation.ts';
 const entry = new URL('../dist/server/server.js', import.meta.url);
 const { default: server } = await import(entry.href);
 
+test('live highlights and labels use the same qualified issue type', async () => {
+  const response: Response = await server.fetch(
+    new Request('https://docs.example/page/writing', {
+      headers: { accept: 'text/html' },
+    })
+  );
+  const html = await response.text();
+  assert.match(html, /<mark data-issue="english\.passive">was written<\/mark>/);
+  assert.match(html, /<span data-issue="english\.passive">Passive voice/);
+});
+
 test('each article footer links to its Markdown editor and a page-specific GitHub issue', async () => {
   for (const { path, file } of paths) {
     const response: Response = await server.fetch(

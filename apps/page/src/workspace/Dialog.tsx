@@ -8,7 +8,8 @@ import {
 } from '../library/storage';
 import { plaintext } from '../library/documents';
 import { documentName, suggestedName } from '../library/documentName';
-import { formatMessage, locale } from '../editor/locale';
+import { formatMessage, locale, userMessage } from '../editor/locale';
+import { libraryErrors } from '../library/errors';
 import { editor } from '../editor/messages.en-US';
 import { workspace, dialog, dialogTitles } from './messages.en-US';
 
@@ -32,8 +33,8 @@ export function Dialog({ mode, doc, close, remove, apply }: Props) {
   const [snapshots, setSnapshots] = useState<PageDocument[]>([]);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
-  function fail(e: Error) {
-    setError(e.message);
+  function fail(e: unknown) {
+    setError(userMessage(e, libraryErrors.access));
   }
   useEffect(() => {
     if (mode === 'history')

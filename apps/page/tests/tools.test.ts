@@ -191,7 +191,7 @@ test('isolates local callers and requires separate access for MCP and tab reques
   assert.equal(missing.status, 401);
   assert.equal(
     (await missing.json()).error,
-    'Connect from the gt.page Library.'
+    'This session doesn’t have access to the editor tools. Connect from the gt.page Library.'
   );
   for (const action of ['poll', 'end', 'result'])
     assert.equal(
@@ -231,7 +231,7 @@ test('wakes a waiting tab on initialize and forwards live tool calls only to the
   assert.deepEqual((await list.json()).result.tools, toolDefinitions);
 
   const pending = poll(a);
-  const args = { file: 'gt-grader.ts' };
+  const args = { file: 'grading/analyze.ts' };
   const request = call(a.token, 'abc', args);
   const status = await pending;
   const id = status.call.id;
@@ -320,7 +320,12 @@ test('long polls and unanswered calls time out, idle or expired credentials cann
   const request = call(a.token, 1);
   const status = await poll(a);
   t.mock.timers.tick(60_000);
-  assert.equal((await request).result.isError, true);
+  const timedOut = (await request).result;
+  assert.equal(timedOut.isError, true);
+  assert.match(
+    timedOut.content[0].text,
+    /didn’t respond in time.*Check the original tab/
+  );
   assert.equal((await result(a, status.call.id, {})).status, 409);
   for (let i = 0; i < 85; i++) {
     const heartbeat = manage('poll', a);

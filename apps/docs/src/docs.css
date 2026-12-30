@@ -879,26 +879,26 @@ td {
 [data-issue] {
   --color: #5195fc;
 }
-[data-issue='adverb'] {
+[data-issue='english.adverb'] {
   --color: #a271ed;
 }
-[data-issue='intensifier'],
-[data-issue='qualifier'] {
+[data-issue='english.intensifier'],
+[data-issue='english.qualifier'] {
   --color: #ed7eb3;
 }
-[data-issue='hard'] {
+[data-issue='difficulty.hard'] {
   --color: #f1ba39;
 }
-[data-issue='veryHard'],
-[data-issue='filler'] {
+[data-issue='difficulty.veryHard'],
+[data-issue='english.filler'] {
   --color: #ec6152;
 }
-[data-issue='complex'],
-[data-issue='weakVerbUse'] {
+[data-issue='english.complex'],
+[data-issue='english.weakVerbUse'] {
   --color: #48b3af;
 }
-[data-issue='hiddenAction'],
-[data-issue='negativeOrIndirect'] {
+[data-issue='english.hiddenAction'],
+[data-issue='english.negativeOrIndirect'] {
   --color: #f77e38;
 }
 mark {

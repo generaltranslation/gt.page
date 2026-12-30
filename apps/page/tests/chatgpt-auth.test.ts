@@ -254,8 +254,14 @@ test('does not renew a revoked grant or switch to another account during refresh
   assert.equal(requests.length, 1);
   await assert.rejects(refreshLogin(creds), /plan access/);
   await assert.rejects(refreshLogin(creds), /identity/);
-  await assert.rejects(refreshLogin(creds), /token exchange failed/);
-  await assert.rejects(refreshLogin(creds), /Invalid ChatGPT token response/);
+  await assert.rejects(
+    refreshLogin(creds),
+    /didn’t accept the request for a sign-in token.*Start a new sign-in/
+  );
+  await assert.rejects(
+    refreshLogin(creds),
+    /couldn’t read the sign-in token.*Sign in to ChatGPT again/
+  );
 });
 
 test('retries transient revocation failures and reports unconfirmed revocation', async (t) => {

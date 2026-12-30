@@ -1,3 +1,5 @@
+import { userMessage } from '../editor/locale.ts';
+import { chatAuthErrors, chatErrors } from './errors.ts';
 import {
   headers,
   json,
@@ -51,11 +53,11 @@ type Session = {
 function finishTab(connected: boolean) {
   const nonce = randomBytes(18).toString('base64');
   const message = connected
-    ? 'Connected to ChatGPT.'
-    : 'Sign-in did not finish.';
+    ? 'Connected to ChatGPT. Close this tab and return to gt.page.'
+    : chatAuthErrors.interrupted;
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8"><title>gt.page</title>
-    <p>${message} Close this tab and return to gt.page.</p>
+    <p>${message.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</p>
     <script nonce="${nonce}">history.replaceState(null, "", location.pathname); window.close()</script></html>`,
     {
       headers: {
@@ -108,10 +110,7 @@ export function createChatGPTService(
   return async function handle(request: Request) {
     const url = new URL(request.url);
     if (!isLoopback(request, url)) {
-      return error(
-        'ChatGPT sign-in is available in the local gt.page app at 127.0.0.1.',
-        403
-      );
+      return error(chatErrors.local, 403);
     }
     const callback =
       request.method === 'GET' && url.pathname === '/auth/callback';
@@ -119,11 +118,11 @@ export function createChatGPTService(
       !callback &&
       (url.pathname !== '/auth/chatgpt' || !fromApp(request, url))
     )
-      return error('Open Customize in gt.page to continue.', 403);
+      return error(chatErrors.local, 403);
     const input = callback
       ? undefined
       : await body(request).catch(() => undefined);
-    if (!callback && !input) return error('Invalid or oversized request.');
+    if (!callback && !input) return error(chatErrors.request);
     const name = 'gt-page-chatgpt-' + url.port;
     const cookie = request.headers
       .get('cookie')
@@ -155,8 +154,7 @@ export function createChatGPTService(
         sessions.set(existing, session);
       }
       if (!session) {
-        if (input?.action !== 'status')
-          return error('Open Customize again to start a new session.', 401);
+        if (input?.action !== 'status') return error(chatErrors.session, 401);
         const secret = randomBytes(32).toString('hex');
         session = {
           profile: { hostId: 'urn:uuid:' + randomUUID(), accounts: [] },
@@ -186,21 +184,20 @@ export function createChatGPTService(
       }
       if (session.login && now >= session.login.expiresAt) {
         session.login = undefined;
-        session.notice = 'Sign-in expired. Please try again.';
+        session.notice = chatAuthErrors.expired;
       }
       if (callback) {
         const pending = session.login;
         if (!pending || pending.state !== url.searchParams.get('state'))
-          return error(
-            'This sign-in link has expired. Return to gt.page to try again.'
-          );
+          return error(chatAuthErrors.expired);
         session.login = undefined;
         session.connecting = true;
         try {
           const next = await api.finishLogin(pending, url.searchParams);
           const { clientId, subject, email } = next;
           const known = profile.accounts.find((a) => a.clientId === clientId);
-          if (known && known.subject !== subject) throw Error();
+          if (known && known.subject !== subject)
+            throw new ChatGPTLoginError(chatAuthErrors.identity);
           if (!known) profile.accounts.push({ clientId, subject, email });
           profile.active = next;
           save();
@@ -209,14 +206,14 @@ export function createChatGPTService(
           session.notice =
             e instanceof ChatGPTLoginError
               ? e.message
-              : 'Could not verify sign-in. Please try again.';
+              : chatAuthErrors.verification;
         } finally {
           session.connecting = false;
         }
         return finishTab(!!profile.active);
       }
       if (input?.action === 'status') return status(session);
-      if (session.connecting) return error('Sign-in is in progress.', 409);
+      if (session.connecting) return error(chatAuthErrors.pending, 409);
       if (input?.action === 'login' && !profile.active) {
         const index = input.account;
         if (
@@ -225,7 +222,7 @@ export function createChatGPTService(
             !Number.isInteger(index) ||
             !profile.accounts[index])
         )
-          return error('Choose a ChatGPT account.');
+          return error(chatAuthErrors.account);
         const account = profile.accounts[index];
         save();
         session.notice = undefined;
@@ -238,22 +235,20 @@ export function createChatGPTService(
       }
       // Another tab may have changed accounts since this chat was opened.
       if (profile.active && input?.account !== activeAccount(profile))
-        return error('The ChatGPT account changed. Reopen Customize.', 409);
+        return error(chatAuthErrors.changed, 409);
       if (input?.action === 'cancel') {
         session.login = undefined;
         session.working?.abort();
         return status(session);
       }
-      if (!profile.active)
-        return error('Connect your ChatGPT account first.', 401);
+      if (!profile.active) return error(chatAuthErrors.disconnected, 401);
       if (input?.action === 'logout') {
         session.working?.abort();
         const previous = profile.active;
         profile.active = undefined;
         save();
         if (!(await api.revokeLogin(previous)))
-          session.notice =
-            'Signed out here. Confirm disconnection in ChatGPT settings.';
+          session.notice = chatAuthErrors.revoke;
         return status(session);
       }
       if (input?.action === 'welcome') {
@@ -262,9 +257,8 @@ export function createChatGPTService(
         return status(session);
       }
       if (input?.action !== 'models' && input?.action !== 'edit')
-        return error('Unknown action.');
-      if (session.working)
-        return error('A request is already in progress.', 409);
+        return error(chatErrors.action);
+      if (session.working) return error(chatErrors.pending, 409);
       const controller = new AbortController();
       session.working = controller;
       const signal = AbortSignal.any([
@@ -276,7 +270,8 @@ export function createChatGPTService(
         const active = profile.active;
         if (active.expiresAt <= Date.now() + 60000) {
           const renewed = await api.refreshLogin(active);
-          if (profile.active !== active) return error('Signed out.', 401);
+          if (profile.active !== active)
+            return error(chatAuthErrors.disconnected, 401);
           profile.active = renewed;
           save();
         }
@@ -290,17 +285,18 @@ export function createChatGPTService(
         session.working = undefined;
       }
     } catch (e) {
-      if (e instanceof ChatGPTError) return error(e.message, e.status);
-      if (e instanceof ChatGPTLoginError) return error(e.message, 401);
       if (
         e instanceof Error &&
         (e.name === 'AbortError' || e.name === 'TimeoutError')
       )
-        return error('Request stopped. Try again.', 408);
-      return error(
-        'Could not complete the ChatGPT request. Try again or reconnect.',
-        502
-      );
+        return error(chatErrors.stopped, 408);
+      const status =
+        e instanceof ChatGPTError
+          ? e.status
+          : e instanceof ChatGPTLoginError
+            ? 401
+            : 502;
+      return error(userMessage(e, chatErrors.failed), status);
     }
   };
 }

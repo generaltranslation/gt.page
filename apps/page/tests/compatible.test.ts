@@ -45,7 +45,7 @@ test('compatible API URLs preserve gateway paths and limit HTTP to loopback', ()
   ])
     assert.throws(
       () => compatibleEndpoint(url),
-      /^Error: Enter an HTTPS API base URL/
+      /^Error: gt.page can’t use this API address\. Enter an HTTPS API base URL/
     );
 });
 

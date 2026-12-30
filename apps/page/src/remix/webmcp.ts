@@ -1,3 +1,4 @@
+import { desktopErrors } from './errors.ts';
 import { toolDefinitions, type ToolCall } from './toolDefinitions.ts';
 
 type Tool = (typeof toolDefinitions)[number] & {
@@ -53,7 +54,7 @@ export function registerTools(
           ...definition,
           execute: async (args) =>
             signal.aborted
-              ? { error: 'Page closed.' }
+              ? { error: desktopErrors.closed }
               : call(definition.name, args ?? {}, signal),
         },
         { signal }

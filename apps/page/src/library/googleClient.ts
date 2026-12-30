@@ -1,4 +1,5 @@
-import { googleErrors } from './messages.en-US.ts';
+import { UserError } from '../editor/locale.ts';
+import { googleErrors } from './errors.ts';
 
 const scope = 'https://www.googleapis.com/auth/drive.file';
 const mime = 'application/vnd.google-apps.document';
@@ -6,7 +7,7 @@ const docs = 'https://docs.googleapis.com/v1/documents/';
 const drive = 'https://www.googleapis.com/drive/v3/files/';
 
 export type GoogleErrorCode = keyof typeof googleErrors;
-export class GoogleError extends Error {
+export class GoogleError extends UserError {
   readonly code: GoogleErrorCode;
   constructor(code: GoogleErrorCode) {
     super(googleErrors[code]);
@@ -83,10 +84,17 @@ const sdk = globalThis as typeof globalThis & {
 function fromCallback<T>(
   code: GoogleErrorCode,
   start: (done: (value: T) => void, fail: () => void) => void,
-  timeout = 15000
+  timeout = 15000,
+  signal?: AbortSignal
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
+  let cancel: (() => void) | undefined;
   return new Promise<T>((resolve, reject) => {
+    if (signal) {
+      signal.throwIfAborted();
+      cancel = () => reject(signal.reason);
+      signal.addEventListener('abort', cancel, { once: true });
+    }
     const fail = () => reject(new GoogleError(code));
     timer = setTimeout(fail, timeout);
     try {
@@ -94,7 +102,10 @@ function fromCallback<T>(
     } catch {
       fail();
     }
-  }).finally(() => clearTimeout(timer));
+  }).finally(() => {
+    clearTimeout(timer);
+    if (cancel) signal?.removeEventListener('abort', cancel);
+  });
 }
 
 async function script(src: string) {
@@ -254,7 +265,8 @@ export class GoogleClient {
     await this.#loading;
   }
 
-  async connect(): Promise<boolean> {
+  async connect(signal?: AbortSignal): Promise<boolean> {
+    signal?.throwIfAborted();
     if (this.connected) return true;
     if (!this.configured) throw new GoogleError('setup');
     const attempt = ++this.#generation;
@@ -262,6 +274,7 @@ export class GoogleClient {
     if (!sdk.google?.accounts?.oauth2) await this.prepare();
     const oauth = sdk.google?.accounts?.oauth2;
     if (!oauth) throw new GoogleError('load');
+    signal?.throwIfAborted();
     if (attempt !== this.#generation) throw new GoogleError('auth');
     const session = await fromCallback<Session | undefined>(
       'auth',
@@ -293,8 +306,10 @@ export class GoogleClient {
         });
         client.requestAccessToken();
       },
-      180000
+      180000,
+      signal
     );
+    signal?.throwIfAborted();
     if (attempt !== this.#generation) throw new GoogleError('auth');
     this.#token = session;
     return !!session;
@@ -319,10 +334,11 @@ export class GoogleClient {
     return this.#token;
   }
 
-  async pick(): Promise<string | undefined> {
-    if (!(await this.connect())) return;
+  async pick(signal?: AbortSignal): Promise<string | undefined> {
+    if (!(await this.connect(signal))) return;
     const token = this.#session();
     const api = await loadPicker();
+    signal?.throwIfAborted();
     if (token !== this.#session()) throw new GoogleError('expired');
     const { appId, apiKey } = this.#settings;
     const result = await new Promise<PickerResponse>((resolve, reject) => {
@@ -339,10 +355,16 @@ export class GoogleClient {
               data.action !== api.Action.ERROR
             )
               return;
+            signal?.removeEventListener('abort', cancel);
             resolve(data);
             picker.dispose();
           })
           .build();
+        function cancel() {
+          picker.dispose();
+          reject(signal?.reason);
+        }
+        signal?.addEventListener('abort', cancel, { once: true });
         picker.setVisible(true);
       } catch {
         reject(new GoogleError('load'));

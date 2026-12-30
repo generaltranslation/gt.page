@@ -102,7 +102,7 @@ textarea:focus-visible {
 svg {
   flex-shrink: 0;
 }
-input:not([type='file'], [type='checkbox']),
+input:not([type='file'], [type='checkbox'], [type='range']),
 select,
 textarea {
   background: var(--bg);
@@ -164,6 +164,10 @@ select {
   height: 30px;
   border-radius: 5px;
 }
+.toolbar .mdx-insert {
+  font: 550 12px/1 var(--mono);
+  padding-inline: 5px;
+}
 .toolbar i {
   height: 16px;
   width: 1px;
@@ -202,11 +206,10 @@ select {
   outline: 2px solid var(--blue);
   outline-offset: -1px;
 }
-.linkbar,
 .inline-error {
   position: absolute;
   z-index: 5;
-  top: 44px;
+  top: 52px;
   left: 50%;
   translate: -50%;
   display: flex;
@@ -218,13 +221,73 @@ select {
   border-radius: 9px;
   box-shadow: 0 6px 24px #0001;
   max-width: 96%;
+  color: #b95140;
 }
-.linkbar input {
+.linkbar {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  padding: 5px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow:
+    0 8px 30px #0001,
+    0 1px 5px #0001;
+}
+.linkbar:popover-open,
+.link-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.linkbar > :is(a, span) {
+  margin: 0 7px;
+  max-width: 260px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--blue);
+  text-underline-offset: 3px;
+}
+.linkbar > button {
+  color: var(--muted);
+}
+.linkbar > button:hover {
+  color: var(--ink);
+}
+.linkbar form {
+  display: grid;
+  gap: 12px;
+  width: 330px;
+  min-width: 0;
+  padding: 9px;
+}
+.linkbar label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
   min-width: 0;
 }
-.inline-error {
-  top: 105px;
+.linkbar input {
+  font-size: 14px;
+  color: var(--ink);
+  min-width: 0;
+  width: 100%;
+}
+.linkbar [role='alert'] {
   color: #b95140;
+}
+.link-actions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+.link-actions button:has(svg) {
+  margin-right: auto;
 }
 .scroll-page {
   overflow: auto;
@@ -305,6 +368,7 @@ select {
 }
 .ProseMirror a {
   color: var(--blue);
+  text-decoration: underline;
   text-underline-offset: 3px;
 }
 .ProseMirror blockquote {
@@ -322,17 +386,27 @@ select {
 .ProseMirror li p {
   margin: 0.2em 0;
 }
-.ProseMirror code {
+.ProseMirror :not(pre) > code {
   font: 0.88em/1.7 var(--mono);
   background: var(--hover);
   border-radius: 4px;
   padding: 0.08em 0.25em;
 }
 .ProseMirror pre {
-  background: var(--hover);
+  font: 13px/1.7 var(--mono);
+  color: light-dark(#24292e, #e1e4e8);
+  background: light-dark(#fff, #09090b);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 14px 16px;
   white-space: pre-wrap;
-  border-radius: 5px;
-  padding: 12px;
+  tab-size: 2;
+}
+.ProseMirror pre > code {
+  font: inherit;
+}
+.ProseMirror pre .code-token {
+  color: var(--token);
 }
 .ProseMirror hr {
   height: 1px;
@@ -360,29 +434,29 @@ select {
 .ProseMirror-hideselection *::selection {
   background: transparent;
 }
-.gt-hard {
+.gt-difficulty\.hard {
   --mark: #f1ba39;
 }
-.gt-veryHard,
-.gt-filler {
+.gt-difficulty\.veryHard,
+.gt-english\.filler {
   --mark: #ec6152;
 }
-.gt-passive {
+.gt-english\.passive {
   --mark: #5195fc;
 }
-.gt-adverb {
+.gt-english\.adverb {
   --mark: #a271ed;
 }
-.gt-complex,
-.gt-weakVerbUse {
+.gt-english\.complex,
+.gt-english\.weakVerbUse {
   --mark: #48b3af;
 }
-.gt-intensifier,
-.gt-qualifier {
+.gt-english\.intensifier,
+.gt-english\.qualifier {
   --mark: #ed7eb3;
 }
-.gt-hiddenAction,
-.gt-negativeOrIndirect {
+.gt-english\.hiddenAction,
+.gt-english\.negativeOrIndirect {
   --mark: #f77e38;
 }
 .gt-issue {
@@ -390,12 +464,16 @@ select {
   background-color: var(--highlight);
   border-bottom: 1.5px solid var(--mark);
 }
-.gt-issue.gt-hard,
-.gt-issue.gt-veryHard {
+.gt-issue.gt-difficulty\.hard,
+.gt-issue.gt-difficulty\.veryHard {
   --highlight: color-mix(in srgb, var(--mark) 15%, transparent);
   border-color: color-mix(in srgb, var(--mark) 63%, transparent);
 }
-.gt-issue:is(.gt-adverb, .gt-passive, .gt-intensifier) {
+.gt-issue:is(
+  .gt-english\.adverb,
+  .gt-english\.passive,
+  .gt-english\.intensifier
+) {
   --highlight: color-mix(in srgb, var(--mark) 24%, var(--bg));
   border-color: var(--mark);
 }
@@ -683,6 +761,118 @@ select {
 .manage button {
   color: var(--muted);
   font-weight: 430;
+}
+.difficulty-presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.difficulty-presets button {
+  font-size: 13px;
+  padding-inline: 3px;
+  border-radius: 5px;
+}
+.difficulty-slider {
+  /* Reserve space for both thumbs even when their grades are adjacent. */
+  --thumb: 16px;
+  --step: calc((100cqi - 2 * var(--thumb)) / (var(--grades) - 2));
+  --start: calc((var(--hard) - 1) * var(--step));
+  --end: calc((var(--grades) - var(--very-hard)) * var(--step));
+  container-type: inline-size;
+  position: relative;
+  height: 36px;
+  margin: 6px 0 2px;
+}
+.difficulty-slider::before,
+.difficulty-slider span {
+  content: '';
+  position: absolute;
+  inset: 16px 0;
+  border-radius: 4px;
+  background: var(--mark, var(--line));
+}
+.difficulty-slider span.gt-difficulty\.hard {
+  left: var(--start);
+}
+.difficulty-slider span.gt-difficulty\.veryHard {
+  left: calc(100% - var(--end) - var(--thumb));
+}
+.difficulty-slider input {
+  position: absolute;
+  top: 0;
+  margin: 0;
+  height: 100%;
+  appearance: none;
+  cursor: pointer;
+  touch-action: pan-y;
+  --ring: 0 0 0 1px #0002, 0 1px 3px #0002;
+}
+.difficulty-slider input.gt-difficulty\.hard {
+  left: 0;
+  width: calc(100% - var(--end) - var(--thumb));
+}
+.difficulty-slider input.gt-difficulty\.veryHard {
+  right: 0;
+  width: calc(100% - var(--start) - var(--thumb));
+  /* Route a press on the shared track to the nearest thumb. */
+  clip-path: inset(-5px -5px -5px calc((100% - var(--end) - var(--thumb)) / 2));
+}
+.difficulty-slider input:focus-visible {
+  outline: none;
+  --ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--blue);
+}
+.difficulty-slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 3px solid var(--mark);
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: var(--ring);
+  cursor: grab;
+}
+.difficulty-slider input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 3px solid var(--mark);
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: var(--ring);
+  cursor: grab;
+}
+.sentence-difficulty label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.sentence-difficulty label + label {
+  margin-top: 6px;
+}
+.sentence-difficulty label span:last-child {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+@media (forced-colors: active) {
+  .difficulty-presets button[aria-pressed='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .difficulty-slider::before {
+    background: ButtonText;
+  }
+  .difficulty-slider span {
+    display: none;
+  }
+  .difficulty-slider input:focus-visible {
+    outline: 2px solid Highlight;
+  }
 }
 .rule-toggle {
   margin: 0 -6px;

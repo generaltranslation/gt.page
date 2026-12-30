@@ -1,5 +1,5 @@
-import { formatMessage } from '../editor/locale.ts';
-import { changeErrors } from './messages.en-US.ts';
+import { formatMessage, UserError } from '../editor/locale.ts';
+import { changeErrors } from './errors.ts';
 import type { Sources } from './compiler';
 
 const sourceFile = /^(?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.(?:tsx?|css)$/;
@@ -17,7 +17,7 @@ Return only a JSON object in this format, either as a file named changes.json or
 
 Use the filenames below. Edits apply in order. Match whitespace exactly and escape newlines and quotes for JSON. Use an empty "before" only to create a new file. Keep edits small.
 
-Page.tsx is the entry point. Preserve its default export, PageProps and the document schema. Use page.css for styling. Use existing imports and local TypeScript modules. The editor runs in a browser sandbox without new dependencies, network or storage access. For writing checks see grading/analyze.ts, checks.ts and page.css. Keep UTF-16 offsets into the original text. The gt-grader import resolves to gt-grader.ts.
+Page.tsx is the entry point. Preserve its default export, PageProps and the document schema. Use page.css for styling. Use existing imports and local TypeScript modules. The editor runs in a browser sandbox without new dependencies, network or storage access. For writing checks see grading/checks.ts and page.css. Keep UTF-16 offsets into the original text. Configure plugins and scoring in grading/analyze.ts using the public gt-grader and gt-grader/plugins imports.
 
 ${files.join('\n\n')}`;
 }
@@ -26,18 +26,18 @@ export const maxChangeBytes = 512 * 1024;
 
 export function applyChanges(text: string, sources: Sources): Sources {
   if (new TextEncoder().encode(text).length > maxChangeBytes) {
-    throw Error(changeErrors.tooLarge);
+    throw new UserError(changeErrors.tooLarge);
   }
   const body = text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
   let data;
   try {
     data = JSON.parse(body);
   } catch {
-    throw Error(changeErrors.invalidJSON);
+    throw new UserError(changeErrors.invalidJSON);
   }
   const edits = data?.edits;
   if (!Array.isArray(edits) || !edits.length || edits.length > 64)
-    throw Error(changeErrors.invalidCount);
+    throw new UserError(changeErrors.invalidCount);
 
   const next = { ...sources };
   for (const edit of edits) {
@@ -49,18 +49,18 @@ export function applyChanges(text: string, sources: Sources): Sources {
       typeof before !== 'string' ||
       typeof after !== 'string'
     ) {
-      throw Error(changeErrors.invalidEdit);
+      throw new UserError(changeErrors.invalidEdit);
     }
     const source = Object.hasOwn(next, file) ? next[file] : undefined;
     if (source === undefined) {
       if (before || !after)
-        throw Error(formatMessage(changeErrors.missingFile, { file }));
+        throw new UserError(formatMessage(changeErrors.missingFile, { file }));
       next[file] = after;
       continue;
     }
     const start = source.indexOf(before);
     if (!before || start < 0 || start !== source.lastIndexOf(before)) {
-      throw Error(formatMessage(changeErrors.unmatched, { file }));
+      throw new UserError(formatMessage(changeErrors.unmatched, { file }));
     }
     next[file] =
       source.slice(0, start) + after + source.slice(start + before.length);

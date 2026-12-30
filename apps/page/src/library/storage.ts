@@ -1,4 +1,5 @@
-import { libraryErrors } from './messages.en-US.ts';
+import { UserError } from '../editor/locale.ts';
+import { libraryErrors } from './errors.ts';
 import type { DocumentContent } from '../editor/schema';
 import { type documentVersion, readDocument } from './documents.ts';
 
@@ -6,7 +7,15 @@ export type StoredDocument = {
   formatVersion?: number;
   id: string;
   title?: string;
+  importFormat?: 'md' | 'mdx' | 'txt';
+  markdownUrl?: string;
   githubUrl?: string;
+  // A draft read through the authenticated API needs private access again
+  // when reconnecting to commit. Never persist the credential.
+  githubAccess?: 'private';
+  // Exact source at import or last commit. The editor's JSON can normalize
+  // whitespace and Markdown syntax, so it isn't a safe conflict check.
+  githubSource?: string;
   content: DocumentContent;
   createdAt: number;
   updatedAt: number;
@@ -68,7 +77,7 @@ async function run<T>(
   } catch (cause) {
     const full =
       cause instanceof DOMException && cause.name === 'QuotaExceededError';
-    throw new Error(full ? libraryErrors.quota : libraryErrors.access, {
+    throw new UserError(full ? libraryErrors.quota : libraryErrors.access, {
       cause,
     });
   }

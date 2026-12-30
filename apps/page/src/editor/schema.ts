@@ -1,6 +1,7 @@
 import {
   Schema,
   DOMSerializer,
+  type NodeSpec,
   type MarkSpec,
   type Node as DocNode,
 } from 'prosemirror-model';
@@ -10,7 +11,8 @@ import {
   type nodes as basicNodes,
 } from 'prosemirror-schema-basic';
 import { addListNodes } from 'prosemirror-schema-list';
-import { editor } from './messages.en-US.ts';
+import { editorErrors } from './errors.ts';
+import { formatMessage } from './locale.ts';
 
 export type PageDetail = { label: string; text: string; header: boolean };
 export type DocumentContent = {
@@ -98,6 +100,49 @@ function annotation(name: string): MarkSpec {
 const sourceAttrs = { html: { default: false, validate: 'boolean' } };
 const sourceDOM = (el: HTMLElement) => ({ html: el.dataset.mdx === 'html' });
 
+// Imported names and attributes are source text, never DOM instructions.
+// Fixed elements and data attributes also preserve JSX on internal copies.
+function jsxElement(inline: boolean): NodeSpec {
+  const tag = inline ? 'span' : 'div';
+  return {
+    inline,
+    group: inline ? 'inline' : 'block',
+    content: inline ? 'inline*' : 'block*',
+    defining: true,
+    isolating: true,
+    attrs: {
+      name: { validate: 'string' },
+      open: { validate: 'string' },
+      close: { validate: 'string' },
+      compact: { default: false, validate: 'boolean' },
+      indented: { default: false, validate: 'boolean' },
+    },
+    parseDOM: [
+      {
+        tag: tag + '[data-jsx][data-open][data-close]',
+        getAttrs: ({ dataset }) => ({
+          name: dataset.jsx,
+          open: dataset.open,
+          close: dataset.close,
+          compact: dataset.compact !== undefined,
+          indented: dataset.indented !== undefined,
+        }),
+      },
+    ],
+    toDOM: ({ attrs }) => [
+      tag,
+      {
+        'data-jsx': attrs.name,
+        'data-open': attrs.open,
+        'data-close': attrs.close,
+        'data-compact': attrs.compact ? '' : null,
+        'data-indented': attrs.indented ? '' : null,
+      },
+      0,
+    ],
+  };
+}
+
 const nodes = addListNodes(basic.spec.nodes, 'paragraph block*', 'block')
   // Keep the format in the undoable document, including snapshots and copies.
   .update('doc', {
@@ -107,7 +152,7 @@ const nodes = addListNodes(basic.spec.nodes, 'paragraph block*', 'block')
         default: 'page',
         validate(value: unknown) {
           if (value !== 'page' && value !== 'mdx')
-            throw new RangeError(editor.invalidFormat);
+            throw new RangeError(editorErrors.invalidFormat);
         },
       },
     },
@@ -128,6 +173,8 @@ const nodes = addListNodes(basic.spec.nodes, 'paragraph block*', 'block')
       ['code', 0],
     ],
   })
+  .addToEnd('mdx_component', jsxElement(false))
+  .addToEnd('mdx_span', jsxElement(true))
   // Preserve constructs outside the rich text schema as editable, inert source.
   .addToEnd('mdx_block', {
     ...basic.spec.nodes.get('code_block'),
@@ -211,7 +258,7 @@ const nodes = addListNodes(basic.spec.nodes, 'paragraph block*', 'block')
         default: 1,
         validate(level: number) {
           if (!Number.isInteger(level) || level < 1 || level > 6)
-            throw new RangeError(editor.invalidHeading);
+            throw new RangeError(editorErrors.invalidHeading);
         },
       },
     },
@@ -253,7 +300,13 @@ const marks = basic.spec.marks
     attrs: {
       pt: {
         validate(value: unknown) {
-          if (!isFontSize(value)) throw new RangeError(editor.invalidFontSize);
+          if (!isFontSize(value))
+            throw new RangeError(
+              formatMessage(editorErrors.invalidFontSize, {
+                min: minFontSize,
+                max: maxFontSize,
+              })
+            );
         },
       },
     },
@@ -303,6 +356,8 @@ const marks = basic.spec.marks
 export type NodeName =
   | keyof typeof basicNodes
   | 'mdx_block'
+  | 'mdx_component'
+  | 'mdx_span'
   | 'title'
   | 'bullet_list'
   | 'ordered_list'

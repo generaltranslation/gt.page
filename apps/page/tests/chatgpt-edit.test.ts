@@ -13,12 +13,12 @@ const request: EditRequest = {
   model: 'test-model',
   history: [
     { role: 'user', text: 'Which checks run?' },
-    { role: 'assistant', text: 'The checks in gt-grader.ts.' },
+    { role: 'assistant', text: 'The checks in grading/analyze.ts.' },
   ],
   prompt: 'Add a new check',
   sources: {
     'Page.tsx': 'export default function Page() {}',
-    'gt-grader.ts': 'export function grade() { return 1 }',
+    'grading/analyze.ts': 'export function grade() { return 1 }',
   },
 };
 
@@ -65,7 +65,7 @@ test('lists only selectable ChatGPT models in server order', async (t) => {
 test('sends editor source and history, applies literal edits and whole files after split SSE chunks', async (t) => {
   const reply = 'Added a check. 🖋';
   const edits = [
-    { file: 'gt-grader.ts', find: 'return 1', content: "return '$&'" },
+    { file: 'grading/analyze.ts', find: 'return 1', content: "return '$&'" },
     {
       file: 'Page.tsx',
       find: null,
@@ -130,7 +130,7 @@ test('sends editor source and history, applies literal edits and whole files aft
   assert.deepEqual(result, {
     reply,
     sources: {
-      'gt-grader.ts': "export function grade() { return '$&' }",
+      'grading/analyze.ts': "export function grade() { return '$&' }",
       'Page.tsx': edits[1]!.content,
       'ui/New.tsx': edits[2]!.content,
     },
@@ -165,6 +165,21 @@ test('invalid requests never reach ChatGPT', async (t) => {
     await assert.rejects(
       editWithChatGPT(token, { ...request, ...partial } as EditRequest, signal),
       (e) => e instanceof ChatGPTError && [400, 413].includes(e.status)
+    );
+  }
+  for (const [partial, guidance] of [
+    [{ model: '' }, /Choose a model/],
+    [{ prompt: ' ' }, /16,000 characters/],
+    [{ compileError: 'x'.repeat(1001) }, /1,000 characters.*leave out/],
+    [{ history: Array(33) }, /up to 32 messages/],
+  ] as const) {
+    await assert.rejects(
+      editWithChatGPT(token, { ...request, ...partial }, signal),
+      (e) =>
+        e instanceof ChatGPTError &&
+        e.status === 400 &&
+        e.code === 'invalid_request' &&
+        guidance.test(e.message)
     );
   }
   assert.equal(post.mock.callCount(), 0);

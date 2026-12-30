@@ -1,3 +1,4 @@
+import { formatMessage, userMessage } from '../editor/locale.ts';
 import {
   parseRule,
   changeRules,
@@ -8,7 +9,13 @@ import {
 import type { ToolCall } from './toolDefinitions.ts';
 import { object } from './edits.ts';
 import type { RuleSpan } from './ruleEngine.ts';
-import { ruleErrors, ruleStorageErrors } from './messages.en-US.ts';
+import {
+  ruleErrors,
+  ruleStorageErrors,
+  ruleToolErrors,
+  toolErrors,
+} from './errors.ts';
+import type { IssueType } from '../grading/checks.ts';
 import type { RuleMatch, RuleRunner } from '../grading/document.ts';
 
 export type RuleDraft = {
@@ -21,15 +28,15 @@ export type RuleDraft = {
 
 export type RuleState = {
   rules?: Rule[];
-  disabled: string[];
+  disabled: IssueType[];
   preview?: RuleDraft;
   paused: boolean;
   show: (preview?: RuleDraft) => void;
-  commit: (rules: Rule[], removed?: string) => void;
+  commit: (rules: Rule[], removed?: IssueType) => void;
 };
 
-function checkId(id: string) {
-  return 'custom-' + id;
+function checkId(id: string): IssueType {
+  return `custom.${id}`;
 }
 
 export function ruleInfo({ id, name, description, color }: Rule) {
@@ -50,7 +57,7 @@ export function runChecks(
   return async (text) => {
     const { rules, disabled } = current();
     const issues: RuleMatch[] = [];
-    const ruleErrors: string[] = [];
+    const ruleErrors: IssueType[] = [];
     let units = 0;
     for (const rule of rules ?? []) {
       const type = checkId(rule.id);
@@ -92,8 +99,9 @@ export function createRuleTools(
   return async (name, input, signal) => {
     const state = current();
     const { rules, preview } = state;
-    if (signal?.aborted || !rules) return { error: ruleStorageErrors.access };
-    if (!object(input)) return { error: 'Invalid rule arguments.' };
+    if (signal?.aborted) return { error: toolErrors.stopped };
+    if (!rules) return { error: ruleStorageErrors.access };
+    if (!object(input)) return { error: toolErrors.arguments };
     const saved = rules.find((rule) => rule.id === input.id);
     const pending =
       preview && preview.rule.id === input.id ? preview.rule : undefined;
@@ -114,28 +122,26 @@ export function createRuleTools(
     if (name === 'read_rule') {
       return saved || pending
         ? { saved: saved ?? null, draft: pending ?? null }
-        : { error: 'Unknown rule ID.' };
+        : { error: ruleToolErrors.unknown };
     }
-    if (busy || state.paused)
-      return { error: 'Finish the current action in gt.page first.' };
+    if (busy || state.paused) return { error: toolErrors.busy };
     busy = true;
     try {
       if (name === 'discard_rule_preview') {
         if (input.previewId !== undefined && input.previewId !== preview?.id)
-          return { error: 'The rule preview changed. Check list_rules.' };
+          return { error: ruleToolErrors.stale };
         if (preview) state.show();
         return { discarded: !!preview };
       }
       if (name === 'save_rule') {
         if (!preview || input.previewId !== preview.id)
-          return { error: 'Supply the exact current rule preview ID.' };
+          return { error: ruleToolErrors.stale };
         const updated = await write(preview.previous, preview.rule);
         current().commit(updated);
         return { saved: preview.rule.id };
       }
       if (name === 'delete_rule') {
-        if (!saved || preview)
-          return { error: 'Discard any preview and supply a saved rule ID.' };
+        if (!saved || preview) return { error: ruleToolErrors.delete };
         const updated = await write(saved, null);
         current().commit(updated, checkId(saved.id));
         return { deleted: saved.id };
@@ -146,7 +152,11 @@ export function createRuleTools(
         !sample.trim() ||
         sample.length > ruleLimits.sample
       )
-        return { error: 'Supply a nonempty sample up to 4,000 characters.' };
+        return {
+          error: formatMessage(ruleToolErrors.sample, {
+            limit: ruleLimits.sample,
+          }),
+        };
       if (name === 'test_rule') {
         const source = input.source;
         if (typeof source !== 'string') return { error: ruleErrors.syntax };
@@ -154,24 +164,23 @@ export function createRuleTools(
           return { error: ruleErrors.input };
         return { matches: await run(source, sample, signal) };
       }
-      if (preview && !pending)
-        return { error: 'Save or discard the other pending rule first.' };
+      if (preview && !pending) return { error: ruleToolErrors.pending };
       let rule: Rule;
       switch (name) {
         case 'create_rule':
-          if (saved) return { error: 'Rule already exists. Use update_rule.' };
+          if (saved) return { error: ruleToolErrors.duplicate };
           rule = parseRule(input);
           break;
         case 'update_rule':
-          if (!pending && !saved) return { error: 'Unknown rule ID.' };
+          if (!pending && !saved) return { error: ruleToolErrors.unknown };
           rule = parseRule({ ...(pending ?? saved), ...input });
           break;
         case 'preview_rule':
-          if (!pending && !saved) return { error: 'Unknown rule ID.' };
+          if (!pending && !saved) return { error: ruleToolErrors.unknown };
           rule = pending ?? saved!;
           break;
         default:
-          return { error: 'Unknown rule tool.' };
+          return { error: toolErrors.unknown };
       }
       const previous = saved ?? null;
       changeRules(rules, previous, rule);
@@ -183,13 +192,19 @@ export function createRuleTools(
         now.rules !== rules ||
         now.preview !== preview
       )
-        return { error: 'Rule preview canceled. Check list_rules.' };
+        return { error: ruleToolErrors.canceled };
       const id = crypto.randomUUID();
       now.show({ id, rule, previous, sample, matches });
       return { previewId: id, rule: rule.id, matches, saved: false };
     } catch (error) {
+      if (signal?.aborted) return { error: toolErrors.stopped };
       return {
-        error: error instanceof Error ? error.message : ruleErrors.failed,
+        error: userMessage(
+          error,
+          name === 'save_rule' || name === 'delete_rule'
+            ? ruleStorageErrors.access
+            : ruleErrors.failed
+        ),
       };
     } finally {
       busy = false;

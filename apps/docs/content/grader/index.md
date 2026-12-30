@@ -4,42 +4,52 @@ Use gt-grader to estimate reading difficulty and find the words behind each sugg
 
 ## Before you start
 
-Check out the [gt.page repository](https://github.com/gt-workshop/gt.page) and use Node.js 26.15.1 and pnpm 12.29.0.
+Use Node.js 22, 24 or 26, or a browser with ES2022 and `Intl.Segmenter`. For TypeScript projects, use TypeScript 5.9 or later with `NodeNext` or `Bundler` module resolution.
 
 ## Quickstart
 
-### 1. Build the package
-
-Run these commands from the repository root to create a local package.
+### 1. Install the grader
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm --dir packages/grader pack --out gt-grader.tgz
+npm install gt-grader
 ```
 
-### 2. Install it in your project
+The package includes US English scoring and writing checks. It has no runtime dependencies and runs locally by default.
 
-Copy `packages/grader/gt-grader.tgz` next to your project’s `package.json` and run the following command there.
-
-```sh
-npm install ./gt-grader.tgz
-```
-
-### 3. Grade a sentence
+### 2. Grade a sentence
 
 Save this code as `check.mjs` and run `node check.mjs`.
 
 ```js
-import { grade, issueLabels } from 'gt-grader';
+import { grade } from 'gt-grader';
 
 const text = 'The letter was written by Sam.';
-const { score, issues } = grade(text);
+const { score, counts, issues } = grade(text);
 
 console.log(score); // 4
-for (const { type, start, end } of issues) {
-  console.log(issueLabels[type], text.slice(start, end));
+console.log(counts); // { letters: 24, words: 6, sentences: 1 }
+for (const { type, range } of issues) {
+  console.log(type, text.slice(range.start, range.end));
 }
-// Passive voice was written
+// english.passive was written
 ```
 
 Change the sentence to “Sam wrote the letter.” Run the script again. The score drops to 3 and the passive voice suggestion disappears.
+
+### 3. Configure a grader
+
+Create a `Grader` once to reuse the same settings across drafts. This version flags only passive voice.
+
+```js
+import { Grader } from 'gt-grader';
+import { passive } from 'gt-grader/plugins';
+
+const grader = new Grader({ plugins: [passive()] });
+const result = grader.grade('The letter was written by Sam.');
+console.log(result.issues);
+// [{ type: 'english.passive', range: { start: 11, end: 22 } }]
+```
+
+You can [add your own plugin](/grader/checks#add-a-custom-plugin) or [use issues to calculate the document score](/grader/api#usage).
+
+For [asynchronous plugins](/grader/checks#asynchronous-plugins), use `await grader.gradeAsync(text)`. To reuse results across edits, [create a session](/grader/checks#grade-as-you-type) for the document.

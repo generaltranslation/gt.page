@@ -1,4 +1,5 @@
-import { ruleErrors } from './messages.en-US.ts';
+import { UserError } from '../editor/locale.ts';
+import { ruleErrors } from './errors.ts';
 import type { RuleSpan, RuleRequest, RuleResult } from './ruleEngine.ts';
 
 let worker: Worker | undefined;
@@ -18,7 +19,7 @@ function run(request: RuleRequest, signal?: AbortSignal) {
       }
     );
   } catch {
-    throw new Error(ruleErrors.unavailable);
+    throw new UserError(ruleErrors.unavailable);
   }
 
   return new Promise<RuleSpan[]>((resolve, reject) => {
@@ -35,10 +36,10 @@ function run(request: RuleRequest, signal?: AbortSignal) {
       reject(reason);
     }
     const abort = () => reset(signal?.reason);
-    const unavailable = () => reset(new Error(ruleErrors.unavailable));
+    const unavailable = () => reset(new UserError(ruleErrors.unavailable));
     function send() {
       clearTimeout(timer);
-      timer = setTimeout(() => reset(new Error(ruleErrors.limit)), 1500);
+      timer = setTimeout(() => reset(new UserError(ruleErrors.limit)), 1500);
       current.postMessage(request);
     }
 
@@ -48,10 +49,14 @@ function run(request: RuleRequest, signal?: AbortSignal) {
       data,
     }: MessageEvent<RuleResult | { ready: true }>) => {
       if ('ready' in data) return send();
-      if ('error' in data && data.error === ruleErrors.unavailable)
+      if (
+        'error' in data &&
+        (data.error === ruleErrors.unavailable ||
+          !Object.values(ruleErrors).includes(data.error))
+      )
         return unavailable();
       cleanup();
-      if ('error' in data) reject(new Error(data.error));
+      if ('error' in data) reject(new UserError(data.error));
       else resolve(data.matches);
     };
     if (cold) timer = setTimeout(unavailable, 10_000);

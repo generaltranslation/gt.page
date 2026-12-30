@@ -12,10 +12,14 @@ import type { EditorView } from 'prosemirror-view';
 import {
   clipboardAction,
   openCopiedParagraph,
+  loadMarkdown,
   pasteMarkdown,
   pasteSlice,
 } from '../src/editor/clipboard.ts';
 import { schema } from '../src/editor/schema.ts';
+
+// Exercise the synchronous path after the first Markdown paste.
+await loadMarkdown();
 
 function copyAll(doc: Node) {
   const selection = new AllSelection(doc);
@@ -328,7 +332,8 @@ test('the URL opener skips embedded links, multiple URLs, code, plain paste, lin
   const never = () => assert.fail('unexpected URL open');
   const data = clipboardData({ 'text/plain': fileUrl });
   assert.equal(pasteMarkdown(view, data, true, false, never), false);
-  assert.equal(pasteMarkdown(view, data, false, true, never), false);
+  assert.ok(pasteMarkdown(view, data, false, true, never));
+  assert.equal(view.state.doc.child(0).child(0).marks[0]?.attrs.href, fileUrl);
   for (const formats of [
     { 'text/plain': 'Read ' + fileUrl },
     { 'text/uri-list': fileUrl + '\r\n' + fileUrl },
@@ -373,6 +378,29 @@ test('menu URL paste respects plain text and falls back to the original rich lin
     'Text: ' + fileUrl,
     'HTML: ' + formats['text/html'],
   ]);
+});
+
+test('a delayed URL fallback keeps the original HTML or text after clipboard access ends', () => {
+  const { view, pasted } = editor();
+  const html = '<a href="https://example.org/guide">Guide</a>';
+  const text = '  https:/example.org/guide\n';
+  for (const formats of [
+    { 'text/plain': 'https://example.org/guide', 'text/html': html },
+    { 'text/plain': text, 'text/html': '' },
+  ]) {
+    let fallback: (() => void) | undefined;
+    function open(url: string, paste: () => void) {
+      assert.equal(url, formats['text/plain'].trim());
+      fallback = paste;
+      return true;
+    }
+    assert.ok(pasteMarkdown(view, clipboardData(formats), false, false, open));
+    assert.ok(fallback);
+    formats['text/plain'] = '';
+    formats['text/html'] = '';
+    fallback();
+  }
+  assert.deepEqual(pasted, ['HTML: ' + html, 'Text: ' + text]);
 });
 
 test('Markdown blocks keep their structure and undo together with the MDX format', () => {

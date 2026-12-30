@@ -12,13 +12,14 @@ import type {
   GoogleParagraph,
   GoogleTab,
 } from './googleTypes.ts';
+import { GoogleError } from './googleClient.ts';
 import { google } from './messages.en-US.ts';
 
 type Fields = Record<string, unknown>;
 type Marks = NonNullable<DocumentContent['marks']>;
 
 function invalid(): never {
-  throw new Error(google.invalidDocument);
+  throw new GoogleError('invalidDocument');
 }
 
 function fields(value: unknown = {}): Fields {

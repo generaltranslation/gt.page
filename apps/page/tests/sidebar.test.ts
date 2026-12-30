@@ -57,7 +57,9 @@ test('each document has a separate, initially closed menu with Delete', async ()
         docs,
         active: draft.id,
         open() {},
-        requestDelete() {},
+        path: '',
+        request() {},
+        move() {},
         reorder() {},
       })
     );
@@ -74,6 +76,52 @@ test('each document has a separate, initially closed menu with Delete', async ()
       docs.length
     );
   }
+});
+
+test('the file tree groups folders first and distinguishes format from origin', async () => {
+  const {
+    module: { DocumentTree },
+  } = await runnerImport<typeof import('../src/workspace/DocumentTree.tsx')>(
+    './src/workspace/DocumentTree.tsx',
+    { configFile: false }
+  );
+  const page = makeDocument('Notes / 2026');
+  const mdx = makeDocument('Guide', {
+    ...page.content,
+    attrs: { format: 'mdx' },
+  });
+  const github = {
+    ...makeDocument('Quickstart', mdx.content),
+    githubUrl: 'https://github.com/org/repo/blob/main/quickstart.mdx',
+  };
+  const html = renderToStaticMarkup(
+    createElement(DocumentTree, {
+      docs: [page, mdx, github],
+      active: mdx.id,
+      folders: [
+        { path: 'Archive', files: [] },
+        { path: 'Design', files: [] },
+        { path: 'Design/Drafts', files: [github.id, mdx.id] },
+      ],
+      open() {},
+      add() {},
+      request() {},
+      reorder() {},
+      saveFolders() {},
+    })
+  );
+  assert.doesNotMatch(html, /<button\b(?:(?!<\/button>).)*<button\b/s);
+  assert.match(html, /data-folder="" aria-expanded="true"/);
+  assert.match(html, /data-folder="Archive" aria-expanded="true"/);
+  assert.doesNotMatch(html, /<fieldset[^>]*aria-label="Archive"/);
+  assert.match(
+    html,
+    /data-folder="Design".*data-folder="Design\/Drafts".*aria-label="Guide · MDX".*aria-label="Quickstart · GitHub · MDX".*aria-label="Notes \/ 2026 · gt.page document"/s
+  );
+  assert.equal(html.match(/class="file-type">MDX/g)?.length, 2);
+  assert.equal(html.match(/aria-current="page"/g)?.length, 1);
+  assert.equal(html.match(/data-file=/g)?.length, 3);
+  assert.match(html, /disabled="" title="Move the contents out/);
 });
 
 test('Writing follows the outer window until a width is saved', () => {
@@ -107,4 +155,50 @@ test('ignore invalid preferences and limit widths without discarding a desktop p
     assert.equal(panelWidth(side, 1440, saved), saved);
     assert.equal(panelWidth(side, 1440, 1e9), widthRange(side, 1440).max);
   }
+});
+
+test('the open Google Doc has its own mark and non-sortable tabs under Documents', async () => {
+  const {
+    module: { DocumentTree },
+  } = await runnerImport<typeof import('../src/workspace/DocumentTree.tsx')>(
+    './src/workspace/DocumentTree.tsx',
+    { configFile: false }
+  );
+  const local = makeDocument('My draft');
+  const tab = {
+    id: 'first',
+    title: 'Overview',
+    depth: 0,
+    content: local.content,
+    paragraphs: [],
+  };
+  const child = { ...tab, id: 'second', title: 'Notes', depth: 1 };
+  const doc = { id: 'drive', title: 'Project plan', tabs: [tab, child] };
+  const metadata = {
+    canCopy: false,
+    canEdit: false,
+    canComment: false,
+    version: '1',
+  };
+  const html = renderToStaticMarkup(
+    createElement(DocumentTree, {
+      docs: [local],
+      active: '',
+      folders: [],
+      google: { file: { doc, tab: child, metadata }, busy: true, select() {} },
+      open() {},
+      add() {},
+      request() {},
+      reorder() {},
+      saveFolders() {},
+    })
+  );
+  assert.match(
+    html,
+    /aria-label="Project plan · Google Docs".*fill="#4285f4".*aria-label="Document tabs"/s
+  );
+  assert.match(html, /title="Notes" aria-current="page" disabled=""/);
+  assert.equal(html.match(/aria-current="page"/g)?.length, 1);
+  assert.equal(html.match(/data-file=/g)?.length, 1);
+  assert.equal(html.match(/More actions for/g)?.length, 1);
 });

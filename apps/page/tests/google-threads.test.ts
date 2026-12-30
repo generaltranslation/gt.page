@@ -8,7 +8,7 @@ import {
   GoogleThreads,
   type CommentDraft,
 } from '../src/library/googleThreads.ts';
-import { googleErrors } from '../src/library/messages.en-US.ts';
+import { googleErrors } from '../src/library/errors.ts';
 
 const thread: GoogleComment = {
   id: 'doco.123',

@@ -42,6 +42,36 @@ for (const file of readdirSync('src/editor').filter((name) =>
   }
 }
 
+// Each installer must be self-contained. The worker receives just these
+// functions, without any of the UI packages. YAML stays lazy in both contexts.
+async function installer(name, contents) {
+  const { outputFiles } = await build({
+    stdin: { contents, resolveDir: process.cwd() },
+    bundle: true,
+    minify: true,
+    format: 'iife',
+    platform: 'browser',
+    target: 'es2022',
+    write: false,
+  });
+  return `function ${name}(){${outputFiles[0].text}}`;
+}
+
+const grader = await installer(
+  'installGrader',
+  `import * as grader from 'gt-grader';
+   import * as plugins from 'gt-grader/plugins';
+   globalThis.vendor ??= {};
+   globalThis.vendor['gt-grader'] = grader;
+   globalThis.vendor['gt-grader/plugins'] = plugins;`
+);
+
+const parser = await installer(
+  'installYaml',
+  `import {isMap, isScalar, isSeq, parseAllDocuments} from 'yaml';
+   globalThis.vendor.yaml = {isMap, isScalar, isSeq, parseAllDocuments};`
+);
+
 async function bundle(deps) {
   const imports = deps.map((pkg, i) => `import * as m${i} from '${pkg}';`);
   const entries = deps.map((pkg, i) => `'${pkg}':m${i}`);
@@ -64,6 +94,9 @@ async function bundle(deps) {
     platform: 'browser',
     target: 'es2022',
     define: { 'process.env.NODE_ENV': '"production"' },
+    footer: {
+      js: [grader, parser].join('\n'),
+    },
     outfile: 'public/vendor.js',
   });
 }

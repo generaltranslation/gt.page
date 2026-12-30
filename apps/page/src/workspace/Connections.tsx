@@ -1,6 +1,8 @@
+import { connectionErrors } from './errors';
 import { LogOut } from 'lucide-react';
 import { useState } from 'react';
 import type { DesktopLink } from '../remix/useDesktop';
+import { integrationMessages } from '../library/messages.en-US';
 import type { GoogleControls } from './useGoogleDocs';
 import { ChatGPTMark, GoogleDocsMark } from './BrandMarks';
 import { drive, workspace, chatgpt as t } from './messages.en-US';
@@ -26,7 +28,9 @@ export function Connections({ google, desktop, safe }: Props) {
           onClick={google?.open}
         >
           <GoogleDocsMark />
-          {google?.busy && !google.saving ? drive.loading : drive.connect}
+          {google?.busy && !google.saving
+            ? integrationMessages.openingGoogle
+            : integrationMessages.connectGoogle}
         </button>
         {google?.connected && (
           <button
@@ -66,7 +70,7 @@ function ChatGPTConnection({
       await navigator.clipboard.writeText(connection.launch.prompt);
       setFeedback(t.copied);
     } catch {
-      setFeedback(t.failedCopy);
+      setFeedback(connectionErrors.failedCopy);
     }
   }
 
@@ -82,7 +86,9 @@ function ChatGPTConnection({
       </button>
       {status && (
         <div className='assistant-help'>
-          <output>{t[status]}</output>
+          <output>
+            {status === 'failed' ? connectionErrors.failed : t[status]}
+          </output>
           {(status === 'waiting' || status === 'opened') && (
             <>
               <button type='button' onClick={() => void copyPrompt()}>

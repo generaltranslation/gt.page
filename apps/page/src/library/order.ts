@@ -1,3 +1,23 @@
+// Folder membership filters one shared order. Locate the gap between
+// destination siblings in that order after removing the source.
+export function insertionIndex(
+  docs: readonly { id: string }[],
+  id: string,
+  siblings: readonly { id: string }[],
+  gap = siblings.length
+) {
+  const from = docs.findIndex((doc) => doc.id === id);
+  if (from < 0 || !Number.isInteger(gap) || gap < 0 || gap > siblings.length)
+    return;
+  const before = siblings[gap];
+  const anchor = before ?? siblings.at(-1);
+  if (!anchor) return from;
+  const index = docs.findIndex((doc) => doc.id === anchor.id);
+  if (index < 0 || index === from) return;
+  const position = before ? index : index + 1;
+  return from < position ? position - 1 : position;
+}
+
 export function moveDocument<T extends { id: string }>(
   docs: T[],
   id: string,
