@@ -4,7 +4,7 @@ export const products = {
   page: { name: 'gt.page', description: 'Document editor' },
   grader: { name: 'gt-grader', description: 'JavaScript library' },
 };
-export const repository = 'https://github.com/gt-workshop/gt.page';
+export const repository = 'https://github.com/generaltranslation/gt.page';
 
 export const groups = {
   page: [
