@@ -7,6 +7,25 @@ export const pageLabels = {
   count: '{count} published documents',
 } as const;
 
+const repository = 'https://github.com/generaltranslation/gt.page';
+const license = repository + '/blob/main/LICENSE.md';
+
+export const summary = {
+  title: 'GT Page is a local, open-source word processor.',
+  paragraphs: [
+    [
+      'All content, including drafts and version history, stays on your device by default. General Translation cannot see anything you write.',
+    ],
+    [
+      'The code for GT Page is open-source and available on ',
+      { label: 'GitHub', href: repository },
+      ' under the ',
+      { label: 'MIT License', href: license },
+      '. Ask an agent to run, improve, or adapt your own version of GT Page at any time.',
+    ],
+  ],
+} as const;
+
 type Section = {
   title: string;
   paragraphs: (string | { label: string; text: string })[];
@@ -16,7 +35,6 @@ type Section = {
 type Policy = {
   updated: string;
   description: string;
-  summary?: string;
   introduction: string[];
   email: string;
   sections: Record<string, Section>;
@@ -25,8 +43,6 @@ type Policy = {
 export const terms: Policy = {
   updated: '2026-12-30',
   description: 'Terms governing use of GT Page on the web and desktop.',
-  summary:
-    'You own your writing. GT Page stores local drafts and checks readability on your device. General Translation does not use your writing to train AI models. If you connect third-party services, those services may process your content according to their own terms and your settings.',
   introduction: [
     'These Terms of Service (“Terms”) are an agreement between you and General Translation, Inc., a Delaware corporation (“General Translation,” “we,” “our” or “us”). They govern your use of the gt.page website, the web editor, the desktop app and the related services we operate (together, “GT Page”).',
     'By using GT Page, you agree to these Terms. If you use GT Page on behalf of an organization, you represent that you have authority to accept these Terms for that organization. In that case, “you” includes the organization.',
@@ -47,19 +63,14 @@ export const terms: Policy = {
           text: 'The MIT License governs the open-source GT Page code. Bundled components and fonts may have their own licenses. These Terms do not restrict your rights under those licenses or grant rights to our names and logos.',
         },
       ],
-      links: [
-        {
-          label: 'GT Page MIT License',
-          href: 'https://github.com/generaltranslation/gt.page/blob/main/LICENSE.md',
-        },
-      ],
+      links: [{ label: 'GT Page MIT License', href: license }],
     },
     connections: {
       title: 'Third-Party Services',
       paragraphs: [
-        'You choose which third-party services to connect. GT Page acts on your behalf within the permissions you grant and the settings you choose. Each provider’s terms, privacy policy and usage limits apply. You are responsible for any charges on your accounts.',
+        'You can connect your own accounts to GT Page. Each third-party provider supplies its service directly to you under its own terms, privacy policy and usage limits. You are responsible for any fees the provider charges to your account.',
+        'GT Page acts on your behalf within the permissions you grant and the settings you choose. For some connections, GT Page sends text to the provider automatically unless you turn that option off. Review your settings before closing setup.',
         'Connected services may save edits to the original file or publish changes on a schedule. Check the destination and its sharing settings before you start. Confirm that your changes have reached the provider before closing GT Page.',
-        'When you connect a writing service on desktop, automatic checks are on by default. Turn them off before closing setup if you do not want GT Page to send text to the provider automatically.',
       ],
       links: [
         {
@@ -112,16 +123,10 @@ export const terms: Policy = {
       ],
       links: [{ label: 'GT Page Privacy Policy', href: '/legal/privacy' }],
     },
-    suggestions: {
-      title: 'Writing Suggestions',
-      paragraphs: [
-        'Readability grades, suggested fixes and AI detection results can be wrong. Review changes before applying them. A detection result cannot establish who wrote a passage. Do not use it alone to make a decision about another person.',
-      ],
-    },
     warranties: {
       title: 'Warranties and Disclaimers',
       paragraphs: [
-        'To the extent permitted by law, we provide GT Page “as is” and “as available” and disclaim implied warranties of merchantability, fitness for a particular purpose and noninfringement. We cannot guarantee uninterrupted service, accurate suggestions or that a third-party service will preserve your work.',
+        'To the extent permitted by law, we provide GT Page “as is” and “as available” and disclaim implied warranties of merchantability, fitness for a particular purpose and noninfringement. We cannot guarantee uninterrupted service or that a third-party provider will preserve your work.',
       ],
     },
     termination: {
@@ -162,8 +167,8 @@ export const privacy: Policy = {
     'How General Translation collects, uses, and discloses personal data when you use GT Page.',
   introduction: [
     'This Privacy Policy explains how General Translation, Inc. (“General Translation,” “we,” “our” or “us”) handles personal data when you use the gt.page website, the web editor and the GT Page desktop app. Personal data means information that identifies you or can be linked to you.',
-    'You can write without an account. GT Page saves local drafts and checks readability on your device. If you use Google Docs, your device opens and saves files directly with Google. General Translation’s servers do not receive document contents through local editing, readability checks or Google Docs sync.',
-    'If you connect a third-party writing service on desktop, GT Page can send text from the open document directly to that provider. Automatic checks are on by default. You can turn them off during setup.',
+    'You can write and check readability on your device without an account. If you use Google Docs, your device opens and saves files directly with Google. General Translation’s servers do not receive document contents through local editing, readability checks or Google Docs sync.',
+    'When you connect a writing service on desktop, automatic checks are on by default. Turn them off during setup to prevent GT Page from sending text from the open document automatically.',
   ],
   email: 'privacy@generaltranslation.com',
   sections: {

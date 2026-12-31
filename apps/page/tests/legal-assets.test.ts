@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { privacy, terms } from '../src/legal/messages.en-US.ts';
+import { privacy, summary, terms } from '../src/legal/messages.en-US.ts';
 
 // TanStack splits routes during the production build. Source imports alone
 // don't tell us which scripts and styles the editor asks the browser to load.
@@ -35,6 +35,9 @@ test('opening the editor does not load legal pages or their assets', async () =>
   for (const file of editor) {
     const source = readFileSync(new URL('client' + file, build), 'utf8');
     assert.ok(!source.includes('.legal-document-shell'), file);
+    for (const [opening] of summary.paragraphs) {
+      assert.ok(!source.includes(opening), file);
+    }
     for (const policy of [terms, privacy]) {
       assert.ok(!source.includes(policy.introduction[0]!), file);
     }

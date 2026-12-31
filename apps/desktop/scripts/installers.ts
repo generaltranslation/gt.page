@@ -3,6 +3,9 @@ import { join } from 'node:path';
 import { Arch, Platform, build, type CliOptions } from 'electron-builder';
 import { downloadFiles } from '../../page/src/library/downloads.ts';
 import { appId } from '../../page/src/library/platform.ts';
+import { updateIndexes } from '../../page/src/library/updateFiles.ts';
+import { updateFeed } from './updates.ts';
+import { windowsSidebar } from './windowsSidebar.ts';
 
 export const linuxExecutable = 'gt-page';
 
@@ -20,15 +23,28 @@ export function installerTarget(args: string[]) {
   }
 }
 
-function installerPlan(platform: NodeJS.Platform, arch: NodeJS.Architecture) {
+async function installerPlan(
+  platform: NodeJS.Platform,
+  arch: NodeJS.Architecture,
+  staging: string
+) {
   if (platform === 'win32' && arch === 'x64') {
     const artifactName = downloadFiles.windows;
     return {
-      files: [artifactName],
+      files: [artifactName, updateIndexes.windows],
       targets: Platform.WINDOWS.createTarget('nsis', Arch.x64),
       config: {
         win: { icon: 'dist/GT.ico' },
-        nsis: { artifactName },
+        nsis: {
+          artifactName,
+          oneClick: false,
+          perMachine: false,
+          include: 'scripts/windows.nsh',
+          installerSidebar: await windowsSidebar(staging),
+          createStartMenuShortcut: true,
+          createDesktopShortcut: true,
+          runAfterFinish: true,
+        },
       },
     };
   }
@@ -36,12 +52,20 @@ function installerPlan(platform: NodeJS.Platform, arch: NodeJS.Architecture) {
     const image = downloadFiles[`linux-${arch}`];
     const deb = downloadFiles[`linux-${arch}-deb`];
     return {
-      files: [image, deb],
+      files: [image, deb, updateIndexes[`linux-${arch}`]],
       targets: Platform.LINUX.createTarget(['AppImage', 'deb'], Arch[arch]),
       config: {
         linux: {
           executableName: linuxExecutable,
-          category: 'Office',
+          syncDesktopName: true,
+          category: 'Office;WordProcessor',
+          description: 'Write offline and review suggestions as you type.',
+          desktop: {
+            entry: {
+              GenericName: 'Word Processor',
+              Keywords: 'write;draft;document;editor;Markdown;',
+            },
+          },
           icon: 'dist/icon.png',
         },
         // The static runtime works without a separately installed libfuse2.
@@ -64,14 +88,13 @@ export async function buildInstallers(
   output = 'dist/downloads',
   buildPackages: (options: CliOptions) => Promise<string[]> = build
 ) {
-  const plan = installerPlan(platform, arch);
-  if (!plan) return;
-
-  // Keep the previous downloads available until both installers finish.
-  // Only the named artifacts are served, never builder metadata or blockmaps.
+  // Validate every file before replacing installers, then move the update
+  // manifest last so it never advertises a package we haven't built.
   await mkdir(output, { recursive: true });
   const staging = await mkdtemp(join(output, '.installers-'));
   try {
+    const plan = await installerPlan(platform, arch, staging);
+    if (!plan) return;
     await buildPackages({
       prepackaged: folder,
       publish: 'never',
@@ -79,7 +102,7 @@ export async function buildInstallers(
       config: {
         appId,
         directories: { output: staging },
-        publish: null,
+        publish: updateFeed,
         ...plan.config,
       },
     });

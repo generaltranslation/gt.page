@@ -11,6 +11,58 @@ import type { Mode } from '../src/workspace/Dialog.tsx';
 import type { GitHubReview } from '../src/library/githubReview.ts';
 import { useConnectionSetup } from '../src/workspace/useConnectionSetup.ts';
 
+test('the installer guide explains the selected file and leaves Done as the default', async () => {
+  const {
+    module: { InstallGuide },
+  } = await runnerImport<typeof import('../src/workspace/DownloadPage.tsx')>(
+    './src/workspace/DownloadPage.tsx',
+    { configFile: false }
+  );
+  for (const [target, instruction] of [
+    ['macos', /\.dmg file and drag the GT Page icon into Applications/],
+    ['windows', /\.exe file, choose Install, then Finish/],
+    ['linux-x64', /AppImage.*allow it to run as a program/],
+    ['linux-arm64-deb', /\.deb file in your software installer/],
+  ] as const) {
+    const html = renderToStaticMarkup(
+      createElement(InstallGuide, { target, close() {} })
+    );
+    assert.match(html, instruction);
+    assert.match(html, /<img [^>]*src="\/celsus.png" alt=""/);
+    assert.match(html, /href="\/downloads" target="_blank"/);
+    assert.match(html, /<button type="submit"[^>]*>Done<\/button>/);
+    assert.equal(html.match(/<button/g)?.length, 1);
+    const fromList = renderToStaticMarkup(
+      createElement(InstallGuide, { target, fromList: true, close() {} })
+    );
+    assert.match(fromList, instruction);
+    assert.doesNotMatch(fromList, /href="\/downloads"/);
+  }
+});
+
+test('AppImage setup shows the current file and lets the user skip the shortcut', async () => {
+  const {
+    module: { AppImageDialog },
+  } = await runnerImport<typeof import('../src/workspace/AppImageDialog.tsx')>(
+    './src/workspace/AppImageDialog.tsx',
+    { configFile: false }
+  );
+  const html = renderToStaticMarkup(
+    createElement(AppImageDialog, {
+      setup: { offer: async () => undefined, add: async () => true, skip() {} },
+      path: '/home/author/<Apps> & Tools/GT Page.AppImage',
+      close() {},
+    })
+  );
+  assert.match(html, /<img [^>]*src="\/celsus.png" alt=""/);
+  assert.match(
+    html,
+    /<bdi [^>]*dir="ltr">\/home\/author\/&lt;Apps&gt; &amp; Tools\/<wbr\/>GT Page.AppImage<\/bdi>/
+  );
+  assert.match(html, /<button type="button"[^>]*>Skip<\/button>/);
+  assert.match(html, /<button type="submit"[^>]*>.*Add shortcut/);
+});
+
 test('GitHub requires a reviewed change and escapes the source and destination', async () => {
   const {
     module: { CommitForm },
@@ -1008,4 +1060,96 @@ test('Settings shows both versions and links to the legal pages', async () => {
   assert.match(html, /<button[^>]*data-dismiss=""[^>]*aria-label="Close"/);
   assert.equal(html.match(/<button\b/g)?.length, 1);
   assert.doesNotMatch(html, /dialog-actions/);
+});
+
+test('desktop updates keep the user in control of downloading and restarting', async () => {
+  const {
+    module: { SettingsDialog },
+  } = await runnerImport<typeof import('../src/workspace/SettingsDialog.tsx')>(
+    './src/workspace/SettingsDialog.tsx',
+    { configFile: false }
+  );
+  const {
+    module: { UpdateButton, updateAction },
+  } = await runnerImport<typeof import('../src/workspace/UpdateButton.tsx')>(
+    './src/workspace/UpdateButton.tsx',
+    { configFile: false }
+  );
+  const current = '1.2.3';
+  const version = '1.3.0';
+  const calls: string[] = [];
+  const commands = {
+    check: () => calls.push('check'),
+    download: () => calls.push('download'),
+    install: () => calls.push('install'),
+  };
+  function render(
+    state: import('../src/workspace/desktopUpdates.ts').UpdateState,
+    blocked?: string
+  ) {
+    const update = updateAction(state, commands, blocked);
+    const toolbar = renderToStaticMarkup(
+      createElement(UpdateButton, { update, openSettings() {} })
+    );
+    const dialog = renderToStaticMarkup(
+      createElement(SettingsDialog, { update, close() {} })
+    );
+    const command = visibleText(
+      dialog.match(/<button type="submit"[^>]*>(.*?)<\/button>/)?.[1]
+    );
+    return { toolbar, dialog, command, run: update.run };
+  }
+
+  const idle = render({ phase: 'idle', current });
+  assert.equal(idle.toolbar, '');
+  assert.match(idle.dialog, /GT Page version<\/dt><dd>1\.2\.3<\/dd>/);
+  assert.equal(idle.command, 'Check for updates');
+  idle.run?.();
+  const checking = render({ phase: 'checking', current });
+  assert.equal(checking.toolbar, '');
+  assert.match(checking.dialog, /loading-shimmer">Checking for updates/);
+  assert.equal(checking.run, undefined);
+  const latest = render({ phase: 'current', current });
+  assert.equal(latest.toolbar, '');
+  assert.match(latest.dialog, /<output>Up to date<\/output>/);
+  const available = render({ phase: 'available', current, version }, 'Saving');
+  assert.match(available.dialog, /<output>GT Page 1\.3\.0<\/output>/);
+  assert.equal(available.command, 'Download update');
+  assert.match(available.toolbar, /aria-label="Download update"/);
+  available.run?.();
+
+  const downloading = render({
+    phase: 'downloading',
+    current,
+    version,
+    percent: 34,
+  });
+  assert.equal(downloading.command, 'Downloading 34%');
+  assert.match(downloading.toolbar, /<progress .*value="34"/);
+  assert.equal(downloading.run, undefined);
+  assert.match(downloading.dialog, /closedby="any"/);
+  const blocked = render(
+    { phase: 'ready', current, version },
+    'Save edits first'
+  );
+  assert.match(blocked.dialog, /Save edits first.*type="submit"[^>]*disabled/);
+  assert.match(blocked.toolbar, /aria-disabled="true".*Save edits first/);
+  assert.equal(blocked.run, undefined);
+  const ready = render({ phase: 'ready', current, version });
+  assert.match(ready.toolbar, /aria-label="Restart to update"/);
+  assert.equal(ready.command, 'Restart to update');
+  ready.run?.();
+  const restarting = render({ phase: 'installing', current, version });
+  assert.match(restarting.dialog, /closedby="none"/);
+  assert.equal(restarting.run, undefined);
+  assert.deepEqual(calls, ['check', 'download', 'install']);
+
+  for (const action of ['check', 'download', 'install'] as const) {
+    const failure = render({ phase: 'error', current, action });
+    assert.equal(failure.command, 'Retry update');
+    assert.match(failure.dialog, /role="alert"/);
+    assert.equal(failure.toolbar === '', action === 'check');
+    failure.run?.();
+  }
+  assert.deepEqual(calls.slice(3), ['check', 'check', 'check']);
 });

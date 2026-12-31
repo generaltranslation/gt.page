@@ -1,6 +1,12 @@
 import { constants, lstat, open } from 'node:fs/promises';
 import { env } from 'node:process';
-import { detectDownload, downloadFiles, type Download } from './downloads.ts';
+import {
+  detectDownload,
+  downloadFiles,
+  installerFormat,
+  type Download,
+} from './downloads.ts';
+import { updateFile, updateIndexes, updateTargets } from './updateFiles.ts';
 
 const releases = {
   macos: 'GT_PAGE_MACOS_DOWNLOAD_URL',
@@ -15,16 +21,16 @@ function isDownload(value: string): value is Download {
   return Object.hasOwn(downloadFiles, value);
 }
 
+const installers = {
+  macos: { extension: /\.dmg$/i, type: 'application/x-apple-diskimage' },
+  windows: { extension: /\.exe$/i, type: 'application/octet-stream' },
+  deb: { extension: /\.deb$/i, type: 'application/vnd.debian.binary-package' },
+  appImage: { extension: /\.AppImage$/i, type: 'application/octet-stream' },
+};
+
 function releaseUrl(target: Download, value: string) {
   const url = URL.parse(value);
-  const extension =
-    target === 'macos'
-      ? /\.(?:zip|dmg)$/i
-      : target === 'windows'
-        ? /\.exe$/i
-        : target.endsWith('-deb')
-          ? /\.deb$/i
-          : /\.AppImage$/i;
+  const { extension } = installers[installerFormat(target)];
   if (
     !url ||
     url.protocol !== 'https:' ||
@@ -83,6 +89,26 @@ function redirect(location: string) {
   });
 }
 
+// The desktop feed follows the same release as the website. Accept only
+// known asset names, never a client-supplied URL or a local development file.
+export function updateAsset(name: string) {
+  for (const target of updateTargets) {
+    if (name !== updateIndexes[target] && name !== updateFile(target)) continue;
+    const value = env[releases[target]];
+    const url = value && releaseUrl(target, value);
+    if (url) {
+      // The index and the signed Mac ZIP sit beside the web installer.
+      const asset =
+        name === downloadFiles[target] ? url : new URL(name, url).href;
+      return redirect(asset);
+    }
+  }
+  return new Response(null, {
+    status: 404,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
 export async function download(request: Request) {
   const { searchParams } = new URL(request.url);
   const target =
@@ -122,12 +148,7 @@ export async function download(request: Request) {
     const filename = downloadFiles[target];
     const response = new Response(body, {
       headers: {
-        'Content-Type':
-          target === 'macos'
-            ? 'application/zip'
-            : target.endsWith('-deb')
-              ? 'application/vnd.debian.binary-package'
-              : 'application/octet-stream',
+        'Content-Type': installers[installerFormat(target)].type,
         'Content-Disposition': `attachment; filename="${filename}"`,
         'Content-Length': String(stat.size),
         'Cache-Control': 'no-store',

@@ -57,6 +57,22 @@ export const settings = {
   grader: 'gt-grader version',
 } as const;
 
+export const updates = {
+  check: 'Check for updates',
+  checking: 'Checking for updates',
+  current: 'Up to date',
+  version: 'GT Page {version}',
+  download: 'Download update',
+  downloading: 'Downloading {percent}%',
+  restart: 'Restart to update',
+  restarting: 'Restarting',
+  retry: 'Retry update',
+  hint: '{label} · {detail}',
+  saveFirst: 'Save your edits first',
+  commentFirst: 'Post or cancel your comment first',
+  pushing: 'Waiting for GitHub',
+} as const;
+
 export const legal = {
   label: 'Legal',
   resources: 'Legal Resources',
@@ -70,14 +86,40 @@ export const downloads = {
     'Desktop downloads aren’t available yet. You can use the web editor or build the app from source.',
   open: 'Open the web editor',
   build: 'Build from source',
+  all: 'View all downloads',
+  install: {
+    macos: 'Install GT Page on macOS',
+    windows: 'Install GT Page on Windows',
+    linux: 'Install GT Page on Linux',
+  },
+  instructions: {
+    macos:
+      'Open the .dmg file and drag the GT Page icon into Applications. Eject the disk image, then open GT Page from Applications.',
+    windows:
+      'Run the .exe file, choose Install, then Finish. You can reopen GT Page from the Start menu.',
+    deb: 'Open the .deb file in your software installer and choose Install. Start GT Page from the applications menu.',
+    appImage:
+      'Save the AppImage where you want to keep it. In its file properties, allow it to run as a program, then double-click it. You can add an applications menu shortcut on first launch.',
+  },
   formats: {
-    macos: 'Download Mac app',
+    macos: 'Disk image (.dmg)',
     windows: 'x64 installer (.exe)',
     'linux-x64': 'x64 AppImage',
     'linux-arm64': 'ARM64 AppImage',
     'linux-x64-deb': 'x64 .deb',
     'linux-arm64-deb': 'ARM64 .deb',
   },
+} as const;
+
+export const shortcut = {
+  title: 'Add GT Page to Applications?',
+  detail:
+    'Launch GT Page from your applications menu. Keep the AppImage in this folder to use the shortcut.',
+  add: 'Add shortcut',
+  adding: 'Adding shortcut',
+  skip: 'Skip',
+  failed:
+    'The shortcut couldn’t be added. Try again or choose Skip to open GT Page directly.',
 } as const;
 
 export const folders = {
@@ -279,6 +321,18 @@ export const chatGPTAccount = {
 } as const;
 
 export const workspaceErrors = {
+  updateCheck: {
+    whatHappened: 'GT Page couldn’t check for updates.',
+    fix: 'Check your connection and try again.',
+  },
+  updateDownload: {
+    whatHappened: 'The update didn’t download.',
+    fix: 'Check your connection and available storage, then try again.',
+  },
+  updateInstall: {
+    whatHappened: 'GT Page couldn’t install this update.',
+    wayOut: 'Retry the update or download the latest version from gt.page.',
+  },
   disconnectGitHub: {
     whatHappened: 'GT Page couldn’t confirm the GitHub disconnect.',
     fix: 'Reload GT Page to end the connection.',

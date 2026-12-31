@@ -118,6 +118,48 @@ dialog::backdrop {
 .dialog-frame .dialog-error {
   color: var(--danger);
 }
+.dialog-illustration {
+  display: none;
+}
+/* Leave the compact dialog intact when there isn't room for a picture. */
+@media (min-width: 600px) and (min-height: 440px) and (forced-colors: none) {
+  dialog[data-illustrated] {
+    width: calc(1.5 * var(--dialog-width));
+  }
+  .dialog-illustration {
+    display: block;
+    position: absolute;
+    inset: 0 0 0 auto;
+    height: 100%;
+    width: calc(100% / 3);
+    pointer-events: none;
+    image-rendering: pixelated;
+    object-fit: cover;
+    object-position: top right;
+  }
+  [data-theme='dark'] .dialog-illustration {
+    filter: invert(1);
+  }
+  [data-illustrated] .dialog-frame {
+    margin-right: calc(100% / 3);
+    padding: 36px;
+    min-height: min(296px, var(--dialog-room) - 2px);
+    gap: 18px;
+    font-size: 15px;
+  }
+  [data-illustrated] .dialog-heading h2 {
+    font-size: 24px;
+    line-height: 1.15;
+    font-weight: 500;
+    letter-spacing: -0.025em;
+  }
+  [data-illustrated] .dialog-body > p {
+    color: light-dark(#3a3d44, #c5c7cd);
+  }
+  [data-illustrated] .dialog-actions {
+    margin-top: auto;
+  }
+}
 .choices {
   --row: 32px;
   display: grid;

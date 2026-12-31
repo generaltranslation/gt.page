@@ -4,7 +4,7 @@ import { formatMessage, locale } from '../editor/locale';
 import type { LegalPageName } from '../workspace/LegalLinks';
 import { legal } from '../workspace/messages.en-US';
 import { DownloadPage } from '../workspace/DownloadPage';
-import { pageLabels } from './messages.en-US';
+import { pageLabels, summary } from './messages.en-US';
 import { policies } from './policies';
 
 const dates = new Intl.DateTimeFormat(locale, {
@@ -146,7 +146,27 @@ export function LegalPage({ page }: { page: LegalPageName }) {
           <Contents page={page} />
         </header>
         <div className='legal-document-body'>
-          {policy.summary && <p className='legal-summary'>{policy.summary}</p>}
+          <div className='legal-summary' role='note'>
+            <strong>{summary.title}</strong>
+            {summary.paragraphs.map((paragraph) => (
+              <p key={paragraph[0]}>
+                {paragraph.map((part) =>
+                  typeof part === 'string' ? (
+                    part
+                  ) : (
+                    <a
+                      key={part.href}
+                      href={part.href}
+                      target='_blank'
+                      rel='noopener noreferrer'
+                    >
+                      {part.label}
+                    </a>
+                  )
+                )}
+              </p>
+            ))}
+          </div>
           {policy.introduction.map((paragraph) => (
             <p key={paragraph}>{paragraph}</p>
           ))}

@@ -23,6 +23,8 @@ export function Loading({ children }: { children: ReactNode }) {
 type ModalProps = {
   title: string;
   titleIcon?: ReactNode;
+  // An optional decorative panel. The content stands alone at narrow widths.
+  illustration?: string;
   // Whose account or which file the dialog is about, under the title.
   subtitle?: ReactNode;
   // Leave it out when the dialog only offers actions. The first row in the
@@ -99,6 +101,7 @@ export function Label({
 export function Modal({
   title,
   titleIcon,
+  illustration,
   subtitle,
   command,
   children,
@@ -229,6 +232,7 @@ export function Modal({
       aria-labelledby={id + '-title'}
       aria-describedby={destructive ? id + '-body' : undefined}
       data-size={size}
+      data-illustrated={illustration ? '' : undefined}
       data-destructive={destructive ? '' : undefined}
       // Browsers can ignore a cancelled Escape when it is pressed repeatedly.
       closedby={busy || dirty ? 'none' : 'any'}
@@ -266,6 +270,9 @@ export function Modal({
         }
       }}
     >
+      {illustration && (
+        <img className='dialog-illustration' src={illustration} alt='' />
+      )}
       <form
         className='dialog-frame'
         onSubmit={(e) => {

@@ -4,19 +4,31 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import test from 'node:test';
+import { Resvg } from '@resvg/resvg-js';
+import { Arch, Platform, type CliOptions } from 'electron-builder';
+import { downloadFiles } from '../../page/src/library/downloads.ts';
+import {
+  macUpdateZip,
+  updateIndexes,
+} from '../../page/src/library/updateFiles.ts';
 import {
   developmentMacApp,
   stageMacRuntime,
   wrapMacRuntime,
 } from '../scripts/localMac.ts';
-import { macPackaging, verifyMacRelease } from '../scripts/mac.ts';
+import {
+  buildMacInstaller,
+  macPackaging,
+  verifyMacRelease,
+} from '../scripts/mac.ts';
 import { credentialProfile } from '../src/secureStorage.ts';
 
 const env = {
@@ -24,6 +36,152 @@ const env = {
   GT_PAGE_MAC_NOTARY_PROFILE: 'example',
 };
 const app = 'GT Page.app';
+
+async function stageDmg({ prepackaged, config, publish }: CliOptions) {
+  assert.equal(prepackaged, app);
+  assert.equal(publish, 'never');
+  assert.ok(config && typeof config === 'object' && config.directories?.output);
+  const { dmg } = config;
+  assert.ok(dmg?.background && dmg.contents);
+  assert.equal(dmg.artifactName, downloadFiles.macos);
+  assert.equal(dmg.title, 'Install GT Page');
+  assert.match(downloadFiles.macos, /\.dmg$/);
+  const [source, destination] = dmg.contents;
+  assert.ok(source?.type === 'file' && !source.path);
+  assert.ok(
+    destination?.type === 'link' && destination.path === '/Applications'
+  );
+  assert.ok(source.x < destination.x);
+  assert.equal(source.y, destination.y);
+  const background = readFileSync(dmg.background);
+  const retina = readFileSync(dmg.background.replace('.png', '@2x.png'));
+  for (const offset of [16, 20])
+    assert.equal(
+      background.readUInt32BE(offset) * 2,
+      retina.readUInt32BE(offset)
+    );
+  // Resvg can silently omit all the instructions if the font fails to load.
+  const width = background.readUInt32BE(16);
+  const height = background.readUInt32BE(20);
+  const { pixels } = new Resvg(
+    `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+      <image width="${width}" height="${height}" xlink:href="data:image/png;base64,${background.toString('base64')}"/>
+    </svg>`,
+    { font: { loadSystemFonts: false } }
+  ).render();
+  function hasInk(left: number, top: number, right: number, bottom: number) {
+    for (let y = top; y < bottom; y++) {
+      const row = pixels.subarray(
+        (y * width + left) * 4,
+        (y * width + right) * 4
+      );
+      if (row.some((value) => value < 128)) return true;
+    }
+    return false;
+  }
+  assert.ok(hasInk(0, 0, width / 2, 90), 'heading');
+  assert.ok(hasInk(0, 90, width / 2, 150), 'drag instructions');
+  const art = (width * 2) / 3;
+  assert.equal(hasInk(380, 0, art, height), false, 'clear margin');
+  assert.ok(hasInk(art, 0, width, height), 'art in the right third');
+  assert.ok(dmg.iconSize);
+  const radius = dmg.iconSize / 2;
+  for (const { x, y } of [source, destination])
+    assert.equal(
+      hasInk(x - radius, y - radius, x + radius, y + radius + 24),
+      false,
+      'room for the Finder icon and label'
+    );
+  writeFileSync(join(config.directories.output, dmg.artifactName), 'installer');
+  return [];
+}
+
+test('Mac downloads mount a drag-to-Applications installer and releases also include the updater ZIP', async (t) => {
+  for (const release of [false, true]) {
+    const output = mkdtempSync(join(tmpdir(), 'gt-page-dmg-'));
+    t.after(() => rmSync(output, { recursive: true, force: true }));
+    const { options } = macPackaging(
+      release ? ['--release'] : [],
+      'darwin',
+      env
+    );
+    const calls: string[][] = [];
+    await buildMacInstaller(
+      app,
+      options,
+      output,
+      async (config) => {
+        assert.deepEqual(
+          config.targets,
+          release
+            ? Platform.MAC.createTarget('dmg', Arch.universal)
+            : Platform.MAC.createTarget('dmg')
+        );
+        return stageDmg(config);
+      },
+      (tool, args) => {
+        calls.push([tool, ...args]);
+        if (tool === 'ditto') {
+          const zip = args.at(-1);
+          assert.ok(zip && basename(zip) === macUpdateZip);
+          assert.equal(args.at(-2), app);
+          writeFileSync(zip, 'update');
+        }
+      }
+    );
+    const files = readdirSync(output).sort();
+    if (!release) {
+      assert.deepEqual(files, [downloadFiles.macos]);
+      assert.deepEqual(calls, []);
+      continue;
+    }
+    assert.deepEqual(
+      files,
+      [downloadFiles.macos, macUpdateZip, updateIndexes.macos].sort()
+    );
+    const dmg = calls[0]?.at(-1);
+    assert.ok(dmg && basename(dmg) === downloadFiles.macos);
+    assert.deepEqual(calls.slice(0, -1), [
+      ['codesign', '--sign', env.GT_PAGE_MAC_SIGN_IDENTITY, '--timestamp', dmg],
+      [
+        'xcrun',
+        'notarytool',
+        'submit',
+        dmg,
+        '--keychain-profile',
+        env.GT_PAGE_MAC_NOTARY_PROFILE,
+        '--wait',
+      ],
+      ['xcrun', 'stapler', 'staple', dmg],
+      ['xcrun', 'stapler', 'validate', dmg],
+      [
+        'spctl',
+        '--assess',
+        '--type',
+        'open',
+        '--context',
+        'context:primary-signature',
+        dmg,
+      ],
+    ]);
+  }
+});
+
+test('a failed DMG assessment leaves the previous release intact', async (t) => {
+  const output = mkdtempSync(join(tmpdir(), 'gt-page-dmg-'));
+  t.after(() => rmSync(output, { recursive: true, force: true }));
+  const previous = join(output, downloadFiles.macos);
+  writeFileSync(previous, 'old');
+  const { options } = macPackaging(['--release'], 'darwin', env);
+  await assert.rejects(
+    buildMacInstaller(app, options, output, stageDmg, (tool) => {
+      if (tool === 'spctl') throw new Error('Rejected');
+    }),
+    /Rejected/
+  );
+  assert.deepEqual(readdirSync(output), [downloadFiles.macos]);
+  assert.equal(readFileSync(previous, 'utf8'), 'old');
+});
 
 test(
   'Mac development shows GT Page in the Dock and leaves Electron untouched',

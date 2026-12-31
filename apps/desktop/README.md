@@ -20,9 +20,11 @@ The same command creates finished files in `apps/desktop/dist/downloads/`. To bu
 | Windows x64             | `pnpm package:desktop --target=windows`     | `GT-Page-Windows.exe`                                        |
 | Linux x64               | `pnpm package:desktop --target=linux-x64`   | `GT-Page-Linux-x64.AppImage` and `GT-Page-Linux-x64.deb`     |
 | Linux ARM64             | `pnpm package:desktop --target=linux-arm64` | `GT-Page-Linux-arm64.AppImage` and `GT-Page-Linux-arm64.deb` |
-| Mac, local architecture | `pnpm package:desktop` on macOS             | `GT-Page-macOS.zip`                                          |
+| Mac, local architecture | `pnpm package:desktop` on macOS             | `GT-Page-macOS.dmg`                                          |
 
-The Windows installer uses NSIS and installs for the current user. Local builds are unsigned unless a signing certificate is configured. On Ubuntu or Debian, install the `.deb` with your package manager. For an AppImage, make it executable and open it directly.
+Open the Mac disk image, drag the **GT Page** icon to **Applications**, eject the image and launch the installed app. The Windows setup wizard installs for the current user, creates Start menu and desktop shortcuts and offers to open GT Page. Local Windows builds are unsigned unless a signing certificate is configured. On Ubuntu or Debian, open the `.deb` in your software installer. Save an AppImage in a permanent, writable folder, make it executable and open it. The first launch offers to add an Applications menu shortcut to that file.
+
+The Mac disk image, Windows wizard, AppImage shortcut prompt and website install guides share the editor’s Katagami Text font and a dithered detail of [the Library of Celsus photographed by Hamdigumus](https://commons.wikimedia.org/wiki/File:Efes_Celsus_K%C3%BCt%C3%BCphanesi.jpg) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). Windows loads the font privately for the wizard. The system package manager controls the appearance of the `.deb` installer.
 
 These are local builds. On macOS, packaging uses the Xcode Command Line Tools to build a small launcher. The launcher and editor live in an ad-hoc signed app that includes a separately signed copy of Electron. Editing GT Page changes the outer app’s signature while the Electron process that accesses Keychain keeps its identity. Use the release command below for public downloads.
 
@@ -46,7 +48,7 @@ On the build Mac, install the **Developer ID Application** certificate and its p
    pnpm package:mac:release
    ```
 
-Electron Packager combines the Apple silicon and Intel builds into one universal app, signs the app and its helpers with the hardened runtime, submits the app to Apple for notarization and staples the ticket. The build checks the signature, ticket and Gatekeeper assessment before writing `apps/desktop/dist/release/GT-Page-macOS-universal.zip`. Publish the archive from a successful run. A failed release stops without falling back to ad-hoc signing.
+Electron Packager combines the Apple silicon and Intel builds into one universal app, signs the app and its helpers with the hardened runtime, submits the app to Apple for notarization and staples the ticket. The build checks the signature, ticket and Gatekeeper assessment. It also signs and notarizes the installer disk image. The finished DMG, updater ZIP and release index go to `apps/desktop/dist/release/`. A failed release stops without falling back to ad-hoc signing.
 
 To check updates, connect ChatGPT and enable fixes in one signed release, quit, install the next signed release and confirm that automatic fixes resume without a new Keychain request. Test a paused account separately. If an older ad-hoc build created **GT Page Safe Storage**, macOS may ask for approval when the release first uses that item.
 
@@ -57,6 +59,27 @@ The Library button detects the browser's operating system. On Linux it selects t
 The local development and preview servers serve completed files from `apps/desktop/dist/downloads/` over loopback. Keep the files out of Git. To test the installers on their native systems, the [check workflow](../../.github/workflows/check.yml) runs on macOS, Windows and both Linux architectures. A manual run saves the Windows and Linux downloads as workflow artifacts.
 
 For a deployment, publish the installers and the [signed Mac release](#sign-a-macos-release) and set the corresponding [web server runtime variables](../page/.env.example). Use direct HTTPS assets on `gt.page`, `downloads.gt.page` or a [GT Page GitHub release](https://github.com/generaltranslation/gt.page/releases) without credentials, query parameters or a fragment. For example, point `GT_PAGE_WINDOWS_DOWNLOAD_URL` at the published `GT-Page-Windows.exe`. Leave a variable unset to omit that file from the public list. Packaging never publishes files.
+
+## Desktop updates
+
+In an installed build, open **Settings → Check for updates**. You can also use **GT Page → Check for Updates** on macOS or **Help → Check for Updates** on Windows and Linux. The app checks after 15 seconds and every four hours. An offline background check stays quiet. Choose **Download update** in the toolbar or Settings and keep working. When the download finishes, choose **Restart to update**. Complete any pending saves, comments or pushes first. Debian may ask for permission to install the package.
+
+Development, automated runs and ad-hoc Mac builds skip update checks. Use the signed Mac release to test installation through Squirrel.Mac.
+
+### Publish an update
+
+1. Increase the stable `version` in [package.json](package.json) before packaging a new desktop release. Keep both Linux formats for an architecture on the same release. For signed Windows releases, set `GT_PAGE_WINDOWS_PUBLISHER` at packaging time to the signing certificate’s publisher name so the installed app verifies the next installer’s Authenticode signature.
+2. Upload each row together in a versioned directory or a single GitHub release. Keep these filenames. Publish the index last.
+
+   | Platform    | Website installer                                         | Additional update files                         |
+   | ----------- | --------------------------------------------------------- | ----------------------------------------------- |
+   | macOS       | `GT-Page-macOS.dmg`                                       | `GT-Page-macOS-universal.zip`, `latest-mac.yml` |
+   | Windows     | `GT-Page-Windows.exe`                                     | `latest.yml`                                    |
+   | Linux x64   | `GT-Page-Linux-x64.AppImage`, `GT-Page-Linux-x64.deb`     | `latest-linux.yml`                              |
+   | Linux ARM64 | `GT-Page-Linux-arm64.AppImage`, `GT-Page-Linux-arm64.deb` | `latest-linux-arm64.yml`                        |
+
+3. Point the site’s `GT_PAGE_*_DOWNLOAD_URL` variables at the new **website installers**. In particular, change any legacy Mac ZIP URL to the DMG. The [update route](../page/src/routes/updates.$asset.ts) at `https://gt.page/updates/` resolves the index and Mac ZIP beside those installers. It never serves local files. The updater verifies SHA-512 against the index, so protect write access to both the site configuration and release assets.
+4. From the previous installed build, check for updates, download, restart and confirm the new version in Settings. The Library and account connections should still be available.
 
 ## Write and save locally
 
@@ -93,7 +116,7 @@ The desktop app starts a listener on `127.0.0.1:9465` only when needed for a bro
 
 The [main process](src/main.ts) opens a sandboxed window on a private protocol. Its [asset handler](src/assets.ts) serves the [static Vite build](../page/vite.desktop.config.ts) from the application bundle. Both platforms mount [Workspace](../page/src/workspace/Workspace.tsx). Only the web route synchronizes the browser address bar. No hosted editor, local development server or account is involved at startup.
 
-The preload exposes a single subscription to native File menu commands. An import passes the chosen file’s name and text to the shared importer. The renderer cannot request arbitrary file paths. Saved editors run in an opaque sandbox with a separate content security policy and communicate with the host through a private message port.
+The preload exposes native File menu commands and a separate update subscription with fixed check, download and restart actions. Only the main editor frame can request these operations. An import passes the chosen file’s name and text to the shared importer. The renderer cannot request arbitrary file paths. Saved editors run in an opaque sandbox with a separate content security policy and communicate with the host through a private message port.
 
 ## Verify a build
 

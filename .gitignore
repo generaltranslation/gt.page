@@ -13,6 +13,7 @@ coverage/
 apps/docs/src/routeTree.gen.ts
 apps/page/src/routeTree.gen.ts
 apps/page/public/vendor.js
+apps/page/public/celsus.png
 .pnpm-store/
 .cache/
 reports/

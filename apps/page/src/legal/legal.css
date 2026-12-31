@@ -270,8 +270,20 @@ body:has(.legal-root) {
 }
 
 .legal-root .legal-summary {
-  margin-bottom: 24px;
+  display: grid;
+  gap: 8px;
+  margin-bottom: 32px;
+  border-inline-start: 2px solid var(--color-emphasis);
+  padding: 16px 20px;
+  background: var(--tc-hair-2);
   color: var(--tc-ink);
+  break-inside: avoid;
+}
+.legal-root .legal-summary strong {
+  font-size: 16px;
+  font-weight: 560;
+  letter-spacing: -0.015em;
+  line-height: 1.4;
 }
 
 .legal-root .legal-document-body h2 {
@@ -291,6 +303,13 @@ body:has(.legal-root) {
   max-width: 76ch;
   line-height: 28px;
   font-style: normal;
+}
+.legal-root .legal-summary p {
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.legal-root .legal-summary a {
+  white-space: nowrap;
 }
 .legal-root .legal-document-body a {
   color: var(--tc-ink);
@@ -315,6 +334,10 @@ body:has(.legal-root) {
 
   .legal-root .legal-document-aside h1 {
     max-width: 26ch;
+  }
+
+  .legal-root .legal-document-body {
+    padding-top: 32px;
   }
 
   .legal-root .legal-toc {
@@ -372,6 +395,7 @@ body:has(.legal-root) {
   .legal-root,
   [data-theme='dark'] .legal-root {
     --tc-paper: white;
+    --tc-hair-2: white;
     --tc-ink: black;
     --tc-ink-2: black;
     --tc-ink-3: #444;

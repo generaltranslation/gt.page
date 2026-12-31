@@ -6,6 +6,7 @@ const types: Record<string, string> = {
   '.css': 'text/css',
   '.html': 'text/html; charset=utf-8',
   '.jpg': 'image/jpeg',
+  '.png': 'image/png',
   '.js': 'text/javascript',
   '.svg': 'image/svg+xml',
   '.wasm': 'application/wasm',
@@ -48,7 +49,11 @@ export function assetName(url: URL, browser: boolean) {
       return pathname.slice(1);
   } else {
     if (pathname === '/') return 'index.html';
-    if (['/landscape.svg', '/preview.html', '/vendor.js'].includes(pathname))
+    if (
+      ['/landscape.svg', '/preview.html', '/vendor.js', '/celsus.png'].includes(
+        pathname
+      )
+    )
       return pathname.slice(1);
   }
   if (

@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
 import { readFileSync, readdirSync } from 'node:fs';
+import { buildInstallerArt } from './installerArt.ts';
 
 // Keep the sandbox offline. Its dependencies are prebuilt once and included
 // only when customizing, never pulled from a package CDN at runtime.
@@ -101,4 +102,4 @@ async function bundle(deps) {
   });
 }
 
-await bundle(packages);
+await Promise.all([bundle(packages), buildInstallerArt()]);

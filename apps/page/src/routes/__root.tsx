@@ -6,19 +6,26 @@ import {
   Scripts,
 } from '@tanstack/react-router';
 import { createIsomorphicFn } from '@tanstack/react-start';
-import { getRequestHeader } from '@tanstack/react-start/server';
+import { getRequest } from '@tanstack/react-start/server';
 import { locale } from '../editor/locale';
+import { availableDownloads } from '../library/download.server';
 import { detectDownload } from '../library/downloads';
-import { RequestedDownload } from '../workspace/useDownload';
+import { DownloadGuide } from '../workspace/DownloadPage';
 import baseStyle from '../workspace/host.css?url';
 import surfaceStyle from '../editor/surfaces.css?url';
 import pageStyle from '../editor/page.css?url';
 
 // Name the visitor's platform in the first HTML, so the link doesn't change
 // once the page loads. The browser refines it after hydration.
-const requestedDownload = createIsomorphicFn().server(() => {
+const requestedDownload = createIsomorphicFn().server(async () => {
   try {
-    return detectDownload({ userAgent: getRequestHeader('user-agent') ?? '' });
+    const request = getRequest();
+    return {
+      target: detectDownload({
+        userAgent: request.headers.get('user-agent') ?? '',
+      }),
+      available: await availableDownloads(request),
+    };
   } catch {
     // Rendering without a request, as the tests do, keeps the neutral link.
     return undefined;
@@ -60,9 +67,9 @@ export const Route = createRootRoute({
         />
       </head>
       <body>
-        <RequestedDownload value={Route.useLoaderData()}>
+        <DownloadGuide request={Route.useLoaderData()}>
           <Outlet />
-        </RequestedDownload>
+        </DownloadGuide>
         <Scripts />
       </body>
     </html>

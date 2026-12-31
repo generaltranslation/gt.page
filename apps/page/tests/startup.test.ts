@@ -135,6 +135,31 @@ test('both legal pages are public and readable without starting the editor', asy
     assert.ok(html.includes('<h1>' + title + '</h1>'));
     assert.match(html, /href="\/legal"/);
     assert.match(html, /General Translation, Inc\./);
+    const note = html.match(
+      /class="legal-document-body"><div class="legal-summary" role="note">(.*?)<\/div>/s
+    )?.[1];
+    assert.ok(note);
+    assert.match(note, /local, open-source word processor/);
+    assert.match(
+      note,
+      /All content, including drafts and version history, stays on your device by default\./
+    );
+    assert.match(note, /General Translation cannot see anything you write\./);
+    const repository = 'https://github.com/generaltranslation/gt.page';
+    const links = [...note.matchAll(/<a ([^>]+)>([^<]+)<\/a>/g)];
+    assert.deepEqual(
+      links.map(([, attributes, label]) => {
+        assert.ok(attributes);
+        assert.match(attributes, /target="_blank"/);
+        assert.match(attributes, /rel="noopener noreferrer"/);
+        return [label, attributes.match(/href="([^"]+)"/)?.[1]];
+      }),
+      [
+        ['GitHub', repository],
+        ['MIT License', repository + '/blob/main/LICENSE.md'],
+      ]
+    );
+    assert.match(note, /Ask an agent to run, improve, or adapt/);
     for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) {
       assert.ok(
         html.includes('id="' + target + '"'),
@@ -147,9 +172,15 @@ test('both legal pages are public and readable without starting the editor', asy
       assert.match(html, /mailto:privacy@generaltranslation\.com/);
       assert.match(html, /<h2 id="desktop">Third-Party Services<\/h2>/);
       assert.match(html, /automatic checks are on by default/i);
-      assert.doesNotMatch(html, /ChatGPT|OpenAI|Pangram|GitHub/);
+      assert.doesNotMatch(
+        html.replace(note, ''),
+        /ChatGPT|OpenAI|Pangram|GitHub/
+      );
     } else {
-      assert.match(html, /<p class="legal-summary">You own your writing\./);
+      assert.doesNotMatch(
+        html,
+        /Writing Suggestions|AI detection|#suggestions/i
+      );
       assert.match(
         html,
         /stores local drafts and their version history on your device/
@@ -163,6 +194,8 @@ test('both legal pages are public and readable without starting the editor', asy
         /cannot read or remove drafts stored only on your device/
       );
       assert.match(html, /MIT License/);
+      assert.match(html, /connect your own accounts/);
+      assert.match(html, /sends text to the provider automatically/);
       assert.match(html, /href="\/legal\/privacy#desktop"/);
     }
   }

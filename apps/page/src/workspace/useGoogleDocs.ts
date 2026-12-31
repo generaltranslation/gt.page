@@ -345,6 +345,7 @@ export function useGoogleDocs(
     disconnect,
     copy,
     comments: !!file && comments,
+    unsent,
     toggleComments,
     canComment,
     notes,

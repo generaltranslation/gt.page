@@ -1,6 +1,6 @@
 // The packager and the web server must agree on the exact files to publish.
 export const downloadFiles = {
-  macos: 'GT-Page-macOS.zip',
+  macos: 'GT-Page-macOS.dmg',
   windows: 'GT-Page-Windows.exe',
   'linux-x64': 'GT-Page-Linux-x64.AppImage',
   'linux-arm64': 'GT-Page-Linux-arm64.AppImage',
@@ -9,6 +9,15 @@ export const downloadFiles = {
 } as const;
 
 export type Download = keyof typeof downloadFiles;
+
+export function downloadPlatform(target: Download) {
+  return target === 'macos' || target === 'windows' ? target : 'linux';
+}
+
+export function installerFormat(target: Download) {
+  if (target === 'macos' || target === 'windows') return target;
+  return target.endsWith('-deb') ? 'deb' : 'appImage';
+}
 
 export function downloadHref(target?: Download) {
   return target ? '/download?platform=' + target : '/downloads';

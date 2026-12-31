@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   dialog,
   Menu,
+  MenuItem,
   protocol,
   safeStorage,
   session,
@@ -17,6 +18,8 @@ import {
 } from '../../page/src/library/platform.ts';
 import { createHost, externalLink } from './host.ts';
 import { credentialProfile } from './secureStorage.ts';
+import { registerAppImageSetup } from './appImage.ts';
+import { setupUpdates } from './updateMenu.ts';
 
 // Automated runs use a disposable profile and render without activating a
 // native window. Set the macOS policy before the app becomes ready.
@@ -51,6 +54,7 @@ protocol.registerSchemesAsPrivileged([
 const editor = appOrigin + '/';
 const safe = editor + '?safe=1';
 let window: BrowserWindow | undefined;
+let updater: ReturnType<typeof setupUpdates>;
 
 // macOS ignores a window's focus request while another app is active.
 function returnToEditor() {
@@ -59,6 +63,7 @@ function returnToEditor() {
 }
 
 function showEditor() {
+  if (updater?.updates.state.phase === 'installing') return;
   if (window) {
     if (background) return;
     if (window.isMinimized()) window.restore();
@@ -66,6 +71,10 @@ function showEditor() {
     window.focus();
     return;
   }
+  const image =
+    !background && app.isPackaged && process.platform === 'linux'
+      ? process.env.APPIMAGE
+      : undefined;
   const win = new BrowserWindow({
     title,
     width: 1380,
@@ -78,6 +87,7 @@ function showEditor() {
     icon: join(__dirname, 'icon.png'),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
+      additionalArguments: image ? ['--gt-page-appimage'] : [],
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
@@ -92,6 +102,15 @@ function showEditor() {
   window = win;
   nativeContextMenu(win);
   const contents = win.webContents;
+  if (image) {
+    registerAppImageSetup(contents, {
+      image,
+      icon: join(__dirname, 'icon.png'),
+      profile: app.getPath('userData'),
+      home: app.getPath('home'),
+      dataHome: process.env.XDG_DATA_HOME,
+    });
+  }
   const host = createHost(
     join(__dirname, 'renderer'),
     (url) => shell.openExternal(url),
@@ -137,10 +156,12 @@ function showEditor() {
       cancelId: 0,
     });
     if (choice === 1) event.preventDefault();
+    else updater?.updates.keepEditing();
   });
   win.once('ready-to-show', () => {
     enableFileCommands(true);
-    if (!background) win.show();
+    if (background) return;
+    win.show();
   });
   void win
     .loadURL(process.argv.includes('--safe') ? safe : editor)
@@ -186,34 +207,39 @@ function start() {
   );
 
   const mac = process.platform === 'darwin';
-  Menu.setApplicationMenu(
-    Menu.buildFromTemplate([
-      ...(mac ? [{ role: 'appMenu' as const }] : []),
-      fileMenu(() => window, showEditor),
-      { role: 'editMenu' },
-      {
-        label: 'View',
-        submenu: [
-          { role: 'reload' },
-          { type: 'separator' },
-          { role: 'resetZoom' },
-          { role: 'zoomIn' },
-          { role: 'zoomOut' },
-          { role: 'togglefullscreen' },
-          { type: 'separator' },
-          {
-            label: 'Reload in Safe Mode',
-            click: () => void window?.loadURL(safe),
-          },
-          {
-            label: 'Reload with Customizations',
-            click: () => void window?.loadURL(editor),
-          },
-        ],
-      },
-      { role: 'windowMenu' },
-    ])
-  );
+  if (!background) updater = setupUpdates(() => window, showEditor);
+  const menu = Menu.buildFromTemplate([
+    ...(mac ? [{ role: 'appMenu' as const }] : []),
+    fileMenu(() => window, showEditor),
+    { role: 'editMenu' },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'reload' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { role: 'togglefullscreen' },
+        { type: 'separator' },
+        {
+          label: 'Reload in Safe Mode',
+          click: () => void window?.loadURL(safe),
+        },
+        {
+          label: 'Reload with Customizations',
+          click: () => void window?.loadURL(editor),
+        },
+      ],
+    },
+    { role: 'windowMenu' },
+    ...(!mac && updater
+      ? [{ role: 'help' as const, submenu: [updater.menu] }]
+      : []),
+  ]);
+  if (mac && updater)
+    menu.items[0]?.submenu?.insert(1, new MenuItem(updater.menu));
+  Menu.setApplicationMenu(menu);
   showEditor();
   app.on('activate', showEditor);
 }
@@ -230,6 +256,7 @@ else {
     if (app.isReady()) showEditor();
   });
   app.on('window-all-closed', () => {
+    if (updater?.updates.installAfterClose()) return;
     if (process.platform !== 'darwin') app.quit();
   });
   void app.whenReady().then(start);

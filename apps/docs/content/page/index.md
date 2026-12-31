@@ -6,6 +6,12 @@ Write offline in the desktop app, review a suggestion and reopen your saved draf
 
 In the [web editor](https://gt.page), the download button at the top of the Library adapts to macOS, Windows or Linux. To choose a different computer or Linux package, open [all downloads](https://gt.page/downloads).
 
+- **macOS** — Open the disk image, drag the **GT Page** icon to Applications and eject the disk image. Open **GT Page** from Applications.
+- **Windows** — Run the installer and choose **Install**, then **Finish**. You can reopen GT Page from the Start menu.
+- **Linux** — Open the Debian package in your software installer, or save the AppImage in a folder where you’ll keep it. Allow it to run as a program in its file properties, then open it. You can add a shortcut to your applications menu on first launch.
+
+GT Page checks for updates in the background. You can also choose **Settings → Check for updates**. Choose **Download update** to keep writing while the new version downloads. Once your work is saved, choose **Restart to update**.
+
 To run the desktop app from source, use Node.js 26.15.1 and pnpm 12.29.0 in the root of the [GT Page repository](https://github.com/generaltranslation/gt.page).
 
 ```sh

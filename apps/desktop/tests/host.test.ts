@@ -40,6 +40,11 @@ test('custom protocol serves bundled assets and keeps browser helpers separate',
     assert.equal(assetName(app('/' + name), false), undefined);
   }
   assert.equal(assetName(browser('/another.jpg'), true), undefined);
+  await writeFile(join(dir, 'celsus.png'), 'art');
+  const art = await asset(dir, app('/celsus.png'));
+  assert.equal(art.headers.get('content-type'), 'image/png');
+  assert.equal(assetName(browser('/celsus.png'), true), undefined);
+  assert.equal(assetName(app('/another.png'), false), undefined);
   for (const path of [
     '/',
     '/index.html',

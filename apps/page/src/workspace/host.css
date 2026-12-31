@@ -3,6 +3,11 @@
 body {
   overflow: hidden;
 }
+.appimage-path {
+  font: 13px/1.5 var(--mono);
+  text-wrap: balance;
+  user-select: text;
+}
 .startup-error {
   display: grid;
   place-items: center;
@@ -122,8 +127,47 @@ body {
   width: 14px;
   height: 14px;
 }
+.stats-slot {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
 .stats-slot:empty {
   display: none;
+}
+.desktop-update {
+  position: relative;
+  order: -1;
+  flex: none;
+  overflow: hidden;
+  background: var(--active);
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.desktop-update[aria-disabled] {
+  cursor: default;
+}
+.desktop-update progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  appearance: none;
+}
+.desktop-update progress::-webkit-progress-bar {
+  background: transparent;
+}
+.desktop-update progress::-webkit-progress-value {
+  background: var(--blue);
+}
+@media (max-width: 1079px) {
+  .desktop-update > .stable-label {
+    display: none;
+  }
 }
 .actions {
   display: flex;

@@ -65,6 +65,7 @@ import {
   gitAccount,
   gitSync,
   dialogTitles,
+  updates,
   folders as folderText,
 } from './messages.en-US';
 import type { Mode } from './Dialog';
@@ -97,7 +98,7 @@ import { headingIndex } from '../editor/headings';
 import { useFileMenu } from './fileMenu';
 import { useDocumentLinks } from './useDocumentLinks';
 import { DocumentLinkDialog } from './DocumentLinkDialog';
-import { SettingsDialog } from './SettingsDialog';
+import { SettingsControl } from './SettingsDialog';
 import { belongsTo, afterPush } from '../library/githubWorkspace';
 import { gitHubSaveStatus, useGitHubSync } from './useGitHubSync';
 import type { GitAction } from './GitHubDialogs';
@@ -1041,7 +1042,20 @@ export function Workspace({
           <GoogleComments key={file?.doc.id} google={google} />
         )}
       </div>
-      {showSettings && <SettingsDialog close={() => setShowSettings(false)} />}
+      <SettingsControl
+        open={showSettings}
+        setOpen={setShowSettings}
+        toolbar={statsSlot}
+        restartBlocked={
+          google.unsent
+            ? updates.commentFirst
+            : saves.size || file?.draft || google.saving || google.busy
+              ? updates.saveFirst
+              : sync.pushing
+                ? updates.pushing
+                : undefined
+        }
+      />
       <GoogleDialogs google={google} />
       <ConnectionSetups chatgpt={chatGPTAccount} pangram={pangram.controls} />
       <Suspense fallback={null}>
