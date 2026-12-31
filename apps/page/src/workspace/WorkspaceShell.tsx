@@ -1,9 +1,8 @@
 import type { ReactNode, Ref } from 'react';
-import { History, MessageSquareText, PanelLeft, Plus } from 'lucide-react';
+import { Cog, History, MessageSquareText, PanelLeft, Plus } from 'lucide-react';
 import { panels } from '../editor/messages.en-US';
 import { Sidebar } from '../editor/Surfaces';
 import { ToolbarControls } from '../editor/Toolbar';
-import { GitHubMark } from './BrandMarks';
 import { Connections } from './Connections';
 import { FolderRow } from './DocumentTree';
 import { LegalLinks } from './LegalLinks';
@@ -85,6 +84,7 @@ export function Library({
   onNew,
   theme,
   onTheme,
+  onSettings,
   repository,
   children,
 }: {
@@ -92,6 +92,7 @@ export function Library({
   onNew?: () => void;
   theme?: string;
   onTheme?: () => void;
+  onSettings?: () => void;
   repository?: ReactNode;
   children: ReactNode;
 }) {
@@ -113,15 +114,14 @@ export function Library({
       )}
       <div className='library-footer'>
         <div>
-          <a
-            href='https://github.com/generaltranslation/gt.page'
-            aria-label={workspace.github}
-            target='_blank'
-            rel='noopener noreferrer'
+          <button
+            type='button'
+            onClick={onSettings}
+            aria-label={workspace.settings}
+            title={workspace.settings}
           >
-            <GitHubMark />
-          </a>
-          <LegalLinks fromEditor />
+            <Cog size={16} />
+          </button>
           <button
             type='button'
             className='theme-toggle'
@@ -134,6 +134,7 @@ export function Library({
               <span className='dark-icon'>◑</span>
             </span>
           </button>
+          <LegalLinks fromEditor />
         </div>
       </div>
     </Sidebar>

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { Loading, Modal } from '../editor/Surfaces';
+import { Modal } from '../editor/Surfaces';
 import { ChatGPTMark, PangramMark } from './BrandMarks';
-import { ConnectionSwitch } from './ConnectionActions';
+import { ConnectionSwitch, disconnectAction } from './ConnectionActions';
 import {
   chatGPTAccount,
   connectionSetup as t,
@@ -20,48 +20,32 @@ export function ConnectionSetups({
   pangram: PangramAccount;
 }) {
   if (chatgpt?.setup.open) {
-    const { status, setup, busy } = chatgpt;
     return (
       <SetupDialog
+        key='chatgpt'
         title={workspace.connectChatGPT}
         mark={<ChatGPTMark />}
-        account={status?.email}
+        account={chatgpt.status?.email}
         label={chatGPTAccount.automatic}
         help={chatGPTAccount.setup}
         later={chatGPTAccount.setupOff}
-        connected={!!status?.connected}
-        pending={busy || !!status?.pending}
-        error={busy ? '' : chatgpt.error || status?.notice}
-        setup={setup}
-        disconnect={{
-          label: workspace.disconnect,
-          name: chatGPTAccount.disconnect,
-        }}
-        cancel={{ label: t.cancel, name: chatGPTAccount.cancelLogin }}
-        retry={() => chatgpt.connect()}
+        setup={chatgpt.setup}
+        disconnect={chatGPTAccount.disconnect}
         end={chatgpt.end}
       />
     );
   }
   if (pangram.setup.open) {
-    const { connected, busy, pending, error, setup } = pangram;
     return (
       <SetupDialog
+        key='pangram'
         title={pangramDialog.connect}
         mark={<PangramMark />}
         label={pangramDialog.automatic}
         help={pangramDialog.setup}
         later={pangramDialog.setupOff}
-        connected={connected}
-        pending={busy || pending}
-        error={busy ? '' : error}
-        setup={setup}
-        disconnect={{
-          label: workspace.disconnect,
-          name: pangramDialog.disconnect,
-        }}
-        cancel={{ label: t.cancel, name: pangramDialog.cancelLogin }}
-        retry={pangram.connect}
+        setup={pangram.setup}
+        disconnect={pangramDialog.disconnect}
         end={pangram.end}
       />
     );
@@ -69,22 +53,15 @@ export function ConnectionSetups({
   return null;
 }
 
-type Exit = { label: string; name: string };
-
-export function SetupDialog({
+function SetupDialog({
   title,
   mark,
   account,
   label,
   help,
   later,
-  connected,
-  pending,
-  error,
   setup,
   disconnect,
-  cancel,
-  retry,
   end,
 }: {
   title: string;
@@ -93,43 +70,22 @@ export function SetupDialog({
   label: string;
   help: string;
   later: string;
-  connected: boolean;
-  pending: boolean;
-  error?: string;
   setup: ConnectionSetup;
-  disconnect: Exit;
-  cancel: Exit;
-  retry: () => void;
-  // Stops the sign-in, or disconnects once it has finished.
+  disconnect: string;
   end: () => void;
 }) {
-  const failed = !connected && !pending;
   return (
     <Modal
       size='medium'
       title={title}
       titleIcon={mark}
-      subtitle={
-        connected ? (
-          (account ?? workspace.connected)
-        ) : failed ? (
-          t.failed
-        ) : (
-          <Loading>{workspace.finishSignIn}</Loading>
-        )
-      }
-      command={failed ? t.retry : workspace.done}
-      labels={[workspace.done, t.retry]}
+      subtitle={account ?? workspace.connected}
+      command={workspace.done}
       // Every way out of the window keeps the choice, so one button is enough.
-      dismiss={failed ? undefined : null}
-      danger={
-        failed
-          ? undefined
-          : { ...(connected ? disconnect : cancel), onClick: end }
-      }
-      error={error}
+      dismiss={null}
+      danger={disconnectAction(disconnect, end)}
       onClose={setup.leave}
-      onSubmit={failed ? retry : setup.leave}
+      onSubmit={setup.leave}
     >
       <ConnectionSwitch
         label={label}

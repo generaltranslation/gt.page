@@ -131,6 +131,57 @@ test('connected Google Docs and GitHub each have one Settings entry in the Libra
   );
 });
 
+test('busy settings replace the provider mark and keep the button name', async () => {
+  const Connections = await library('gtpage://app', true);
+  const status = { connected: true, enabled: false, model: '', pending: false };
+  const account = {
+    setup,
+    busy: true,
+    error: '',
+    clearError() {},
+    connect() {},
+    end() {},
+  };
+  const html = renderToStaticMarkup(
+    createElement(Connections, {
+      safe: false,
+      google: {
+        connected: true,
+        busy: true,
+        settings() {},
+      } as import('../src/workspace/useGoogleDocs.ts').GoogleControls,
+      account: {
+        ...account,
+        status,
+        refresh: async () => status,
+        update: async () => status,
+      },
+      pangram: {
+        ...account,
+        ...status,
+        problem: '',
+        unavailable: '',
+        scanning: false,
+        stop() {},
+        update: async () => true,
+      },
+    })
+  );
+  const busy = Array.from(
+    html.matchAll(/<button[^>]*aria-busy="true"[^>]*>(.*?)<\/button>/gs),
+    (match) => match[1]!
+  );
+  assert.deepEqual(
+    busy.map((button) => button.replace(/<[^>]+>/g, '')),
+    ['Google Docs Settings', 'ChatGPT Settings', 'Pangram Settings']
+  );
+  for (const button of busy) {
+    assert.equal(button.match(/<svg\b/g)?.length, 1);
+    assert.match(button, /lucide-loader-circle/);
+  }
+  assert.doesNotMatch(html, /loading-shimmer|warning/);
+});
+
 test('Pangram Settings stays available and the Library shows nothing below it', async () => {
   const Connections = await library('gtpage://app', true);
   function render(scanning: boolean, problem = '') {
@@ -166,7 +217,7 @@ test('Pangram Settings stays available and the Library shows nothing below it', 
     assert.match(html, /Pangram Settings/);
     assert.doesNotMatch(
       html,
-      /<output|assistant-help|Checking with Pangram|Insufficient credits/
+      /<output|assistant-help|Checking with Pangram|Insufficient credits|lucide-loader-circle/
     );
   }
 });

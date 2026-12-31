@@ -53,7 +53,8 @@ export default defineConfig({
     fs: {
       allow: [
         fileURLToPath(new URL('.', import.meta.url)),
-        fileURLToPath(new URL('.', import.meta.resolve('gt-grader'))),
+        // Settings also reads the version from the package's root.
+        fileURLToPath(new URL('..', import.meta.resolve('gt-grader'))),
       ],
     },
   },

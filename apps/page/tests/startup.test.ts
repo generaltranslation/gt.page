@@ -145,10 +145,23 @@ test('both legal pages are public and readable without starting the editor', asy
       assert.match(html, /drive\.file/);
       assert.match(html, /Limited Use/);
       assert.match(html, /mailto:privacy@generaltranslation\.com/);
-      assert.match(html, /id="desktop"/);
-      assert.match(html, /Suggest fixes automatically/);
-      assert.match(html, /Check documents automatically/);
+      assert.match(html, /<h2 id="desktop">Third-Party Services<\/h2>/);
+      assert.match(html, /automatic checks are on by default/i);
+      assert.doesNotMatch(html, /ChatGPT|OpenAI|Pangram|GitHub/);
     } else {
+      assert.match(html, /<p class="legal-summary">You own your writing\./);
+      assert.match(
+        html,
+        /stores local drafts and their version history on your device/
+      );
+      assert.match(
+        html,
+        /monitoring and content removal apply only to services we host/
+      );
+      assert.match(
+        html,
+        /cannot read or remove drafts stored only on your device/
+      );
       assert.match(html, /MIT License/);
       assert.match(html, /href="\/legal\/privacy#desktop"/);
     }

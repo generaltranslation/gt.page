@@ -1,6 +1,6 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChoiceList, Loading, Modal } from '../editor/Surfaces';
+import { ChoiceList, Modal } from '../editor/Surfaces';
 import { formatMessage, userMessage } from '../editor/locale';
 import {
   chatGPTModels,
@@ -9,7 +9,7 @@ import {
 } from '../library/chatgpt';
 import { writingModels } from '../library/chatgptModels';
 import { chatErrors } from '../remix/errors';
-import { BrowserSignIn } from './BrowserSignIn';
+import { ConnectionButton } from './ConnectionButton';
 import { ChatGPTMark } from './BrandMarks';
 import { ConnectionSwitch, disconnectAction } from './ConnectionActions';
 import { ExternalLink } from './ExternalLink';
@@ -22,14 +22,45 @@ const usage = (
   </ExternalLink>
 );
 
+type Catalog = Awaited<ReturnType<typeof chatGPTModels>>;
+type Settings = 'loading' | { catalog: Catalog } | { error: string };
+
 export function ChatGPTConnection({ account }: { account?: ChatGPTAccount }) {
   const status = account?.status;
-  const [open, setOpen] = useState(false);
+  const [settings, setSettings] = useState<Settings>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // A saved connection can label the row before the profile is unlocked.
   const unlocked = status?.connected && !status.deferred;
-  if (open && !unlocked) setOpen(false);
+  if (settings && !unlocked) setSettings(undefined);
+
+  const loading = settings === 'loading';
+  const refresh = account?.refresh;
+  useEffect(() => {
+    if (!loading) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    // Keep pause and disconnect available if the model list is slow.
+    void chatGPTModels(
+      AbortSignal.any([signal, AbortSignal.timeout(8000)])
+    ).then(
+      (catalog) => {
+        if (!signal.aborted) setSettings({ catalog });
+      },
+      (reason: unknown) => {
+        if (signal.aborted) return;
+        setSettings({ error: userMessage(reason, chatErrors.models) });
+        // A revoked session needs a new sign-in instead of a model choice.
+        void refresh?.().catch(() => {});
+      }
+    );
+    return () => controller.abort();
+  }, [loading, refresh]);
+
+  function close() {
+    setSettings(undefined);
+    setError('');
+  }
 
   async function run(action: ChatGPTAction) {
     if (!account || busy) return;
@@ -41,11 +72,11 @@ export function ChatGPTConnection({ account }: { account?: ChatGPTAccount }) {
         // A startup hint may describe a locked profile. Only a click can unlock it.
         const current =
           !status || status.deferred ? await account.refresh() : status;
-        if (current.connected) setOpen(true);
+        if (current.connected) setSettings('loading');
         else if (!current.pending) account.connect(action.newAccount);
       } else {
         const next = await account.update(action);
-        if (!next.notice) setOpen(false);
+        if (!next.notice) close();
       }
     } catch (reason) {
       setError(userMessage(reason, chatErrors.connection));
@@ -56,21 +87,27 @@ export function ChatGPTConnection({ account }: { account?: ChatGPTAccount }) {
 
   return (
     <>
-      <BrowserSignIn
+      <ConnectionButton
         mark={<ChatGPTMark />}
         label={status?.connected ? t.settings : workspace.connectChatGPT}
-        cancel={t.cancelLogin}
-        title={status?.email ?? status?.savedEmail}
+        title={loading ? t.loading : (status?.email ?? status?.savedEmail)}
         disabled={!account}
-        busy={busy || account?.busy}
-        pending={status?.pending}
+        busy={loading || busy || account?.busy}
+        busyLabel={status?.connected ? undefined : workspace.connectChatGPT}
+        signIn={
+          account &&
+          status?.pending && {
+            cancel: t.cancelLogin,
+            onCancel: account.end,
+          }
+        }
         error={
-          open || account?.setup.open
+          settings || account?.setup.open
             ? undefined
             : error || account?.error || status?.notice
         }
-        onConnect={() => void run({ action: 'login' })}
-        onCancel={() => account?.end()}
+        onClick={() => void run({ action: 'login' })}
+        onEscape={loading ? close : undefined}
       />
       {status?.savedEmail && !status.pending && !status.connected && (
         <div className='assistant-help'>
@@ -84,20 +121,18 @@ export function ChatGPTConnection({ account }: { account?: ChatGPTAccount }) {
           </button>
         </div>
       )}
-      {open &&
-        account &&
+      {settings &&
+        !loading &&
         unlocked &&
         createPortal(
-          <ModelSettings
-            account={account}
+          <ChatGPTSettings
             status={status}
-            close={() => {
-              setOpen(false);
-              setError('');
-            }}
-            error={error}
+            close={close}
+            catalog={'catalog' in settings ? settings.catalog : undefined}
+            error={error || ('error' in settings ? settings.error : '')}
             busy={busy}
             run={(action) => void run(action)}
+            reload={() => setSettings('loading')}
           />,
           document.body
         )}
@@ -106,60 +141,14 @@ export function ChatGPTConnection({ account }: { account?: ChatGPTAccount }) {
 }
 
 type SettingsProps = {
-  account: ChatGPTAccount;
   close: () => void;
   status: ChatGPTStatus;
   busy: boolean;
   error: string;
   run: (action: ChatGPTAction) => void;
+  catalog?: Catalog;
+  reload: () => void;
 };
-type Catalog = Awaited<ReturnType<typeof chatGPTModels>>;
-
-function ModelSettings({ account, ...props }: SettingsProps) {
-  const [catalog, setCatalog] = useState<Catalog>();
-  const [error, setError] = useState('');
-  const [attempt, retry] = useState(0);
-  const refresh = useEffectEvent(account.refresh);
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    // Keep pause and disconnect available if the model list is slow.
-    void chatGPTModels(
-      AbortSignal.any([signal, AbortSignal.timeout(8000)])
-    ).then(
-      (result) => {
-        if (!signal.aborted) setCatalog(result);
-      },
-      (reason: unknown) => {
-        if (signal.aborted) return;
-        setError(userMessage(reason, chatErrors.models));
-        // A revoked session needs a new sign-in instead of a model choice.
-        void refresh().catch(() => {});
-      }
-    );
-    return () => controller.abort();
-  }, [attempt]);
-  if (!catalog && !error)
-    return (
-      <output className='warning'>
-        <Loading>{t.loading}</Loading>{' '}
-        <button type='button' onClick={props.close}>
-          {workspace.dismiss}
-        </button>
-      </output>
-    );
-  return (
-    <ChatGPTSettings
-      {...props}
-      catalog={catalog}
-      error={props.error || error}
-      reload={() => {
-        setError('');
-        retry(attempt + 1);
-      }}
-    />
-  );
-}
 
 export function ChatGPTSettings({
   status,
@@ -169,10 +158,7 @@ export function ChatGPTSettings({
   run,
   catalog,
   reload,
-}: Omit<SettingsProps, 'account'> & {
-  catalog?: Catalog;
-  reload: () => void;
-}) {
+}: SettingsProps) {
   const [enabled, setEnabled] = useState(status.enabled);
   const [model, setModel] = useState(status.model);
   const choices = writingModels(catalog?.models ?? []);

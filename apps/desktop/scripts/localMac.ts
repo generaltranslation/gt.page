@@ -1,6 +1,65 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { hash } from 'node:crypto';
+import {
+  constants,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { join, resolve } from 'node:path';
+import { appId } from '../../page/src/library/platform.ts';
+import manifest from '../package.json' with { type: 'json' };
+
+// The Dock reads the launch bundle, not the BrowserWindow icon or app.setName.
+// Keep the stock executable (and its name) for the development Keychain profile.
+export async function developmentMacApp(
+  dist: string,
+  electron: string,
+  makeIcon: () => Promise<string>
+) {
+  const { name, productName, version, devDependencies } = manifest;
+  const bundle = resolve(dist, productName + '.app');
+  const contents = join(bundle, 'Contents');
+  const executable = join(contents, 'MacOS', 'Electron');
+  const resources = join(contents, 'Resources');
+  const entry = join(resources, 'app', 'package.json');
+  // A pinned Dock item launches without the CLI's path argument. Reuse the
+  // bundle across editor builds until its runtime or artwork changes.
+  const pkg = JSON.stringify({
+    name,
+    productName,
+    version,
+    main: '../../../../main.cjs',
+    runtime: devDependencies.electron + '-' + process.arch,
+    iconHash: hash('sha256', readFileSync(join(dist, 'icon.png'))),
+  });
+  if (existsSync(entry) && readFileSync(entry, 'utf8') === pkg)
+    return executable;
+
+  const icon = await makeIcon();
+  rmSync(bundle, { recursive: true, force: true });
+  cpSync(resolve(electron, '../../..'), bundle, {
+    recursive: true,
+    verbatimSymlinks: true,
+    mode: constants.COPYFILE_FICLONE,
+  });
+  const plist = join(contents, 'Info.plist');
+  for (const [key, value] of Object.entries({
+    CFBundleName: productName,
+    CFBundleDisplayName: productName,
+    CFBundleIdentifier: appId + '.dev',
+  }))
+    execFileSync('plutil', ['-replace', key, '-string', value, plist]);
+  copyFileSync(icon, join(resources, 'electron.icns'));
+  mkdirSync(join(resources, 'app'));
+  writeFileSync(entry, pkg);
+  return executable;
+}
 
 // macOS identifies ad-hoc apps by their code hash, which covers the bundled
 // resources. Keep the Electron app identical across editor builds. The outer

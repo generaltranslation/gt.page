@@ -269,8 +269,9 @@ body:has(.legal-root) {
   line-height: 1.75;
 }
 
-.legal-root .legal-document-body > :first-child {
-  margin-top: 0;
+.legal-root .legal-summary {
+  margin-bottom: 24px;
+  color: var(--tc-ink);
 }
 
 .legal-root .legal-document-body h2 {

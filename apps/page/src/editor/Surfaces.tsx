@@ -9,7 +9,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import { editor } from './messages.en-US.ts';
 
 export function focusInput(input: HTMLInputElement | null) {
@@ -38,7 +38,8 @@ type ModalProps = {
   // The result of a command that keeps the dialog open. Pass '' until there is
   // one, so screen readers announce the change.
   status?: string;
-  // Null leaves the command as the only way to acknowledge the message.
+  // Null leaves the command as the only way to acknowledge the message. With no
+  // command either, a close icon in the corner replaces the action row.
   dismiss?: string | null;
   destructive?: boolean;
   // Ends what the dialog is about, such as a connection. It sits across from
@@ -56,7 +57,7 @@ type ModalProps = {
   busy?: boolean;
   prepare?: () => void;
   onClose: () => void;
-  onSubmit: () => void;
+  onSubmit?: () => void;
 };
 
 const submitButton = 'button[type="submit"]:enabled';
@@ -161,6 +162,7 @@ export function Modal({
     return () => dialog.querySelector<HTMLElement>(dialogField)?.focus();
   }, [asking]);
   const locked = disabled || busy;
+  const corner = dismiss === null && command === undefined;
   useLayoutEffect(() => {
     // Disabling a focused command drops its focus. Return it for the next try.
     const dialog = ref.current!;
@@ -270,7 +272,7 @@ export function Modal({
           e.preventDefault();
           if (asking || busy) return;
           hold();
-          onSubmit();
+          onSubmit?.();
         }}
       >
         <div className='dialog-heading'>
@@ -279,6 +281,18 @@ export function Modal({
             <h2 id={id + '-title'}>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
+          {corner && (
+            <button
+              type='button'
+              className='dialog-close'
+              data-dismiss=''
+              aria-label={editor.close}
+              disabled={busy}
+              onClick={close}
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
         {children && (
           <div
@@ -309,7 +323,7 @@ export function Modal({
               {editor.discard}
             </button>
           </div>
-        ) : (
+        ) : corner && !danger && status === undefined ? null : (
           <div className='dialog-actions'>
             {danger && (
               <button

@@ -16,6 +16,7 @@ type Section = {
 type Policy = {
   updated: string;
   description: string;
+  summary?: string;
   introduction: string[];
   email: string;
   sections: Record<string, Section>;
@@ -24,6 +25,8 @@ type Policy = {
 export const terms: Policy = {
   updated: '2026-12-30',
   description: 'Terms governing use of GT Page on the web and desktop.',
+  summary:
+    'You own your writing. GT Page stores local drafts and checks readability on your device. General Translation does not use your writing to train AI models. If you connect third-party services, those services may process your content according to their own terms and your settings.',
   introduction: [
     'These Terms of Service (“Terms”) are an agreement between you and General Translation, Inc., a Delaware corporation (“General Translation,” “we,” “our” or “us”). They govern your use of the gt.page website, the web editor, the desktop app and the related services we operate (together, “GT Page”).',
     'By using GT Page, you agree to these Terms. If you use GT Page on behalf of an organization, you represent that you have authority to accept these Terms for that organization. In that case, “you” includes the organization.',
@@ -34,10 +37,10 @@ export const terms: Policy = {
     service: {
       title: 'GT Page',
       paragraphs: [
-        'GT Page is a word processor. You can write, save drafts and check readability on your device without a General Translation account. You can also connect accounts you have with other providers.',
+        'GT Page is a word processor you can use without a General Translation account. General Translation’s servers do not receive your document contents when you edit local drafts, check readability or sync Google Docs. Your device opens and saves Google Docs directly with Google.',
         {
           label: 'Local storage.',
-          text: 'Your drafts and version history belong to the device and profile where you saved them. We cannot recover them for you. Keep a backup of important work and export your drafts before clearing site data, removing the app or changing devices.',
+          text: 'GT Page stores local drafts and their version history on your device. Each browser profile and the desktop app have separate libraries. We cannot recover local drafts for you. Keep a backup of important work and export your drafts before clearing site data, removing the app or changing devices.',
         },
         {
           label: 'Open-source software.',
@@ -54,13 +57,13 @@ export const terms: Policy = {
     connections: {
       title: 'Third-Party Services',
       paragraphs: [
-        'You decide whether to connect Google Docs, GitHub, ChatGPT or Pangram. Connecting a service lets GT Page act on your behalf within your permissions and settings. Each provider has its own terms, privacy practices and usage limits. You are responsible for charges on your accounts.',
-        'Google Docs edits save automatically to the original file. A scheduled GitHub push can publish changes to a repository where others can see them. Check the destination and its sharing settings before you start. Confirm that your edits have reached the provider before closing GT Page.',
-        'When you connect ChatGPT or Pangram on desktop, automatic checks are on by default. Once you sign in and close setup, GT Page can send text from the document you have open to that provider without asking each time. You can turn off the switch before closing setup. Review the privacy details before opening confidential material.',
+        'You choose which third-party services to connect. GT Page acts on your behalf within the permissions you grant and the settings you choose. Each provider’s terms, privacy policy and usage limits apply. You are responsible for any charges on your accounts.',
+        'Connected services may save edits to the original file or publish changes on a schedule. Check the destination and its sharing settings before you start. Confirm that your changes have reached the provider before closing GT Page.',
+        'When you connect a writing service on desktop, automatic checks are on by default. Turn them off before closing setup if you do not want GT Page to send text to the provider automatically.',
       ],
       links: [
         {
-          label: 'How desktop services use your text',
+          label: 'How GT Page shares data with connected services',
           href: '/legal/privacy#desktop',
         },
       ],
@@ -87,6 +90,7 @@ export const terms: Policy = {
       paragraphs: [
         'You must have permission to access, edit, publish and share the material you use, including permission to send it to any service you connect. Keep your devices and connected accounts secure. Only install custom rules and editors you trust. A custom editor can read and change drafts you open in it.',
         'Follow applicable law and respect other people’s rights and privacy. Do not use our services to impersonate others, send spam, distribute malware, bypass access controls or disrupt another person’s use of the service.',
+        'Our Acceptable Use Policy applies to GT Page. Its provisions on monitoring and content removal apply only to services we host. We cannot read or remove drafts stored only on your device.',
       ],
       links: [
         {
@@ -158,8 +162,8 @@ export const privacy: Policy = {
     'How General Translation collects, uses, and discloses personal data when you use GT Page.',
   introduction: [
     'This Privacy Policy explains how General Translation, Inc. (“General Translation,” “we,” “our” or “us”) handles personal data when you use the gt.page website, the web editor and the GT Page desktop app. Personal data means information that identifies you or can be linked to you.',
-    'You can write without an account. GT Page saves local drafts and checks readability on your device. Our servers do not receive your drafts for storage, syncing or readability checks. If you use Google Docs, your device opens and saves files directly with Google.',
-    'If you connect ChatGPT or Pangram on desktop, GT Page can send text from the document you have open directly to that provider. Each service starts with automatic checks on. You can turn them off before closing setup. Connecting Google Docs alone does not enable either service.',
+    'You can write without an account. GT Page saves local drafts and checks readability on your device. If you use Google Docs, your device opens and saves files directly with Google. General Translation’s servers do not receive document contents through local editing, readability checks or Google Docs sync.',
+    'If you connect a third-party writing service on desktop, GT Page can send text from the open document directly to that provider. Automatic checks are on by default. You can turn them off during setup.',
   ],
   email: 'privacy@generaltranslation.com',
   sections: {
@@ -176,7 +180,7 @@ export const privacy: Policy = {
         },
         {
           label: 'Public links.',
-          text: 'When you open a public link, your device requests content from GitHub or the source website. If your browser cannot fetch a public Markdown file directly, the gt.page server can retrieve the URL and return the file to your browser. This fallback runs on your computer in the desktop app.',
+          text: 'When you open a public link, your device requests content from the source website. If your browser cannot fetch a public Markdown file directly, the gt.page server can retrieve the URL and return the file to your browser. This fallback runs on your computer in the desktop app.',
         },
       ],
     },
@@ -227,7 +231,7 @@ export const privacy: Policy = {
         },
         {
           label: 'Sharing.',
-          text: 'If you connect ChatGPT or Pangram, the desktop app can send text from eligible Google Docs to those providers for suggestions or AI detection as described below.',
+          text: 'Connecting Google Docs alone does not enable third-party writing checks. If you also connect a writing service on desktop, GT Page can send passages from the open tab for writing suggestions or the tab’s full text for AI detection. Both checks require permission to copy. Writing suggestions also require permission to edit.',
         },
         {
           label: 'Human access.',
@@ -250,39 +254,11 @@ export const privacy: Policy = {
       ],
     },
     desktop: {
-      title: 'ChatGPT, Pangram and GitHub',
+      title: 'Third-Party Services',
       paragraphs: [
-        {
-          label: 'Automatic checks.',
-          text: 'ChatGPT and Pangram are optional desktop features. Each setup window opens with automatic checks on. Checks can start once you have signed in and closed the window, in either order. GT Page then sends text directly to the connected provider without asking again for each check. This can include text from local drafts, private GitHub files and Google Docs.',
-        },
-        {
-          label: 'ChatGPT.',
-          text: '“Suggest fixes automatically” sends flagged passages, writing advice and up to 160 characters on each side to OpenAI, even when the suggestions panel is hidden. In long documents or those with many comments, GT Page waits for you to choose “Suggest fix” on a comment. It also sends proposed edits for review. This feature skips read-only and copy-restricted Google Docs.',
-        },
-        {
-          label: 'Pangram.',
-          text: '“Check documents automatically” sends prose from the current document and each eligible document you open to Pangram for AI detection. For Google Docs, this covers only the open tab and requires permission to copy. Rechecks can send the paragraphs around your edits or the entire document. Documents you have not opened are not sent.',
-        },
-        {
-          label: 'GitHub.',
-          text: 'Connecting GitHub lets GT Page read your account and repository details, open files and send commits and pull requests to GitHub. You can schedule automatic pushes. Changes to public repositories can be visible to anyone.',
-        },
-        'Each service applies its own terms and privacy practices. Review the provider’s policies and your account settings before sharing sensitive text.',
-      ],
-      links: [
-        {
-          label: 'OpenAI Privacy Policy',
-          href: 'https://openai.com/policies/privacy-policy/',
-        },
-        {
-          label: 'Pangram Privacy Policy',
-          href: 'https://www.pangram.com/privacy-policy',
-        },
-        {
-          label: 'GitHub Privacy Statement',
-          href: 'https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement',
-        },
+        'GT Page exchanges data directly with services you choose to connect. Depending on your permissions and settings, it can read account and file details, open files, save edits or publish changes on a schedule. The provider’s privacy policy applies to the data it receives.',
+        'Automatic checks are on by default when you connect a writing service on desktop. After you sign in and close setup, GT Page can send text from the open document without asking each time, even when the suggestions panel is hidden. This includes private files you open. Unopened drafts stay on your device.',
+        'For writing suggestions, the provider may receive flagged passages, surrounding text and proposed edits. For AI detection, it may receive the entire document or the paragraphs around an edit.',
       ],
     },
     choices: {
@@ -297,8 +273,8 @@ export const privacy: Policy = {
           text: 'Choose Google Docs Settings → Disconnect to clear the token and ask Google to revoke access. You can also revoke access in your Google Account. Disconnecting leaves the original in Drive, along with changes you already saved. Delete any local copies separately.',
         },
         {
-          label: 'Desktop services.',
-          text: 'To prevent automatic submissions, turn off the switch before closing ChatGPT or Pangram setup. You can also pause or disconnect each service in its settings in the Library. Disconnecting GitHub stops scheduled pushes. These actions cannot recall material already received by a provider. To remove it, use that provider’s controls or contact it directly.',
+          label: 'Connected services.',
+          text: 'To prevent automatic checks, turn them off before closing setup. You can also pause checks or disconnect a service in the Library. Disconnecting stops future checks or scheduled uploads to that provider. To delete data it already received, use the provider’s controls or contact it directly.',
         },
         {
           label: 'Privacy rights.',
@@ -316,8 +292,8 @@ export const privacy: Policy = {
       title: 'Retention and Security',
       paragraphs: [
         'We keep operational and support records only as long as needed to resolve requests, maintain security and meet legal obligations. We use reasonable safeguards to protect these records. Services you connect apply their own retention policies.',
-        'The desktop app protects saved ChatGPT and Pangram credentials using your operating system’s secure storage. Disconnecting removes active credentials. Local profile details such as your email, account identifiers or model preference can remain on your computer. The GitHub token stays in memory. Disconnecting clears it and leaves local drafts and repository details on your device.',
-        'GT Page can reuse ChatGPT suggestions and decisions for up to 30 days. The encrypted local cache can include original phrases. Pausing suggestions, changing models or disconnecting ChatGPT clears this cache. GT Page can reuse Pangram results held in memory for up to 24 hours. Disconnecting Pangram or quitting clears them.',
+        'The desktop app keeps some credentials in memory and protects saved credentials using your operating system’s secure storage. Disconnecting a service clears its active credentials. Local drafts, profile details, preferences and repository information can remain on your device.',
+        'GT Page can store writing suggestions and review decisions in an encrypted local cache for up to 30 days. This cache can include original phrases. Pausing suggestions, changing models or disconnecting the service clears it. GT Page can reuse AI detection results held in memory for up to 24 hours. Disconnecting the service or quitting the app clears them.',
       ],
     },
     children: {

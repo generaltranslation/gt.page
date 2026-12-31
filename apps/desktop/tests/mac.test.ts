@@ -4,13 +4,18 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { stageMacRuntime, wrapMacRuntime } from '../scripts/localMac.ts';
+import {
+  developmentMacApp,
+  stageMacRuntime,
+  wrapMacRuntime,
+} from '../scripts/localMac.ts';
 import { macPackaging, verifyMacRelease } from '../scripts/mac.ts';
 import { credentialProfile } from '../src/secureStorage.ts';
 
@@ -19,6 +24,57 @@ const env = {
   GT_PAGE_MAC_NOTARY_PROFILE: 'example',
 };
 const app = 'GT Page.app';
+
+test(
+  'Mac development shows GT Page in the Dock and leaves Electron untouched',
+  { skip: process.platform !== 'darwin' },
+  async (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'gt-page-dev-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const stock = join(root, 'Electron.app', 'Contents');
+    const electron = join(stock, 'MacOS', 'Electron');
+    mkdirSync(join(stock, 'MacOS'), { recursive: true });
+    mkdirSync(join(stock, 'Resources'));
+    copyFileSync('/bin/echo', electron);
+    const icon = join('Resources', 'electron.icns');
+    writeFileSync(join(stock, icon), 'Electron');
+    const plist = JSON.stringify({
+      CFBundleName: 'Electron',
+      CFBundleDisplayName: 'Electron',
+      CFBundleIdentifier: 'com.github.Electron',
+      CFBundleIconFile: 'electron.icns',
+    });
+    writeFileSync(join(stock, 'Info.plist'), plist);
+    writeFileSync(join(root, 'icon.png'), 'GT');
+    const makeIcon = t.mock.fn(async () => join(root, 'icon.png'));
+    const launch = () => developmentMacApp(root, electron, makeIcon);
+    const contents = join(root, app, 'Contents');
+    assert.equal(await launch(), join(contents, 'MacOS', 'Electron'));
+    const info = JSON.parse(
+      execFileSync(
+        'plutil',
+        ['-convert', 'json', '-o', '-', join(contents, 'Info.plist')],
+        { encoding: 'utf8' }
+      )
+    );
+    assert.equal(info.CFBundleName, 'GT Page');
+    assert.equal(info.CFBundleDisplayName, 'GT Page');
+    assert.equal(info.CFBundleIdentifier, 'com.generaltranslation.page.dev');
+    assert.equal(
+      readFileSync(join(contents, 'Resources', info.CFBundleIconFile), 'utf8'),
+      'GT'
+    );
+    assert.equal(readFileSync(join(stock, 'Info.plist'), 'utf8'), plist);
+    assert.equal(readFileSync(join(stock, icon), 'utf8'), 'Electron');
+    const entry = join(contents, 'Resources', 'app');
+    const { main } = JSON.parse(
+      readFileSync(join(entry, 'package.json'), 'utf8')
+    );
+    assert.equal(resolve(entry, main), join(root, 'main.cjs'));
+    await launch();
+    assert.equal(makeIcon.mock.callCount(), 1);
+  }
+);
 
 test('only local Mac builds use a separate development runtime', (t) => {
   const build = macPackaging([], 'darwin', env);

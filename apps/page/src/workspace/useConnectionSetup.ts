@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { useCallback, useState } from 'react';
 
-type Setup = { on: boolean; open: boolean };
-const initial: Setup = { on: true, open: true };
+type Status = { connected: boolean; pending: boolean };
 
 export type ConnectionSetup = {
   // Whether the setup window is showing.
@@ -11,36 +10,31 @@ export type ConnectionSetup = {
   leave: () => void;
 };
 
-// Connecting an account opens a window with its automatic feature switched on.
-// Leaving the window keeps that choice, even before the browser sign-in ends.
-// Nothing is enabled while the window is still open.
-export function useConnectionSetup(
-  { connected, waiting }: { connected: boolean; waiting: boolean },
-  enable: () => void
-) {
-  const [setup, setSetup] = useState<Setup>();
-  const [requests, setRequests] = useState(0);
-  // Trying a failed sign-in again must not turn a declined feature back on.
-  const start = useCallback(
-    () => setSetup((last) => (last?.open ? last : initial)),
+export function useConnectionSetup(enable: () => void) {
+  const [setup, setSetup] = useState<'pending' | { on: boolean }>();
+  // A reload can resume a pending sign-in. Restoring an already connected
+  // account at startup must never prompt the writer to enable it again.
+  const track = useCallback(
+    ({ pending, connected }: Status, login: boolean) => {
+      setSetup((last) => {
+        if (pending) return 'pending';
+        if (!connected) return undefined;
+        if (login || last === 'pending') return { on: true };
+        return last;
+      });
+    },
     []
   );
-  // A reload during sign-in shows the window again instead of losing it.
-  const resume = useCallback(() => setSetup((last) => last ?? initial), []);
-  const drop = useCallback(() => setSetup(undefined), []);
-  if (setup && !setup.open && !waiting) {
-    setSetup(undefined);
-    if (connected && setup.on) setRequests(requests + 1);
-  }
-  const request = useEffectEvent(enable);
-  useEffect(() => {
-    if (requests) request();
-  }, [requests]);
+  const drop = () => setSetup(undefined);
+  const choice = setup === 'pending' ? undefined : setup;
   const controls: ConnectionSetup = {
-    open: !!setup?.open,
-    on: setup?.on ?? true,
-    choose: (on) => setSetup((last) => last && { ...last, on }),
-    leave: () => setSetup((last) => last && { ...last, open: false }),
+    open: !!choice,
+    on: choice?.on ?? true,
+    choose: (on) => setSetup({ on }),
+    leave() {
+      drop();
+      if (choice?.on) enable();
+    },
   };
-  return { controls, start, resume, drop };
+  return { controls, track, drop };
 }

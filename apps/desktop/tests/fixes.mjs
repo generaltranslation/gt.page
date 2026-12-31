@@ -53,7 +53,7 @@ export async function checkFixes(page) {
                 { error: 'Secure storage is locked.' },
                 { status: 502 }
               );
-            if (account.pending) {
+            if (account.pending && window.chatGPTAuthorized) {
               account.pending = false;
               account.connected = true;
               account.email = 'writer@example.org';
@@ -76,6 +76,7 @@ export async function checkFixes(page) {
             return Response.json(account);
           case 'models':
             window.modelRequests++;
+            await window.holdModels?.promise;
             return Response.json({
               defaultModel: 'gpt-6.2-sol',
               models: [
@@ -205,7 +206,9 @@ export async function checkFixes(page) {
     .waitFor();
   const actions = () => page.evaluate(() => window.accountActions);
   const dialog = page.getByRole('dialog');
-  const cancel = dialog.getByRole('button', { name: 'Cancel ChatGPT sign-in' });
+  const cancel = page.locator('.library').getByRole('button', {
+    name: 'Cancel ChatGPT sign-in',
+  });
   const automatic = page.getByRole('switch', {
     name: 'Suggest fixes automatically',
   });
@@ -218,7 +221,7 @@ export async function checkFixes(page) {
   );
   await page.keyboard.press('Enter');
   await cancel.waitFor();
-  assert.ok(await automatic.isChecked());
+  assert.equal(await dialog.count(), 0);
   assert.deepEqual(await checks(), [
     startup,
     { action: 'status' },
@@ -226,16 +229,28 @@ export async function checkFixes(page) {
   ]);
   assert.deepEqual(await actions(), [{ action: 'login' }]);
   await cancel.press('Enter');
-  await dialog.waitFor({ state: 'detached' });
+  await cancel.waitFor({ state: 'detached' });
+  assert.equal(await dialog.count(), 0);
   await button('Connect ChatGPT').click();
   await cancel.waitFor();
-  // Leaving the window and hiding the Library must not interrupt sign-in or
-  // lose the choice to suggest fixes.
-  await page.keyboard.press('Escape');
-  await dialog.waitFor({ state: 'detached' });
+  // Hiding the Library must not interrupt sign-in or skip setup.
   await button('Toggle library').click();
   await page.locator('.library').waitFor({ state: 'detached' });
   await page.clock.runFor(1100);
+  assert.equal(await dialog.count(), 0);
+  await page.evaluate(() => {
+    window.chatGPTAuthorized = true;
+  });
+  await page.clock.runFor(1100);
+  await dialog.getByText('writer@example.org').waitFor();
+  assert.ok(await automatic.isChecked());
+  assert.deepEqual(await actions(), [
+    { action: 'login' },
+    { action: 'cancel' },
+    { action: 'login' },
+  ]);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
   await button('Toggle library').click();
   const settings = button('ChatGPT Settings');
   await settings.waitFor();
@@ -253,8 +268,27 @@ export async function checkFixes(page) {
   assert.equal(await button('Customize with ChatGPT').count(), 0);
   const model = (name) => dialog.getByRole('radio', { name });
   const alternate = model('GPT-6-Luna');
+  await page.evaluate(() => {
+    window.holdModels = Promise.withResolvers();
+  });
+  const trigger = await settings.elementHandle();
+  const idleSettings = await trigger.innerHTML();
   await settings.click();
+  await page.waitForFunction(() => window.modelRequests === 1);
+  assert.equal(await settings.getAttribute('aria-busy'), 'true');
+  assert.equal(await settings.textContent(), 'ChatGPT Settings');
+  const spinner = settings.locator('svg');
+  assert.equal(await spinner.getAttribute('aria-hidden'), 'true');
+  assert.equal(await spinner.getAttribute('width'), '14');
+  assert.match(await spinner.getAttribute('class'), /lucide-loader-circle/);
+  assert.equal(await page.locator('output.warning').count(), 0);
+  assert.equal(await dialog.count(), 0);
+  await settings.press('Enter');
+  assert.equal(await page.evaluate(() => window.modelRequests), 1);
+  await page.evaluate(() => window.holdModels.resolve());
   await dialog.getByRole('heading', { name: 'ChatGPT Settings' }).waitFor();
+  assert.notEqual(await trigger.getAttribute('aria-busy'), 'true');
+  assert.equal(await trigger.innerHTML(), idleSettings);
   const preferred = model('Automatic · GPT-6.2-Sol');
   assert.ok(await preferred.isChecked());
   assert.equal(await preferred.inputValue(), '');

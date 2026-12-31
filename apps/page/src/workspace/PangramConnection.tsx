@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from '../editor/Surfaces';
-import { BrowserSignIn } from './BrowserSignIn';
+import { ConnectionButton } from './ConnectionButton';
 import { PangramMark } from './BrandMarks';
 import {
   ConnectionSetting,
@@ -18,19 +18,23 @@ export function PangramConnection({ account }: { account?: PangramAccount }) {
   return (
     <>
       {/* One button for both states, so closing setup can return focus to it. */}
-      <BrowserSignIn
+      <ConnectionButton
         mark={<PangramMark />}
         label={connected ? t.settings : t.connect}
-        cancel={t.cancelLogin}
         disabled={!account}
         busy={account?.busy}
-        pending={account?.pending}
+        busyLabel={connected ? undefined : t.connect}
+        signIn={
+          account?.pending && {
+            cancel: t.cancelLogin,
+            onCancel: account.end,
+          }
+        }
         error={connected || account?.setup.open ? undefined : account?.error}
-        onConnect={() => {
+        onClick={() => {
           if (connected) setOpen(true);
           else account?.connect();
         }}
-        onCancel={() => account?.end()}
       />
       {open &&
         account &&

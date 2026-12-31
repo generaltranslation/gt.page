@@ -7,7 +7,7 @@ import { GoogleError } from '../library/googleClient';
 import { integrationMessages } from '../library/messages.en-US';
 import { isDesktop } from '../library/platform';
 import { GoogleDocsMark } from './BrandMarks';
-import { BrowserSignIn } from './BrowserSignIn';
+import { ConnectionButton } from './ConnectionButton';
 import { ConnectionAction, disconnectAction } from './ConnectionActions';
 import { driveErrors } from './errors';
 import { dialog, drive, workspace } from './messages.en-US';
@@ -17,27 +17,30 @@ import { useUnloadGuard } from './saveStatus';
 export function GoogleConnection({ google }: { google?: GoogleControls }) {
   if (!google?.connected)
     return (
-      <BrowserSignIn
+      <ConnectionButton
         mark={<GoogleDocsMark />}
         label={integrationMessages.connectGoogle}
-        cancel={integrationMessages.cancelGoogle}
-        pending={!!google?.cancelSignIn}
-        pendingLabel={
-          isDesktop ? undefined : integrationMessages.connectingGoogle
+        signIn={
+          google?.cancelSignIn && {
+            cancel: integrationMessages.cancelGoogle,
+            label: isDesktop ? undefined : integrationMessages.connectingGoogle,
+            onCancel: google.cancelSignIn,
+          }
         }
         disabled={!google}
         busy={google?.busy && !google.cancelSignIn}
         busyLabel={drive.opening}
         onPrepare={google?.prepare}
-        onConnect={() => google?.open()}
-        onCancel={() => google?.cancelSignIn?.()}
+        onClick={() => google?.open()}
       />
     );
   return (
-    <button type='button' disabled={google.busy} onClick={google.settings}>
-      <GoogleDocsMark />
-      {google.busy ? <Loading>{drive.settings}</Loading> : drive.settings}
-    </button>
+    <ConnectionButton
+      mark={<GoogleDocsMark />}
+      label={drive.settings}
+      busy={google.busy}
+      onClick={google.settings}
+    />
   );
 }
 

@@ -97,6 +97,7 @@ import { headingIndex } from '../editor/headings';
 import { useFileMenu } from './fileMenu';
 import { useDocumentLinks } from './useDocumentLinks';
 import { DocumentLinkDialog } from './DocumentLinkDialog';
+import { SettingsDialog } from './SettingsDialog';
 import { belongsTo, afterPush } from '../library/githubWorkspace';
 import { gitHubSaveStatus, useGitHubSync } from './useGitHubSync';
 import type { GitAction } from './GitHubDialogs';
@@ -247,6 +248,7 @@ export function Workspace({
     mode: Mode | 'move';
     id: string;
   }>();
+  const [showSettings, setShowSettings] = useState(false);
   const [integrations] = useState(createIntegrations);
   const [login, setLogin] = useState<string>();
   const [gitAction, setGitAction] = useState<GitAction>();
@@ -952,6 +954,7 @@ export function Workspace({
               onNew={() => add(makeDocument())}
               theme={theme}
               onTheme={toggleTheme}
+              onSettings={() => setShowSettings(true)}
             >
               <Connections
                 google={google}
@@ -1038,10 +1041,11 @@ export function Workspace({
           <GoogleComments key={file?.doc.id} google={google} />
         )}
       </div>
+      {showSettings && <SettingsDialog close={() => setShowSettings(false)} />}
       <GoogleDialogs google={google} />
       <ConnectionSetups chatgpt={chatGPTAccount} pangram={pangram.controls} />
-      {isDesktop && gitAction && login && (
-        <Suspense fallback={null}>
+      <Suspense fallback={null}>
+        {isDesktop && gitAction && login && (
           <GitHubDialogs
             action={gitAction}
             login={login}
@@ -1061,8 +1065,8 @@ export function Workspace({
             committed={(text) => update({ githubSource: text })}
             openLatest={openLatest}
           />
-        </Suspense>
-      )}
+        )}
+      </Suspense>
       {google.confirmDiscard && (
         <GoogleDiscardDialog
           title={title}

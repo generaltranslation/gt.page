@@ -35,8 +35,7 @@ export function useChatGPT(safe: boolean): ChatGPTAccount | undefined {
   const [status, setStatus] = useState<ChatGPTStatus>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const { controls, start, resume, drop } = useConnectionSetup(
-    { connected: !!status?.connected, waiting: busy || !!status?.pending },
+  const { controls, track, drop } = useConnectionSetup(
     () =>
       void attempt({
         action: 'settings',
@@ -50,10 +49,11 @@ export function useChatGPT(safe: boolean): ChatGPTAccount | undefined {
       const id = ++latest;
       const next = await chatGPTAccount(action);
       if (latest === id) {
-        if (next.pending) resume();
+        track(next, action.action === 'login');
         setStatus((last) =>
           last?.connected &&
           next.connected &&
+          last.pending === next.pending &&
           last.deferred === next.deferred &&
           last.model === next.model &&
           last.enabled === next.enabled &&
@@ -116,7 +116,6 @@ export function useChatGPT(safe: boolean): ChatGPTAccount | undefined {
     error,
     clearError: () => setError(''),
     connect(newAccount) {
-      start();
       void attempt({ action: 'login', ...(newAccount && { newAccount }) });
     },
     end() {

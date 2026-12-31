@@ -78,13 +78,9 @@ export function usePangram(safe: boolean, key: string, unavailable: string) {
   const [current, setCurrent] = useState<Scan>();
   const {
     controls: setup,
-    start,
-    resume,
+    track,
     drop,
-  } = useConnectionSetup(
-    { connected: account.connected, waiting: busy || account.pending },
-    () => void update('enable')
-  );
+  } = useConnectionSetup(() => void update('enable'));
   const [detect] = useState(() => pangramScanner());
   // Send nothing while the setup window still offers a way to cancel.
   const allowed =
@@ -100,7 +96,7 @@ export function usePangram(safe: boolean, key: string, unavailable: string) {
         const result = await pangramAccount(action);
         if (id !== latest) return false;
         setAccount(result);
-        if (result.pending) resume();
+        track(result, action === 'login');
         setError(result.notice ? pangramProblems[result.notice] : '');
         return !result.notice;
       } catch (reason) {
@@ -222,7 +218,6 @@ export function usePangram(safe: boolean, key: string, unavailable: string) {
     clearError: () => setError(''),
     setup,
     connect() {
-      start();
       void update('login');
     },
     end() {

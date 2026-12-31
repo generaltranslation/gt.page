@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { createElement } from 'react';
+import { createElement, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { runnerImport } from 'vite';
 import { makeDocument } from '../src/library/documents.ts';
@@ -9,6 +9,7 @@ import { createGoogleIntegration } from '../src/library/googleIntegration.ts';
 import type { GoogleAction } from '../src/workspace/useGoogleDocs.ts';
 import type { Mode } from '../src/workspace/Dialog.tsx';
 import type { GitHubReview } from '../src/library/githubReview.ts';
+import { useConnectionSetup } from '../src/workspace/useConnectionSetup.ts';
 
 test('GitHub requires a reviewed change and escapes the source and destination', async () => {
   const {
@@ -531,20 +532,33 @@ test('Pangram separates one billable check from automatic document checks', asyn
   assert.match(blocked, /role="alert">Copying disabled.*Disconnect Pangram/);
 });
 
-test('connecting an account starts with its automatic checks on and keeps every way out', async () => {
+test('setup waits for successful authorization and skips restored accounts', async () => {
   const {
     module: { ConnectionSetups },
   } = await runnerImport<typeof import('../src/workspace/ConnectionSetup.tsx')>(
     './src/workspace/ConnectionSetup.tsx',
     { configFile: false }
   );
-  const render = (overrides = {}, on = true) =>
-    renderToStaticMarkup(
-      createElement(ConnectionSetups, {
+  const pending = { connected: false, pending: true };
+  const approved = { connected: true, pending: false };
+  const denied = { connected: false, pending: false };
+  function render(...steps: (typeof pending | 'cancel' | 'off' | 'done')[]) {
+    let enabled = 0;
+    function Flow() {
+      const [index, advance] = useState(0);
+      const { controls, track, drop } = useConnectionSetup(() => enabled++);
+      const step = steps[index];
+      if (step) {
+        if (step === 'cancel') drop();
+        else if (step === 'off') controls.choose(false);
+        else if (step === 'done') controls.leave();
+        else track(step, false);
+        advance(index + 1);
+      }
+      return createElement(ConnectionSetups, {
         pangram: {
-          connected: false,
+          ...approved,
           enabled: false,
-          pending: true,
           busy: false,
           scanning: false,
           problem: '',
@@ -553,30 +567,36 @@ test('connecting an account starts with its automatic checks on and keeps every 
           update: async () => true,
           stop() {},
           clearError() {},
-          setup: { open: true, on, choose() {}, leave() {} },
+          setup: controls,
           connect() {},
           end() {},
-          ...overrides,
         },
-      })
-    );
-  const pending = render();
-  assert.match(pending, />Connect Pangram<\/h2>.*Finish in browser/);
-  assert.match(pending, /role="switch"[^>]* checked=""/);
-  // Say what is sent and that leaving starts it, before anything is sent.
-  assert.match(visibleText(pending), /each document you open/);
-  assert.match(visibleText(pending), /Starts when you close this window/);
-  assert.match(pending, /aria-label="Cancel Pangram sign-in"/);
-  assert.match(visibleText(pending), /Cancel.*Done$/);
-  const connected = render({ pending: false, connected: true });
+      });
+    }
+    const html = renderToStaticMarkup(createElement(Flow));
+    return { html, enabled };
+  }
+  const idle = { html: '', enabled: 0 };
+  assert.deepEqual(render(approved), idle);
+  assert.deepEqual(render(pending, pending), idle);
+  assert.deepEqual(render(pending, denied), idle);
+  assert.deepEqual(render(pending, 'cancel', approved), idle);
+  const { html: connected, enabled } = render(pending, approved);
+  assert.equal(enabled, 0);
+  assert.match(connected, />Connect Pangram<\/h2>.*Connected/);
+  assert.match(connected, /role="switch"[^>]* checked=""/);
+  assert.match(visibleText(connected), /each document you open/);
+  assert.match(visibleText(connected), /Starts when you close this window/);
   assertDisconnect(connected, 'Disconnect Pangram');
   assert.match(visibleText(connected), /Disconnect.*Done$/);
-  const off = render({}, false);
+  const { html: off } = render(pending, approved, 'off');
   assert.doesNotMatch(off, /role="switch"[^>]* checked=""/);
   assert.match(visibleText(off), /Nothing is sent.*Done$/);
-  const failed = render({ pending: false, error: 'Sign in again' });
-  assert.match(failed, /Not connected.*role="alert">Sign in again/);
-  assert.match(visibleText(failed), /CancelTry again$/);
+  assert.deepEqual(render(pending, approved, 'off', 'done'), idle);
+  assert.deepEqual(render(pending, approved, 'done', approved), {
+    html: '',
+    enabled: 1,
+  });
 });
 
 test('ChatGPT settings separate the account default from an explicit model and allow disconnect when offline', async () => {
@@ -961,4 +981,31 @@ test('a repository pull request reviews every change, defaults to draft and warn
   assert.equal(empty.command, 'Done');
   assert.match(empty.html, /Edit a file before creating a pull request/);
   assert.doesNotMatch(empty.html, /data-destructive|<input/);
+});
+
+test('Settings shows both versions and links to the legal pages', async () => {
+  const {
+    module: { SettingsDialog },
+  } = await runnerImport<typeof import('../src/workspace/SettingsDialog.tsx')>(
+    './src/workspace/SettingsDialog.tsx',
+    { configFile: false }
+  );
+  const html = renderToStaticMarkup(
+    createElement(SettingsDialog, { close() {} })
+  );
+  for (const [name, path] of [
+    ['GT Page version', '../package.json'],
+    ['gt-grader version', '../../../packages/grader/package.json'],
+  ] as const) {
+    const { version } = JSON.parse(
+      readFileSync(new URL(path, import.meta.url), 'utf8')
+    ) as { version: string };
+    assert.ok(html.includes(`<dt>${name}</dt><dd>${version}</dd>`), name);
+  }
+  for (const page of ['terms', 'privacy'])
+    assert.match(html, new RegExp(`href="/legal/${page}" target="_blank"`));
+  // With nothing to confirm, a close icon replaces the row of buttons.
+  assert.match(html, /<button[^>]*data-dismiss=""[^>]*aria-label="Close"/);
+  assert.equal(html.match(/<button\b/g)?.length, 1);
+  assert.doesNotMatch(html, /dialog-actions/);
 });

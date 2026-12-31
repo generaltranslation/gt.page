@@ -11,7 +11,7 @@
   "type": "module",
   "main": "dist/main.cjs",
   "scripts": {
-    "start": "electron .",
+    "start": "node scripts/start.mjs .",
     "smoke": "node tests/smoke.mjs",
     "build": "pnpm --filter gt-page build:renderer && node scripts/build.mjs",
     "package": "node scripts/package.mjs",

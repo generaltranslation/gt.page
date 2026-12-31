@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUpRight } from 'lucide-react';
+import { ArrowLeftIcon, ArrowUpRightIcon } from '@heroicons/react/16/solid';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { formatMessage, locale } from '../editor/locale';
 import type { LegalPageName } from '../workspace/LegalLinks';
@@ -48,7 +48,7 @@ export function LegalIndex() {
                 <h2>{title}</h2>
                 <p>{description}</p>
               </div>
-              <ArrowUpRight aria-hidden='true' />
+              <ArrowUpRightIcon className='inline-icon' aria-hidden='true' />
             </a>
           ))}
         </div>
@@ -131,7 +131,7 @@ export function LegalPage({ page }: { page: LegalPageName }) {
       <article className='legal-document-shell'>
         <header className='legal-document-aside'>
           <a className='tc-back-link' href='/legal'>
-            <ArrowLeft size={16} strokeWidth={1.5} aria-hidden='true' />
+            <ArrowLeftIcon className='inline-icon' aria-hidden='true' />
             {legal.resources}
           </a>
           <h1>{policy.title}</h1>
@@ -146,6 +146,7 @@ export function LegalPage({ page }: { page: LegalPageName }) {
           <Contents page={page} />
         </header>
         <div className='legal-document-body'>
+          {policy.summary && <p className='legal-summary'>{policy.summary}</p>}
           {policy.introduction.map((paragraph) => (
             <p key={paragraph}>{paragraph}</p>
           ))}

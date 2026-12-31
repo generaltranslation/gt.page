@@ -22,7 +22,11 @@ In YAML frontmatter and blocks tagged `yaml`, `yml` or `json`, GT Page checks te
 
 ## Check with Pangram
 
-In the desktop Library, choose **Connect Pangram** to sign in through your browser. A window in GT Page opens with **Check documents automatically** on. Nothing is sent until you’ve signed in and closed the window. To connect without automatic checks, turn the switch off first. Each new scan sends prose from your document to Pangram and uses your account’s [Pangram API credits](https://www.pangram.com/solutions/mcp). For Google Docs, the check covers the open tab and requires permission to copy.
+In the desktop Library, choose **Connect Pangram** and approve access in your browser. While you wait, you can keep writing or cancel sign-in with the × beside **Finish in browser**.
+
+Once Pangram confirms access, GT Page opens a setup window with **Check documents automatically** on. Checks start when you close the window. To connect without automatic checks, turn the switch off first.
+
+Each new scan sends prose from your document to Pangram and uses your account’s [Pangram API credits](https://www.pangram.com/solutions/mcp). For Google Docs, the check covers the open tab and requires permission to copy.
 
 Open **Pangram Settings** in the Library. To change automatic checks, use the **Check documents automatically** switch and choose **Save changes**. When automatic checks start, GT Page checks the current document. It then checks each document you open. Two seconds after you stop editing, it rechecks your changes. Documents you haven’t opened aren’t sent.
 
@@ -36,7 +40,9 @@ Choose **Pangram Settings → Cancel check** to stop the current scan. To pause 
 
 ## Suggested fixes with ChatGPT
 
-In the desktop Library, choose **Connect ChatGPT** to sign in through your browser. A window in GT Page opens with **Suggest fixes automatically** on. Suggestions start when you’ve signed in and closed the window. To connect without sharing text, turn the switch off first.
+In the desktop Library, choose **Connect ChatGPT** and approve access in your browser. While you wait, you can keep writing or cancel sign-in with the × beside **Finish in browser**.
+
+Once ChatGPT confirms access, GT Page opens a setup window with **Suggest fixes automatically** on. Suggestions start when you close the window. To connect without sharing text, turn the switch off first.
 
 With fixes enabled, GT Page looks for a saved result when a built-in check finds an issue. To get a new fix, GT Page sends the highlighted passage and nearby text to OpenAI. For short drafts this happens automatically, even if suggestions are hidden. Requests count toward your ChatGPT plan limits or credits.
 

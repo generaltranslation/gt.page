@@ -65,6 +65,22 @@ dialog::backdrop {
   width: 28px;
   height: 28px;
 }
+.dialog-heading > .dialog-close {
+  /* Line up the glyph, not its padding, with the edge of the content. The
+     button keeps its whole target above the body's focus-ring padding. */
+  --target: 28px;
+  position: relative;
+  flex: none;
+  width: var(--target);
+  min-height: var(--target);
+  margin: calc((16px - var(--target)) / 2);
+  margin-left: auto;
+  padding: 0;
+  color: var(--muted);
+}
+.dialog-heading > .dialog-close:hover {
+  color: var(--ink);
+}
 .dialog-heading:has(p) {
   /* An account or file sets the content apart, like a small title bar. */
   margin-bottom: 8px;
@@ -273,6 +289,9 @@ dialog::backdrop {
   background: #cf3928;
 }
 @media (pointer: coarse) {
+  .dialog-heading > .dialog-close {
+    --target: 44px;
+  }
   /* iOS zooms the page when a focused field is smaller than 16px. */
   .dialog-body :is(input, select, textarea),
   .linkbar input {

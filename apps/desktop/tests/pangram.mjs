@@ -143,37 +143,64 @@ try {
   await page.keyboard.insertText(text);
   if (!(await page.locator('.library').count()))
     await page.locator('.library-toggle').click();
-  await button('Connect Pangram').click();
   const setup = page.getByRole('dialog', { name: 'Connect Pangram' });
-  const cancel = setup.getByRole('button', { name: 'Cancel Pangram sign-in' });
-  await cancel.waitFor();
-  assert.ok(await automatic.isChecked());
-  const first = await app.evaluate(() => globalThis.login);
-  assert.equal(new URL(first).origin, issuer);
-  await cancel.press('Enter');
-  await setup.waitFor({ state: 'detached' });
-  await button('Connect Pangram').press('Enter');
-  await cancel.waitFor();
-  const login = new URL(await app.evaluate(() => globalThis.login));
-  assert.equal(login.origin, issuer);
-  assert.notEqual(login.href, first);
-  assert.equal(login.searchParams.get('redirect_uri'), callbackUri);
-  assert.equal(login.searchParams.get('resource'), resource);
-  const callback = new URL(callbackUri);
-  callback.search = new URLSearchParams({
-    code: 'fixture',
-    state: login.searchParams.get('state'),
-    iss: issuer,
+  const library = page.locator('.library');
+  const cancel = library.getByRole('button', {
+    name: 'Cancel Pangram sign-in',
   });
-  const response = await fetch(callback);
-  assert.equal(response.status, 200);
-  assert.match(await response.text(), /Pangram connected/);
+  async function pendingLogin() {
+    await cancel.waitFor();
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.deepEqual(await calls(), []);
+    const login = new URL(await app.evaluate(() => globalThis.login));
+    assert.equal(login.origin, issuer);
+    assert.equal(login.searchParams.get('redirect_uri'), callbackUri);
+    assert.equal(login.searchParams.get('resource'), resource);
+    return login;
+  }
+  async function finishLogin(login, result) {
+    const callback = new URL(callbackUri);
+    callback.search = new URLSearchParams({
+      ...result,
+      state: login.searchParams.get('state'),
+      iss: issuer,
+    });
+    const response = await fetch(callback);
+    assert.equal(response.status, 200);
+    return response.text();
+  }
+  await button('Connect Pangram').click();
+  const first = await pendingLogin();
+  await cancel.press('Enter');
+  await button('Connect Pangram').waitFor();
+  assert.equal(await setup.count(), 0);
+  await button('Connect Pangram').press('Enter');
+  const denied = await pendingLogin();
+  assert.notEqual(denied.href, first.href);
+  assert.match(
+    await finishLogin(denied, { error: 'access_denied' }),
+    /Pangram didn’t connect/
+  );
+  await library.getByRole('alert').filter({ hasText: 'Pangram' }).waitFor();
+  assert.equal(await setup.count(), 0);
+  await button('Connect Pangram').press('Enter');
+  const login = await pendingLogin();
+  assert.notEqual(login.href, denied.href);
+  assert.match(
+    await finishLogin(login, { code: 'fixture' }),
+    /Pangram connected/
+  );
   // Connecting alone sends nothing. Turning the switch off keeps it that way.
+  await setup.waitFor();
   await button('Disconnect Pangram').waitFor();
+  assert.ok(await automatic.isChecked());
   assert.deepEqual(await calls(), []);
   await automatic.uncheck();
   await button('Done').click();
   await setup.waitFor({ state: 'detached' });
+  assert.ok(
+    await button('Pangram Settings').evaluate((el) => el.matches(':focus'))
+  );
   await button('Pangram Settings').click();
   await page.getByRole('dialog', { name: 'Pangram Settings' }).waitFor();
   assert.equal(await button('Check text').count(), 0);

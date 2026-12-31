@@ -1,4 +1,6 @@
+import { useState, useTransition } from 'react';
 import { Loading } from '../editor/Surfaces';
+import { ConnectionButton } from './ConnectionButton';
 import { isDesktop } from '../library/platform';
 import type { GoogleControls } from './useGoogleDocs';
 import { GoogleConnection } from './GoogleConnection';
@@ -54,17 +56,28 @@ function GitHubConnection({
 }) {
   const sync = github?.sync;
   const login = github?.login;
+  const [opening, startOpening] = useTransition();
+  const [opened, setOpened] = useState(false);
+  function open() {
+    if (!login) return github?.go('open');
+    // Only the first open can suspend on the dialog bundle. On subsequent
+    // opens, focus the first action immediately for the next key press.
+    if (opened) return github.go('account');
+    startOpening(() => {
+      setOpened(true);
+      github.go('account');
+    });
+  }
   return (
     <>
-      <button
-        type='button'
+      <ConnectionButton
+        mark={<GitHubMark />}
+        label={login ? git.settings : git.connect}
         disabled={!github || busy || sync?.pushing}
-        onClick={() => github?.go(login ? 'account' : 'open')}
+        busy={opening}
+        onClick={open}
         title={login && '@' + login}
-      >
-        <GitHubMark />
-        {login ? git.settings : git.connect}
-      </button>
+      />
       {login &&
         sync?.workspace &&
         (sync.pushing || sync.pending || sync.last || sync.error) && (

@@ -52,7 +52,11 @@ The desktop app has its own Library. On the web, the Library depends on the site
 
 ## Check with Pangram
 
-Choose **Connect Pangram** in the desktop Library to open Pangram in your browser. A window in GT Page opens with **Check documents automatically** on. Nothing is sent until you’ve signed in and closed the window. To connect without automatic checks, turn the switch off first. You can keep writing or cancel sign-in from the Library. GT Page uses [Pangram’s OAuth service](https://www.pangram.com/solutions/mcp) and the account you select there. No API key or developer setup is required in GT Page. A check uses developer API credits, separate from dashboard scans.
+Choose **Connect Pangram** in the desktop Library and approve access in your browser. While you wait, you can keep writing or cancel sign-in with the × beside **Finish in browser**.
+
+Once Pangram confirms access, GT Page opens a setup window with **Check documents automatically** on. Checks start when you close the window. To connect without automatic checks, turn the switch off first.
+
+GT Page uses [Pangram’s OAuth service](https://www.pangram.com/solutions/mcp) and the account you select there. No API key or developer setup is required in GT Page. A check uses developer API credits, separate from dashboard scans.
 
 Open **Pangram Settings** in the Library. Select **Check documents automatically** and choose **Save changes**. Enabling this setting checks the current document immediately. GT Page then checks each document you open. After two seconds without edits, it rechecks the changed paragraphs with about 500 words of context, or the whole document if it’s under 600 words or the edits span most of it. Unopened documents are never sent. GT Page starts up to 24 new scans per rolling minute. When the limit is reached, the current check waits for capacity.
 
@@ -64,7 +68,11 @@ Editing or switching documents cancels the check on the previous text. **Pangram
 
 ## Suggested fixes with ChatGPT
 
-Choose **Connect ChatGPT** in the desktop Library to open ChatGPT in your browser. A window in GT Page opens with **Suggest fixes automatically** on. Suggestions start when you’ve signed in and closed the window. To connect without sharing text, turn the switch off first. GT Page uses the [open-source sign-in flow](https://developers.openai.com/siwc/token-sharing-open-source). The desktop main process stores credentials locally with Electron’s safe storage and sends requests directly to OpenAI. No API key is required.
+Choose **Connect ChatGPT** in the desktop Library and approve access in your browser. While you wait, you can keep writing or cancel sign-in with the × beside **Finish in browser**.
+
+Once ChatGPT confirms access, GT Page opens a setup window with **Suggest fixes automatically** on. Suggestions start when you close the window. To connect without sharing text, turn the switch off first.
+
+GT Page uses the [open-source sign-in flow](https://developers.openai.com/siwc/token-sharing-open-source). The desktop main process stores credentials locally with Electron’s safe storage and sends requests directly to OpenAI. No API key is required.
 
 With automatic fixes enabled, GT Page checks for saved results when you open or edit a document in the built-in editor. For new issues, it sends flagged prose, the built-in check’s advice and up to 160 characters on either side to OpenAI. This includes editable GitHub and Google documents and works even when the suggestion panel is hidden. Safe mode, custom editor frames, custom checks, read-only documents, copy-restricted documents and code are excluded. Local grading continues when offline or disconnected.
 

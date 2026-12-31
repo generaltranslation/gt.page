@@ -44,11 +44,17 @@ export const workspace = {
   downloadMarkdown: 'Download Markdown',
   github: 'GitHub',
   viewGithub: 'View on GitHub',
+  settings: 'Settings',
   toggleTheme: 'Toggle theme',
   dark: 'Dark mode',
   light: 'Light mode',
   restore: 'Restore default editor',
   dismiss: 'Dismiss',
+} as const;
+
+export const settings = {
+  app: 'GT Page version',
+  grader: 'gt-grader version',
 } as const;
 
 export const legal = {
@@ -220,11 +226,8 @@ export const drive = {
     'Suggested insertions are underlined in green. Suggested deletions are crossed out in red.',
 } as const;
 
-// The window that opens when an account is being connected.
+// The setup window shown after a successful sign-in.
 export const connectionSetup = {
-  cancel: 'Cancel',
-  failed: 'Not connected',
-  retry: 'Try again',
   on: 'Starts when you close this window.',
 } as const;
 
