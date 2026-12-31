@@ -1,15 +1,31 @@
 import { formatMessage, UserError } from '../editor/locale.ts';
-import { integrationErrors } from './errors.ts';
-import { githubFile, readGitHubFile } from './github.ts';
+import { githubErrors, integrationErrors } from './errors.ts';
+import { GitHubAccessError, githubFile, readGitHubFile } from './github.ts';
+import { isDesktop } from './platform.ts';
 import { createGitHubPages } from './githubTree.ts';
 import type { DocumentLink, DocumentSource } from './integrations.ts';
 import { integrationMessages } from './messages.en-US.ts';
 import type { PageDocument } from './storage.ts';
+import { belongsTo, type GitHubWorkspace } from './githubWorkspace.ts';
 
-// Opens public files as local drafts. There is no GitHub account or write
-// access, so every request is anonymous.
 export function createGitHubIntegration() {
   const pages = createGitHubPages();
+  let login: string | undefined;
+  let project: GitHubWorkspace | undefined;
+  let paths: readonly string[] | undefined;
+
+  async function read(url: string, signal: AbortSignal) {
+    if (!isDesktop || !login) throw new UserError(githubErrors.missing);
+    const account = login;
+    const { accountDraft, readGitHubTarget } =
+      await import('./githubAccount.ts');
+    const draft = await accountDraft(
+      await readGitHubTarget(url, signal),
+      signal
+    );
+    if (login !== account) throw new UserError(githubErrors.missing);
+    return draft;
+  }
 
   function current(draft: PageDocument) {
     const file =
@@ -21,7 +37,19 @@ export function createGitHubIntegration() {
   return {
     id: 'github',
     capabilities: { save: 'local', comments: false },
-    connected: false,
+    get connected() {
+      return !!login;
+    },
+    setLogin(value?: string) {
+      if (isDesktop) login = value;
+    },
+    setProject(
+      next: GitHubWorkspace | undefined,
+      files: readonly string[] | undefined
+    ) {
+      project = next?.project ? next : undefined;
+      paths = files;
+    },
     current,
     resolve(input: string): DocumentLink | undefined {
       const file = githubFile(input);
@@ -33,9 +61,17 @@ export function createGitHubIntegration() {
         }),
         async open({ drafts, signal }) {
           signal.throwIfAborted();
-          const saved = drafts.find((doc) => doc.githubUrl === file.url);
+          const saved = drafts.find(
+            (doc) => !doc.githubTarget && doc.githubUrl === file.url
+          );
           if (saved) return { kind: 'resume', id: saved.id };
-          return { kind: 'draft', doc: await readGitHubFile(file, signal) };
+          // Public imports never need an account, even when signed in.
+          try {
+            return { kind: 'draft', doc: await readGitHubFile(file, signal) };
+          } catch (error) {
+            if (!login || !(error instanceof GitHubAccessError)) throw error;
+            return { kind: 'draft', doc: await read(file.url, signal) };
+          }
         },
       };
     },
@@ -46,13 +82,52 @@ export function createGitHubIntegration() {
         url: source.url,
         loading: formatMessage(integrationMessages.openingPage, { href }),
         async open({ drafts, signal }) {
-          const file = await pages.find(source, href, signal);
+          const privateSource = draft.githubAccess === 'private';
+          if (privateSource && (!isDesktop || !login))
+            throw new UserError(githubErrors.missing);
+          if (
+            privateSource &&
+            project &&
+            project.login === login &&
+            belongsTo(draft, project)
+          ) {
+            const workspace = project;
+            const { followProjectLink } = await import('./githubProject.ts');
+            if (project !== workspace)
+              throw new UserError(githubErrors.missing);
+            return followProjectLink(
+              workspace,
+              paths,
+              draft,
+              href,
+              drafts,
+              signal
+            );
+          }
+          const file = privateSource
+            ? await (
+                await import('./githubAccount.ts')
+              ).linkedGitHubFile(source.url, href, signal)
+            : await pages.find(source, href, signal);
           if (!file) throw new UserError(integrationErrors.page);
-          const saved = drafts.find((doc) => doc.githubUrl === file.url);
+          const saved = drafts.find(
+            (doc) => !doc.githubTarget && doc.githubUrl === file.url
+          );
           if (saved) return { kind: 'resume', id: saved.id };
-          return { kind: 'draft', doc: await readGitHubFile(file, signal) };
+          return {
+            kind: 'draft',
+            doc: privateSource
+              ? await read(file.url, signal)
+              : await readGitHubFile(file, signal),
+          };
         },
       };
     },
-  } as const satisfies DocumentSource;
+  } as const satisfies DocumentSource & {
+    setLogin(value?: string): void;
+    setProject(
+      next: GitHubWorkspace | undefined,
+      files: readonly string[] | undefined
+    ): void;
+  };
 }

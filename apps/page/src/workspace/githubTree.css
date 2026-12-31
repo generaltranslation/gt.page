@@ -1,0 +1,74 @@
+.github-tree {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
+}
+.github-search {
+  position: relative;
+  margin: 2px;
+}
+.github-search svg {
+  position: absolute;
+  inset-inline-start: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.github-tree .github-search input {
+  padding: 6px 8px;
+  padding-inline-start: 31px;
+  width: 100%;
+}
+.github-tree > output {
+  padding: 4px 8px;
+  color: var(--muted);
+}
+.github-tree [role='tree'] {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  user-select: none;
+  overflow-anchor: none;
+}
+.github-tree [role='presentation'] {
+  position: relative;
+}
+.github-tree button[role='treeitem'] {
+  position: absolute;
+  inset-inline-start: 0;
+  gap: 8px;
+  padding: 0 8px;
+  min-height: 0;
+}
+.github-tree button:focus-visible {
+  outline-offset: -2px;
+}
+.github-tree button[aria-expanded='true']:not(:hover) {
+  background: none;
+}
+.github-tree button[aria-expanded='false'] svg:last-child {
+  rotate: -90deg;
+}
+.github-tree button > .ellipsis {
+  flex: 1;
+}
+.github-tree small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.github-changed {
+  width: 6px;
+  height: 6px;
+  background: var(--blue);
+  border-radius: 50%;
+}
+@media (pointer: coarse) {
+  .github-search input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}

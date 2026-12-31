@@ -11,7 +11,7 @@ export function json(value: unknown, status = 200) {
 export function error(message: string, status = 400) {
   return json({ error: message }, status);
 }
-export async function body(request: Request) {
+export async function body(request: Request, maxBytes = 1_500_000) {
   const reader = request.body?.getReader();
   if (!reader) return;
   const chunks: Uint8Array[] = [];
@@ -19,7 +19,7 @@ export async function body(request: Request) {
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    if ((size += value.length) > 1_500_000) {
+    if ((size += value.length) > maxBytes) {
       await reader.cancel();
       return;
     }

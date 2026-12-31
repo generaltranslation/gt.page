@@ -11,8 +11,9 @@ export const builtInChecks: WritingCheck[] = checkTypes.map((id) => {
   return { id, name, description };
 });
 
-export function writingChecks(rules?: RuleInfo[]) {
-  return rules?.length ? [...rules, ...builtInChecks] : builtInChecks;
+export function writingChecks(rules?: RuleInfo[], external?: RuleInfo) {
+  const checks = rules?.length ? [...rules, ...builtInChecks] : builtInChecks;
+  return external ? [external, ...checks] : checks;
 }
 
 export function markStyle(color?: string) {

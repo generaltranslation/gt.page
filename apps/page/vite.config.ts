@@ -3,6 +3,8 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+import { nitro } from 'nitro/vite';
+import { graderMetadata } from './scripts/graderMetadata.ts';
 
 const fonts = new Set(
   readdirSync(new URL('./public/fonts/', import.meta.url))
@@ -24,6 +26,7 @@ function fontHeaders(server: ViteDevServer | PreviewServer) {
 }
 
 export default defineConfig({
+  define: graderMetadata,
   plugins: [
     {
       name: 'gt-page-fonts',
@@ -31,6 +34,7 @@ export default defineConfig({
       configurePreviewServer: fontHeaders,
     },
     tanstackStart(),
+    process.env.VERCEL === '1' && nitro({ preset: 'vercel' }),
     react(),
   ],
   worker: { format: 'es' },

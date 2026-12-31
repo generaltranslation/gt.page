@@ -11,11 +11,12 @@ Use this with [gt-page-ui](../gt-page-ui/SKILL.md), which covers menus, pickers 
 
 Build every dialog with `Modal` from `src/editor/Surfaces.tsx`. Its styles live in `src/editor/surfaces.css`, so the workspace and the sandboxed editor share them. `Modal` renders the heading, scrolling body, error and buttons. Callers pass content and behavior.
 
-- `title`, `command` and `onSubmit` name and run the action. `dismiss` changes the Cancel label. Set it to `null` only for a message with one acknowledgement.
+- `title`, `command` and `onSubmit` name and run the action. `subtitle` says whose account or which file it is about. `dismiss` changes the Cancel label. Set it to `null` for a message with one acknowledgement, or with no `command` for a dialog that only shows information, such as Settings. `Modal` then puts an ✕ in the corner and drops the button row.
 - `size` is `small` (360px) for one question or field, `medium` (440px) for a short form or list, and `large` (680px) for source or a diff.
 - `error` shows a failure between the content and the buttons, next to the field it explains, where scrolling can't hide it.
 - `invalid` says the error is about the dialog's field. It turns the field red, links the message for screen readers and returns focus to the field. Leave it off for failures the field can't fix, such as a lost connection.
 - `status` reports the result of a command that keeps the dialog open, beside the buttons.
+- `danger` ends what the dialog is about, such as Disconnect. It is red text at the left of the action row, across from the other buttons.
 - `destructive`, `dirty` and `busy` set the safety behavior below.
 
 If a dialog needs something new, extend `Modal`. Never write a `<dialog>`, a heading row or an action row in a caller, and never restyle the frame from a feature stylesheet. `tests/dialogs.test.ts` enforces this.
@@ -23,8 +24,8 @@ If a dialog needs something new, extend `Modal`. Never write a `<dialog>`, a hea
 ## Layout mistakes to avoid
 
 - **Dead space.** Pick the smallest size that fits the content. Look for empty areas beside a lone button. Size a source field to its text with a few spare rows, and keep that height while the user types.
-- **Inconsistent buttons.** Actions sit at the bottom right, Cancel first and the command last, at one height. Never add a third button, because the row then wraps. Put a different way to do the same thing in the content as a `link-button`, such as “Use a token instead”. The same action must look the same for a document and a folder.
-- **Redundant close button.** Give each pop-up one visible way to close. A dialog has Cancel or Close at the bottom, so leave out the ✕. Use an ✕ only on a panel with no buttons at the bottom, such as the Readability inspector.
+- **Inconsistent buttons.** Actions sit at the bottom right, Cancel first and the command last, at one height. Never add a third button, because the row then wraps. The one exception is `danger`, with a label of one word. Put a different way to do the same thing in the content as a `link-button`, such as “Use a token instead”. The same action must look the same for a document and a folder.
+- **Redundant close button.** Give each pop-up one visible way to close. A dialog with a command has Cancel or Close at the bottom, so it has no ✕. Use an ✕ only where there are no buttons at the bottom, such as Settings or the Readability inspector.
 - **Misaligned edges.** Line up the visible edges of the title, content and buttons. An icon button's padding insets its glyph, so align the glyph and not its invisible box.
 - **Forced line breaks.** Let messages wrap naturally at the full width. Don't balance lines, add line breaks or reword a sentence to make it fit, because the result changes with text size and language.
 - **Layout shift.** Nothing already on screen may move while a pop-up is open. Follow [No layout shift](#no-layout-shift).
@@ -32,6 +33,17 @@ If a dialog needs something new, extend `Modal`. Never write a `<dialog>`, a hea
 - **Missing context.** When the same command can act in several places, name the place in the title, such as “New folder in “Travel””.
 - **Rows that look the same.** In a list, lead with what tells the rows apart, such as the time of a version. Leave out anything every row repeats. A preview of a version starts where its text differs from the current draft (`versionPreview`), since an opening line looks the same in every row. Say when the list is empty.
 - **Faint fields and double rings.** Leave field borders and focus rings to the [shared defaults](../gt-page-ui/SKILL.md#fields-and-focus).
+
+## Connection settings
+
+Google Docs, GitHub, ChatGPT and Pangram share one layout. Build it from `Modal` and `src/workspace/ConnectionActions.tsx`.
+
+- Put the brand mark, title and account in the heading. Say “Connected” when the provider gives no account name.
+- List everyday actions as equal `ConnectionAction` rows. Leave out `command`, so the first row is the submit button that Enter runs, and set `dismiss` to Done.
+- Give each setting a `ConnectionSwitch` or a `connection-setting` group with one short note. Say what is sent, where and what it costs. Leave limits and edge cases to the docs.
+- Save settings with an explicit command when a change can send text, cost money or clear a cache.
+- Keep sign-in progress and cancellation in the Library. Open setup for ChatGPT and Pangram only after sign-in succeeds. Start with the switch on and keep the writer’s choice however they close the window. Say what is sent, and send nothing until the window has closed.
+- Pass `disconnectAction` as `danger`. Connecting again undoes it, so it needs no “Danger zone” heading or confirmation.
 
 ## No layout shift
 

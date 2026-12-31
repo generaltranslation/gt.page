@@ -2,6 +2,15 @@ packages:
   - 'apps/*'
   - 'packages/*'
 
+# Use patched versions until the formatter, installer tools and Sucrase
+# update their dependencies. Keep older glob and minimatch APIs intact.
+overrides:
+  'tinypool@2.1.0': 2.2.0
+  'tar@7': 8.2.3
+  'semver@>=7 <7.8.6': 7.8.6
+  'glob@>=9 <15.0.14': 15.0.20
+  'minimatch@>=7 <11.0.8': 11.0.31
+
 minimumReleaseAgeExclude:
   - '@tanstack/history@1.162.6'
   - '@tanstack/react-router@1.172.1'
@@ -22,4 +31,5 @@ minimumReleaseAgeExclude:
   - vite@8.4.6
 
 allowBuilds:
+  electron-winstaller: false
   esbuild: true

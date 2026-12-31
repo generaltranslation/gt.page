@@ -1,10 +1,20 @@
+import {
+  writingModels,
+  type ChatGPTModel,
+  type ModelFamily,
+} from '../library/chatgptModels.ts';
+import { builtInChecks } from '../editor/checks.ts';
+import { fixEdit, fixLimits } from '../editor/fixLimits.ts';
+import type { FixIssue, FixResult } from '../editor/fixes.ts';
 import { chatAuthErrors, chatErrors } from './errors.ts';
+import * as prompts from './prompts.server.ts';
 import {
   EditError as ChatGPTError,
   applyEdits,
   maxSourceBytes,
   modelInput,
   object,
+  type ModelInput,
   type Sources,
   type EditRequest,
 } from './edits.ts';
@@ -130,14 +140,30 @@ async function openAI<T>(
   }
 }
 
+// If the preferred family isn't available on this plan, fall back to
+// OpenAI's account default or the first current model in catalog order.
+export function defaultModel(
+  models: ChatGPTModel[],
+  preferred?: ModelFamily
+): string {
+  const choices = writingModels(models);
+  const model =
+    (preferred && choices.find((item) => item.family === preferred)) ??
+    models.find((item) => item.default) ??
+    choices[0];
+  if (!model) throw new ChatGPTError(chatErrors.models);
+  return model.id;
+}
+
 export async function listModels(
   accessToken: string,
   signal: AbortSignal
-): Promise<{ id: string; name: string }[]> {
+): Promise<ChatGPTModel[]> {
   const data = await openAI(accessToken, signal, 'models', readJSON);
   if (!object(data) || !Array.isArray(data.models))
     throw new ChatGPTError(chatErrors.models);
-  const models: { id: string; name: string }[] = [];
+  const models: ChatGPTModel[] = [];
+  const seen = new Set<string>();
   for (const model of data.models) {
     if (
       object(model) &&
@@ -145,9 +171,14 @@ export async function listModels(
       typeof model.slug === 'string' &&
       modelId.test(model.slug) &&
       typeof model.display_name === 'string' &&
-      model.display_name.trim()
+      model.display_name.trim() &&
+      !seen.has(model.slug)
     ) {
-      models.push({ id: model.slug, name: model.display_name });
+      seen.add(model.slug);
+      const item: ChatGPTModel = { id: model.slug, name: model.display_name };
+      if (model.is_default === true || data.default_model === model.slug)
+        item.default = true;
+      models.push(item);
     }
   }
   return models;
@@ -191,13 +222,13 @@ async function collect(response: Response, signal: AbortSignal) {
   throw new ChatGPTError(chatErrors.interrupted, 502, 'interrupted');
 }
 
-export async function editWithChatGPT(
+async function structuredResponse(
   accessToken: string,
-  request: EditRequest,
+  name: string,
+  { model, instructions, messages, schema }: ModelInput,
   signal: AbortSignal
-): Promise<{ reply: string; sources: Sources }> {
+): Promise<unknown> {
   signal.throwIfAborted();
-  const { model, instructions, messages, schema } = modelInput(request);
   if (!modelId.test(model)) throw new ChatGPTError(chatErrors.model, 400);
   const output = await openAI(accessToken, signal, 'responses', collect, {
     model,
@@ -206,7 +237,7 @@ export async function editWithChatGPT(
     text: {
       format: {
         type: 'json_schema',
-        name: 'editor_response',
+        name,
         strict: true,
         schema,
       },
@@ -215,5 +246,221 @@ export async function editWithChatGPT(
     store: false,
   });
   signal.throwIfAborted();
+  return output;
+}
+
+export async function editWithChatGPT(
+  accessToken: string,
+  request: EditRequest,
+  signal: AbortSignal
+): Promise<{ reply: string; sources: Sources }> {
+  const output = await structuredResponse(
+    accessToken,
+    'editor_response',
+    modelInput(request, prompts.editor),
+    signal
+  );
   return applyEdits(output, request.sources);
+}
+
+function fixesSchema(review: boolean) {
+  const properties = {
+    id: { type: 'integer' },
+    ...(review && {
+      decision: { type: 'string', enum: ['approve', 'revise', 'decline'] },
+    }),
+    original: { type: ['string', 'null'] },
+    replacement: { type: ['string', 'null'] },
+  };
+  return {
+    type: 'object',
+    additionalProperties: false,
+    required: ['fixes'],
+    properties: {
+      fixes: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: Object.keys(properties),
+          properties,
+        },
+      },
+    },
+  };
+}
+
+function comment(type: unknown) {
+  const check = builtInChecks.find((item) => item.id === type);
+  if (!check)
+    throw new ChatGPTError(chatErrors.request, 400, 'invalid_request');
+  return { type: check.id, comment: check.description };
+}
+
+function validReplacement(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= fixLimits.text &&
+    (!value || !!value.trim()) &&
+    !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)
+  );
+}
+
+function reviewDraft(value: unknown, issue: FixIssue) {
+  if (value === undefined) return;
+  if (
+    !object(value) ||
+    !Array.isArray(value.problems) ||
+    value.problems.length > builtInChecks.length ||
+    !validReplacement(value.replacement) ||
+    (value.original !== undefined &&
+      (typeof value.original !== 'string' || !value.replacement)) ||
+    value.replacement === (value.original ?? issue.text)
+  )
+    throw new ChatGPTError(chatErrors.request, 400, 'invalid_request');
+  // Derive the preview from the validated excerpt, never renderer-supplied prose.
+  const edit = fixEdit(issue, value.replacement, value.original);
+  if (!edit) throw new ChatGPTError(chatErrors.request, 400, 'invalid_request');
+  return {
+    original: value.original,
+    replacement: value.replacement,
+    result: edit.result,
+    copiesContext: edit.copiesContext,
+    problems: Array.from(value.problems, comment),
+  };
+}
+
+// Only send the selected passages and bounded context to OpenAI. The
+// desktop renderer cannot supply instructions or custom rule descriptions.
+export function checkedFixIssue(value: unknown, id: number) {
+  if (
+    !object(value) ||
+    value.id !== id ||
+    typeof value.type !== 'string' ||
+    typeof value.text !== 'string' ||
+    !value.text.trim() ||
+    value.text.length > fixLimits.text ||
+    typeof value.before !== 'string' ||
+    value.before.length > fixLimits.context ||
+    typeof value.after !== 'string' ||
+    value.after.length > fixLimits.context
+  )
+    throw new ChatGPTError(chatErrors.request, 400, 'invalid_request');
+  const { type, text, before, after } = value;
+  const issue: FixIssue = { id, type, text, before, after };
+  return {
+    ...issue,
+    ...comment(type),
+    review: reviewDraft(value.review, issue),
+  };
+}
+
+export async function suggestFixes(
+  accessToken: string,
+  model: string,
+  issues: unknown,
+  signal: AbortSignal
+): Promise<FixResult[]> {
+  if (
+    !Array.isArray(issues) ||
+    !issues.length ||
+    issues.length > fixLimits.batch
+  )
+    throw new ChatGPTError(chatErrors.request, 400, 'invalid_request');
+  const passages = Array.from(issues, checkedFixIssue);
+  const reviewing = !!passages[0]?.review;
+  if (passages.some((item) => !!item.review !== reviewing))
+    throw new ChatGPTError(chatErrors.request, 400, 'invalid_request');
+  const output = await structuredResponse(
+    accessToken,
+    reviewing ? 'writing_review' : 'writing_fixes',
+    {
+      model,
+      instructions: reviewing ? prompts.review : prompts.fixes,
+      messages: [{ role: 'user', content: JSON.stringify(passages) }],
+      schema: fixesSchema(reviewing),
+    },
+    signal
+  );
+  if (
+    !object(output) ||
+    !Array.isArray(output.fixes) ||
+    output.fixes.length !== passages.length
+  )
+    throw new ChatGPTError(chatErrors.response);
+  // IDs belong to this batch only. Never assign a suggestion by reply order.
+  const results: FixResult[] = [];
+  for (const fix of output.fixes) {
+    if (!object(fix)) throw new ChatGPTError(chatErrors.response);
+    const { id, original, replacement, decision } = fix;
+    if (
+      typeof id !== 'number' ||
+      !Number.isInteger(id) ||
+      !passages[id] ||
+      results[id] ||
+      (original != null &&
+        (typeof original !== 'string' ||
+          !original.trim() ||
+          original.length > fixLimits.text + 2 * fixLimits.context)) ||
+      (replacement !== null && !validReplacement(replacement))
+    )
+      throw new ChatGPTError(chatErrors.response);
+    const passage = passages[id];
+    const { review } = passage;
+    if (review) {
+      if (
+        original === undefined ||
+        (decision !== 'approve' &&
+          decision !== 'revise' &&
+          decision !== 'decline')
+      )
+        throw new ChatGPTError(chatErrors.response);
+
+      // Approve the exact draft that passed the local check. The reviewer
+      // cannot approve an alternate edit and skip the next grading pass.
+      if (
+        decision === 'approve' &&
+        !review.copiesContext &&
+        !review.problems.length &&
+        original === null &&
+        replacement === null
+      ) {
+        results[id] = {
+          id,
+          approved: true,
+          ...(review.original && { original: review.original }),
+          replacement: review.replacement,
+        };
+        continue;
+      }
+      if (
+        decision !== 'revise' ||
+        replacement === null ||
+        (original !== null && !fixEdit(passage, replacement, original)) ||
+        (replacement === review.replacement &&
+          (original ?? passage.text) === (review.original ?? passage.text))
+      ) {
+        // Invalid approvals and revisions also end this attempt, but only
+        // an explicit decline is a reusable decision.
+        results[id] = {
+          id,
+          approved: false,
+          replacement: null,
+          ...(decision === 'decline' &&
+            original === null &&
+            replacement === null && { declined: true }),
+        };
+        continue;
+      }
+    }
+    const expanded = original && original !== passage.text;
+    results[id] = {
+      id,
+      ...(review && { approved: false }),
+      ...(expanded && { original }),
+      replacement:
+        replacement === (original ?? passage.text) ? null : replacement,
+    };
+  }
+  return results;
 }

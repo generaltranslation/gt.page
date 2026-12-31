@@ -1,11 +1,18 @@
 import type { ReactNode, Ref } from 'react';
-import { History, MessageSquareText, PanelLeft, Plus } from 'lucide-react';
+import {
+  Circle,
+  Cog,
+  History,
+  MessageSquareText,
+  PanelLeft,
+  Plus,
+} from 'lucide-react';
 import { panels } from '../editor/messages.en-US';
 import { Sidebar } from '../editor/Surfaces';
 import { ToolbarControls } from '../editor/Toolbar';
-import { GitHubMark } from './BrandMarks';
 import { Connections } from './Connections';
 import { FolderRow } from './DocumentTree';
+import { LegalLinks } from './LegalLinks';
 import { dialogTitles, workspace } from './messages.en-US';
 
 type TopbarProps = {
@@ -14,7 +21,6 @@ type TopbarProps = {
   onHistory?: () => void;
   onWriting?: () => void;
   writing?: boolean;
-  previewing?: boolean;
   statsRef?: Ref<HTMLDivElement>;
   actions?: ReactNode;
   children?: ReactNode;
@@ -26,7 +32,6 @@ export function Topbar({
   onHistory,
   onWriting,
   writing,
-  previewing,
   statsRef,
   actions,
   children,
@@ -65,21 +70,17 @@ export function Topbar({
             <History size={16} />
           </button>
         )}
-        {!previewing && (
-          <>
-            <div className='header-line' />
-            <button
-              type='button'
-              className='writing-toggle'
-              aria-pressed={writing}
-              aria-label={workspace.toggleWriting}
-              title={workspace.toggleWriting}
-              onClick={onWriting}
-            >
-              <MessageSquareText size={16} />
-            </button>
-          </>
-        )}
+        <div className='header-line' />
+        <button
+          type='button'
+          className='writing-toggle'
+          aria-pressed={writing}
+          aria-label={workspace.toggleWriting}
+          title={workspace.toggleWriting}
+          onClick={onWriting}
+        >
+          <MessageSquareText size={16} />
+        </button>
       </div>
     </header>
   );
@@ -90,12 +91,16 @@ export function Library({
   onNew,
   theme,
   onTheme,
+  onSettings,
+  repository,
   children,
 }: {
   enter?: boolean;
   onNew?: () => void;
   theme?: string;
   onTheme?: () => void;
+  onSettings?: () => void;
+  repository?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -105,21 +110,25 @@ export function Library({
       label={panels.library}
       enter={enter}
     >
-      <button type='button' className='new-doc' onClick={onNew}>
-        <Plus size={16} />
-        {workspace.newDocument}
-      </button>
-      <div className='nav-scroll'>{children}</div>
+      {repository ?? (
+        <>
+          <button type='button' className='new-doc' onClick={onNew}>
+            <Plus size={16} />
+            {workspace.newDocument}
+          </button>
+          <div className='nav-scroll'>{children}</div>
+        </>
+      )}
       <div className='library-footer'>
         <div>
-          <a
-            href='https://github.com/generaltranslation/gt.page'
-            aria-label={workspace.github}
-            target='_blank'
-            rel='noopener noreferrer'
+          <button
+            type='button'
+            onClick={onSettings}
+            aria-label={workspace.settings}
+            title={workspace.settings}
           >
-            <GitHubMark />
-          </a>
+            <Cog size={16} />
+          </button>
           <button
             type='button'
             className='theme-toggle'
@@ -127,11 +136,15 @@ export function Library({
             aria-label={workspace.toggleTheme}
             title={theme === 'light' ? workspace.dark : workspace.light}
           >
-            <span aria-hidden='true'>
-              <span className='light-icon'>◐</span>
-              <span className='dark-icon'>◑</span>
-            </span>
+            <Circle size={16} aria-hidden='true'>
+              <path
+                d='M12 2a10 10 0 0 0 0 20Z'
+                fill='currentColor'
+                stroke='none'
+              />
+            </Circle>
           </button>
+          <LegalLinks fromEditor />
         </div>
       </div>
     </Sidebar>

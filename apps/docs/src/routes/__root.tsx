@@ -13,7 +13,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'gt.page Docs' },
+      { title: 'GT Page Docs' },
     ],
     links: [
       { rel: 'icon', href: '/gt-logo.svg' },
@@ -48,7 +48,7 @@ export const Route = createRootRoute({
       <h1>Page not found</h1>
       <p>Choose a documentation section to continue.</p>
       <Link to='/$' params={{ _splat: 'page' }}>
-        gt.page
+        GT Page
       </Link>{' '}
       ·{' '}
       <Link to='/$' params={{ _splat: 'grader' }}>

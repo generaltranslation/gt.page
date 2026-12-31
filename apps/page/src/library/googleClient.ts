@@ -1,12 +1,27 @@
 import { UserError } from '../editor/locale.ts';
 import { googleErrors } from './errors.ts';
+import { isDesktop } from './platform.ts';
+import {
+  googleDriveScope,
+  validFile,
+  validResult,
+  type GoogleResult,
+  type GoogleTask,
+  type GoogleToken,
+} from './googleAuthorization.ts';
 
-const scope = 'https://www.googleapis.com/auth/drive.file';
+// Public OAuth identifier for the GT Page project. A different Picker
+// project must use its own registration, even in a desktop build.
+const googleProject = '282157146365';
+const desktopRegistration =
+  '282157146365-lnt9j1aoo4tbol1qgrj64lun3tf0qv9o.apps.googleusercontent.com';
+
 const mime = 'application/vnd.google-apps.document';
-const docs = 'https://docs.googleapis.com/v1/documents/';
-const drive = 'https://www.googleapis.com/drive/v3/files/';
+const docs = 'https://docs.googleapis.com/v1/documents';
+const drive = 'https://www.googleapis.com/drive/v3/files';
 
 export type GoogleErrorCode = keyof typeof googleErrors;
+export type RecentGoogleDoc = { id: string; title: string; modified?: number };
 export class GoogleError extends UserError {
   readonly code: GoogleErrorCode;
   constructor(code: GoogleErrorCode) {
@@ -37,7 +52,12 @@ const threadFields =
 type Write =
   | { method: 'POST' | 'PATCH'; body: object }
   | { method: 'DELETE'; body?: never };
-type Config = { clientId: string; apiKey: string; appId: string };
+type Config = {
+  clientId: string;
+  desktopClientId?: string;
+  apiKey: string;
+  appId: string;
+};
 type Token = {
   access_token?: string;
   expires_in?: number | string;
@@ -143,10 +163,17 @@ function resourceId(id: string) {
 }
 
 function commentUrl(id: string, threadId: string, replyId?: string) {
-  const thread = drive + resourceId(id) + '/comments/' + resourceId(threadId);
+  const thread =
+    drive + '/' + resourceId(id) + '/comments/' + resourceId(threadId);
   return replyId === undefined
     ? thread
     : thread + '/replies/' + resourceId(replyId);
+}
+
+function documentTitle(value: string) {
+  const title = value.trim();
+  if (!title) throw new GoogleError('invalid');
+  return title;
 }
 
 function commentContent(value: string) {
@@ -228,31 +255,69 @@ function responseError(status: number, data: unknown) {
   return new GoogleError(status === 400 ? 'invalid' : 'unavailable');
 }
 
-type Session = { value: string; expires: number };
+async function desktopRequest(
+  action: 'authorize' | 'revoke' | 'cancel',
+  data:
+    | (GoogleTask & { desktopClientId?: string; requestId: string })
+    | { session: GoogleToken }
+    | { requestId: string },
+  signal?: AbortSignal
+) {
+  try {
+    const response = await fetch('/google/' + action, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(data),
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
+      signal,
+    });
+    if (response.ok) {
+      const result: unknown = await response.json();
+      if (validResult(result)) return result;
+    }
+  } catch {
+    // Preserve cancellation if the browser request was interrupted.
+  }
+  signal?.throwIfAborted();
+  throw new GoogleError(action === 'revoke' ? 'revoke' : 'browser');
+}
 
 export class GoogleClient {
   #config?: Config;
   #loading?: Promise<void>;
-  #token?: Session;
+  #token?: GoogleToken;
   #generation = 0;
+  #desktop: boolean;
 
-  constructor(config?: Config) {
+  constructor(config?: Config, desktop = isDesktop) {
     this.#config = config;
+    this.#desktop = desktop;
   }
   get #settings() {
     // Node's test runner does not inject Vite's public environment.
     const env = import.meta.env as Record<string, string> | undefined;
-    return (
-      this.#config ?? {
-        clientId: env?.VITE_GOOGLE_CLIENT_ID ?? '',
-        appId: env?.VITE_GOOGLE_APP_ID ?? '',
-        apiKey: env?.VITE_GOOGLE_API_KEY ?? '',
-      }
-    );
+    if (this.#config) return this.#config;
+    const appId = env?.VITE_GOOGLE_APP_ID ?? '';
+    const clientId = env?.VITE_GOOGLE_CLIENT_ID ?? '';
+    const useDefault =
+      this.#desktop &&
+      (!appId || appId === googleProject) &&
+      (!clientId || clientId.startsWith(googleProject + '-'));
+    return {
+      clientId,
+      desktopClientId:
+        env?.VITE_GOOGLE_DESKTOP_CLIENT_ID ||
+        (useDefault ? desktopRegistration : undefined),
+      appId,
+      apiKey: env?.VITE_GOOGLE_API_KEY ?? '',
+    };
   }
   get configured() {
-    const { clientId, apiKey, appId } = this.#settings;
-    return !!(clientId && apiKey && appId);
+    const { clientId, desktopClientId, apiKey, appId } = this.#settings;
+    if (this.#desktop && desktopClientId) return true;
+    return !!(apiKey && appId && clientId);
   }
   get connected() {
     return !!this.#token && this.#token.expires > Date.now();
@@ -260,6 +325,7 @@ export class GoogleClient {
 
   async prepare() {
     if (!this.configured) throw new GoogleError('setup');
+    if (this.#desktop) return;
     if (sdk.google?.accounts?.oauth2) return;
     this.#loading ??= script('https://accounts.google.com/gsi/client').finally(
       () => {
@@ -269,9 +335,52 @@ export class GoogleClient {
     await this.#loading;
   }
 
+  // Only the single-use system browser page calls this method. It creates a
+  // temporary web client so it cannot expose an editor client's credentials.
+  static async authorizeBrowser(
+    task: GoogleTask,
+    signal: AbortSignal
+  ): Promise<GoogleResult> {
+    const browser = new GoogleClient(undefined, false);
+    browser.#token = task.session;
+    if (!(await browser.connect(signal))) return {};
+    const id = task.pick ? await browser.pick(signal, task.id) : undefined;
+    return { id, session: browser.#session() };
+  }
+
+  async #authorize(pick: boolean, signal?: AbortSignal, id?: string) {
+    signal?.throwIfAborted();
+    const { apiKey, appId } = this.#settings;
+    if (!this.configured || (pick && (!apiKey || !appId)))
+      throw new GoogleError('setup');
+    const attempt = ++this.#generation;
+    const session = this.connected ? this.#token : undefined;
+    const desktopClientId = session
+      ? undefined
+      : this.#settings.desktopClientId || undefined;
+    // Electron may close the renderer fetch without aborting the main
+    // process request. Invalidate only this browser invitation on cancel.
+    const requestId = crypto.randomUUID();
+    const cancel = () => {
+      void desktopRequest('cancel', { requestId }).catch(() => {});
+    };
+    signal?.addEventListener('abort', cancel, { once: true });
+    const result = await desktopRequest(
+      'authorize',
+      { pick, id, session, desktopClientId, requestId },
+      signal
+    ).finally(() => signal?.removeEventListener('abort', cancel));
+    signal?.throwIfAborted();
+    if (attempt !== this.#generation) throw new GoogleError('auth');
+    if (result.failure) throw new GoogleError(result.failure);
+    if (result.session) this.#token = result.session;
+    return result;
+  }
+
   async connect(signal?: AbortSignal): Promise<boolean> {
     signal?.throwIfAborted();
     if (this.connected) return true;
+    if (this.#desktop) return !!(await this.#authorize(false, signal)).session;
     if (!this.configured) throw new GoogleError('setup');
     const attempt = ++this.#generation;
     // Keep requestAccessToken in the click handler when the SDK is ready.
@@ -280,12 +389,12 @@ export class GoogleClient {
     if (!oauth) throw new GoogleError('load');
     signal?.throwIfAborted();
     if (attempt !== this.#generation) throw new GoogleError('auth');
-    const session = await fromCallback<Session | undefined>(
+    const session = await fromCallback<GoogleToken | 'blocked' | undefined>(
       'auth',
       (done, fail) => {
         const client = oauth.initTokenClient({
           client_id: this.#settings.clientId,
-          scope,
+          scope: googleDriveScope,
           prompt: 'select_account',
           include_granted_scopes: false,
           callback(result) {
@@ -295,7 +404,7 @@ export class GoogleClient {
               !result.access_token ||
               !Number.isFinite(seconds) ||
               seconds <= 0 ||
-              !oauth.hasGrantedAllScopes(result, scope)
+              !oauth.hasGrantedAllScopes(result, googleDriveScope)
             )
               return fail();
             done({
@@ -305,6 +414,7 @@ export class GoogleClient {
           },
           error_callback: (error) => {
             if (error.type === 'popup_closed') done(undefined);
+            else if (error.type === 'popup_failed_to_open') done('blocked');
             else fail();
           },
         });
@@ -315,6 +425,7 @@ export class GoogleClient {
     );
     signal?.throwIfAborted();
     if (attempt !== this.#generation) throw new GoogleError('auth');
+    if (session === 'blocked') throw new GoogleError('popup');
     this.#token = session;
     return !!session;
   }
@@ -324,6 +435,10 @@ export class GoogleClient {
     const token = this.#token;
     this.#token = undefined;
     if (!token) return;
+    if (this.#desktop) {
+      await desktopRequest('revoke', { session: token });
+      return;
+    }
     const oauth = sdk.google?.accounts?.oauth2;
     if (!oauth) throw new GoogleError('revoke');
     await fromCallback<void>('revoke', (done, fail) => {
@@ -340,6 +455,7 @@ export class GoogleClient {
 
   // Pass a file ID to offer only that file, when a link already names it.
   async pick(signal?: AbortSignal, id?: string): Promise<string | undefined> {
+    if (this.#desktop) return (await this.#authorize(true, signal, id)).id;
     if (!(await this.connect(signal))) return;
     const token = this.#session();
     const api = await loadPicker();
@@ -413,8 +529,68 @@ export class GoogleClient {
     }
   }
 
+  async create(title: string): Promise<string> {
+    const { documentId } = await this.#request(docs + '?fields=documentId', {
+      method: 'POST',
+      body: { title: documentTitle(title) },
+    });
+    if (!validFile(documentId)) throw new GoogleError('unavailable');
+    return documentId;
+  }
+
+  async rename(id: string, title: string): Promise<void> {
+    const data = await this.#request(
+      drive + '/' + resourceId(id) + '?supportsAllDrives=true&fields=id',
+      { method: 'PATCH', body: { name: documentTitle(title) } }
+    );
+    if (data.id !== id) throw new GoogleError('unavailable');
+  }
+
+  // The drive.file grant limits this list to files created or chosen with
+  // GT Page. Drive can return partial or empty pages before the last page.
+  async recent() {
+    const limit = 20;
+    const params = new URLSearchParams({
+      q: "mimeType = '" + mime + "' and trashed = false",
+      orderBy: 'modifiedTime desc',
+      spaces: 'drive',
+      supportsAllDrives: 'true',
+      includeItemsFromAllDrives: 'true',
+      pageSize: String(limit),
+      fields: 'nextPageToken,files(id,name,modifiedTime)',
+    });
+    const files: RecentGoogleDoc[] = [];
+    const seen = new Set<string>();
+    for (;;) {
+      const page = await this.#request(drive + '?' + params.toString());
+      const entries = Array.isArray(page.files) ? page.files : [];
+      for (const entry of entries) {
+        const { id, name, modifiedTime } = object(entry);
+        if (
+          validFile(id) &&
+          typeof name === 'string' &&
+          name.trim() &&
+          !files.some((file) => file.id === id)
+        ) {
+          const modified = Date.parse(text(modifiedTime));
+          files.push({
+            id,
+            title: name,
+            ...(Number.isFinite(modified) && { modified }),
+          });
+        }
+        if (files.length === limit) return files;
+      }
+      const next = text(page.nextPageToken);
+      if (!next) return files;
+      if (seen.has(next)) throw new GoogleError('unavailable');
+      seen.add(next);
+      params.set('pageToken', next);
+    }
+  }
+
   async get(id: string): Promise<unknown> {
-    const url = docs + resourceId(id) + '?includeTabsContent=true';
+    const url = docs + '/' + resourceId(id) + '?includeTabsContent=true';
     const inline = url + '&suggestionsViewMode=SUGGESTIONS_INLINE';
     try {
       return await this.#request(
@@ -438,16 +614,16 @@ export class GoogleClient {
 
   async revision(id: string) {
     const data = await this.#request(
-      docs + resourceId(id) + '?fields=revisionId'
+      docs + '/' + resourceId(id) + '?fields=revisionId'
     );
     return text(data.revisionId);
   }
 
   async metadata(id: string) {
     const fields =
-      'mimeType,trashed,version,capabilities(canEdit,canModifyContent,canCopy,canDownload,canComment)';
+      'mimeType,trashed,version,capabilities(canEdit,canModifyContent,canCopy,canDownload,canComment,canRename)';
     const data = await this.#request(
-      drive + resourceId(id) + '?supportsAllDrives=true&fields=' + fields
+      drive + '/' + resourceId(id) + '?supportsAllDrives=true&fields=' + fields
     );
     if (data.trashed) throw new GoogleError('missing');
     if (data.mimeType !== mime) throw new GoogleError('file');
@@ -456,6 +632,7 @@ export class GoogleClient {
       canEdit: caps.canEdit === true && caps.canModifyContent === true,
       canCopy: caps.canCopy === true && caps.canDownload === true,
       canComment: caps.canComment === true,
+      ...(caps.canRename === true && { canRename: true }),
       version: text(data.version),
     };
   }
@@ -466,7 +643,7 @@ export class GoogleClient {
       fields: 'nextPageToken,comments(' + threadFields + ')',
       pageSize: '100',
     });
-    const url = drive + resourceId(id) + '/comments?';
+    const url = drive + '/' + resourceId(id) + '/comments?';
     for (;;) {
       const data = await this.#request(url + params.toString());
       const items = Array.isArray(data.comments) ? data.comments : [];
@@ -484,7 +661,7 @@ export class GoogleClient {
   // Drive can quote text but cannot attach a comment to a native Docs range.
   async createComment(id: string, value: string, quote?: string) {
     const data = await this.#request(
-      drive + resourceId(id) + '/comments?fields=' + threadFields,
+      drive + '/' + resourceId(id) + '/comments?fields=' + threadFields,
       {
         method: 'POST',
         body: {
@@ -575,7 +752,7 @@ export class GoogleClient {
     const writeControl = collaborative
       ? { targetRevisionId: revisionId }
       : { requiredRevisionId: revisionId };
-    return this.#request(docs + resourceId(id) + ':batchUpdate', {
+    return this.#request(docs + '/' + resourceId(id) + ':batchUpdate', {
       method: 'POST',
       body: { requests, writeControl },
     });

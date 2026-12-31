@@ -1,5 +1,12 @@
+@import './spinner.css';
+
 body {
   overflow: hidden;
+}
+.appimage-path {
+  font: 13px/1.5 var(--mono);
+  text-wrap: balance;
+  user-select: text;
 }
 .startup-error {
   display: grid;
@@ -120,17 +127,47 @@ body {
   width: 14px;
   height: 14px;
 }
-.preview-label {
-  color: var(--blue);
-  font-weight: 500;
-  line-height: 1.2;
-  text-wrap: balance;
-}
-.preview-label + .actions > button {
-  white-space: nowrap;
+.stats-slot {
+  display: flex;
+  align-items: center;
+  gap: inherit;
 }
 .stats-slot:empty {
   display: none;
+}
+.desktop-update {
+  position: relative;
+  order: -1;
+  flex: none;
+  overflow: hidden;
+  background: var(--active);
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.desktop-update[aria-disabled] {
+  cursor: default;
+}
+.desktop-update progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  appearance: none;
+}
+.desktop-update progress::-webkit-progress-bar {
+  background: transparent;
+}
+.desktop-update progress::-webkit-progress-value {
+  background: var(--blue);
+}
+@media (max-width: 1079px) {
+  .desktop-update > .stable-label {
+    display: none;
+  }
 }
 .actions {
   display: flex;
@@ -312,6 +349,9 @@ body {
 .document-row:has(.document-actions) > button {
   padding-right: 30px;
 }
+.document-row:has(.delete-blank) > [data-file] {
+  padding-right: 60px;
+}
 .document-row:hover
   > button[data-entry]:not([aria-current], [data-drop], :disabled) {
   background: var(--hover);
@@ -323,6 +363,12 @@ body {
   width: 30px;
   display: flex;
 }
+.document-row .delete-blank {
+  right: 30px;
+}
+.document-row .delete-blank svg {
+  translate: 6px;
+}
 .document-row .document-actions > button {
   padding: 0;
   min-height: 0;
@@ -330,8 +376,11 @@ body {
   background: transparent;
   -webkit-tap-highlight-color: transparent;
 }
-.document-row > [aria-current] + .document-actions > button {
+.document-row > [aria-current] ~ .document-actions > button {
   color: var(--blue);
+}
+.document-row .delete-blank > button:is(:hover, :focus-visible) {
+  color: var(--danger);
 }
 .document-actions .menu {
   min-width: 142px;
@@ -452,27 +501,43 @@ body {
 .library-footer a {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 32px;
   min-height: 32px;
   color: var(--muted);
 }
 .library-footer a:is(:hover, :focus-visible) {
   color: var(--ink);
 }
-.library .theme-toggle {
+.legal-links {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.library-footer .legal-links {
+  margin-left: auto;
+  padding: 0;
+  font-size: 12px;
+}
+.library-footer .legal-links a {
+  text-decoration: none;
+}
+.library-footer .legal-links a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.library .library-footer button {
+  flex: none;
   justify-content: center;
   width: 32px;
   min-height: 32px;
-  margin-left: auto;
   padding: 0;
   background: none;
-  font-size: 15px;
-  line-height: 1;
+  color: var(--muted);
 }
-:root:not([data-theme='dark']) .theme-toggle .dark-icon,
-[data-theme='dark'] .theme-toggle .light-icon {
-  display: none;
+.library .library-footer button:is(:hover, :focus-visible) {
+  color: var(--ink);
+}
+[data-theme='dark'] .theme-toggle svg {
+  scale: -1 1;
 }
 @media (prefers-reduced-motion: no-preference) {
   .theme-toggle {
@@ -488,7 +553,7 @@ body {
   width: 16px;
   height: 16px;
 }
-.real-page:not([hidden]) {
+.real-page {
   display: flex;
   flex: 1;
   min-width: 0;
@@ -523,6 +588,27 @@ body {
   align-items: center;
   gap: 3px;
   justify-self: start;
+}
+.about,
+.about-links {
+  display: grid;
+  gap: 8px;
+}
+.about {
+  margin: 0;
+}
+.about > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.about dd {
+  margin: 0;
+  color: var(--muted);
+}
+.about-links {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 .versions {
   display: grid;
@@ -627,20 +713,22 @@ p.version {
     gap: 0;
     margin: 0;
   }
-  .preview-label {
-    font-size: 11px;
-  }
   .file-menu .menu {
     left: -28px;
   }
 }
 
 .library-connections {
-  margin-block: 14px;
+  /* Match the gap below the download button. */
+  margin-block: 8px 14px;
   container-type: inline-size;
 }
 .library-connections + nav {
   padding-top: 0;
+}
+.library-connections .spinner {
+  /* Keep the 14px spinner centered in the mark's 16px space. */
+  margin: 1px;
 }
 @container (max-width: 185px) {
   .library-connections button {
@@ -649,13 +737,92 @@ p.version {
     padding-right: 4px;
   }
 }
-.google-open {
+.connection-button {
   display: flex;
   align-items: center;
 }
-.google-open button + button {
+.connection-button button + button {
   width: auto;
   padding: 7px;
+}
+.connection-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: -8px;
+}
+.connection-actions + .connection-actions {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.connection-action {
+  /* The icon sits under the mark and the label under the title. */
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  justify-items: start;
+  gap: 10px;
+  min-height: 36px;
+  padding: 7px 8px;
+  text-align: left;
+}
+.connection-action:focus-visible {
+  /* Clear of the row below and the edge of the scrolling content. */
+  outline-offset: -2px;
+}
+.connection-action > svg {
+  justify-self: center;
+  color: var(--muted);
+}
+.connection-action > span,
+.connection-details {
+  display: block;
+  max-width: 100%;
+}
+.connection-action:has(.connection-details) {
+  align-items: start;
+}
+.connection-action:has(.connection-details) > svg {
+  margin-top: 2px;
+}
+.connection-details,
+.connection-setting > :is(p, a) {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.connection-setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.connection-setting + .connection-setting {
+  margin-top: 12px;
+}
+.connection-setting > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.connection-setting :is(h3, label[for]) {
+  font-size: 14px;
+  font-weight: 500;
+}
+.connection-setting > p + input {
+  margin-top: 4px;
+}
+.connection-setting > p {
+  max-width: 46ch;
+}
+.connection-setting > .external-link {
+  color: var(--blue);
+}
+.connection-setting > .choices {
+  margin: 2px -8px 0;
+}
+.outline-button {
+  border: 1px solid var(--edge);
+  padding-inline: 10px;
 }
 .google-state > .status-dot {
   width: 6px;
@@ -670,6 +837,7 @@ p.version {
 .google-state > .paused {
   background: #e8a340;
 }
+.connection-feedback,
 .google-feedback {
   display: flex;
   justify-content: center;
@@ -682,6 +850,7 @@ p.version {
   font-size: 13px;
   border-bottom: 1px solid var(--line);
 }
+.connection-feedback button,
 .google-feedback button {
   color: var(--blue);
 }
@@ -827,7 +996,21 @@ p.version {
   }
 }
 
+.library .assistant-help button {
+  width: auto;
+  min-height: 28px;
+  color: var(--blue);
+  font-size: inherit;
+  padding: 4px 0;
+}
+.assistant-help[role='alert'] {
+  color: var(--danger);
+}
 .assistant-help {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 14px;
+  overflow-wrap: anywhere;
   margin: 0 8px 8px 16px;
   border-left: 1px solid var(--line);
   padding-left: 10px;
@@ -835,88 +1018,61 @@ p.version {
   font-size: 12px;
   line-height: 1.45;
 }
-.library .assistant-help button {
-  color: var(--blue);
-  min-height: 28px;
-  padding: 3px 4px;
-  margin-left: -4px;
-}
-
-.rule-preview {
-  flex: 1;
-  min-width: 0;
-  overflow: auto;
-  padding: clamp(32px, 9vh, 96px) 24px;
-  overflow-wrap: anywhere;
-}
-.rule-preview article {
-  max-width: 680px;
-  margin: 0 auto;
-}
-.rule-preview h1 {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  font-size: clamp(26px, 4vw, 36px);
-  line-height: 1.18;
-  letter-spacing: -0.035em;
-  font-weight: 550;
-}
-.rule-preview .swatch {
-  width: 0.48em;
-  height: 0.48em;
-  border-radius: 0.11em;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
-  align-self: center;
-}
-.rule-preview article > p {
-  margin-top: 10px;
-  font-size: 16px;
-  color: var(--muted);
-}
-.rule-preview figure {
-  margin: 32px 0 0;
-  padding: 20px 0 28px;
-  border-block: 1px solid var(--line);
-}
-.rule-preview figcaption {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-weight: 500;
-}
-.rule-preview output {
-  color: var(--muted);
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-.rule-preview figure p {
-  margin-top: 14px;
-  font-size: 17px;
-  line-height: 1.72;
-  white-space: break-spaces;
-}
-.rule-preview mark {
-  color: inherit;
-}
-.rule-preview summary {
-  width: fit-content;
-  margin-block: 16px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.rule-preview pre {
-  border-radius: 6px;
-  padding: 16px;
-  white-space: pre-wrap;
-  background: var(--side);
+.download-page {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  align-items: center;
+  gap: 1px 10px;
+  margin-bottom: 8px;
   border: 1px solid var(--line);
+  border-radius: 8px;
+  /* With the border, this aligns the icon with the connections below. */
+  padding: 8px 4px 8px 9px;
+  background: var(--bg);
+  box-shadow: 0 1px 2px #00000006;
+  text-decoration: none;
+  color: var(--ink);
+  font-weight: 490;
+  line-height: 18px;
 }
-.rule-preview code {
-  font: 13px/1.6 var(--mono);
+.download-page[data-platform='macos'] > svg {
+  /* The leaf makes the mark look high beside the text. */
+  translate: 0 -1px;
 }
-.rule-preview footer {
+.download-page small {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   color: var(--muted);
-  font-size: 13px;
-  margin-top: 24px;
+  font-size: 12px;
+  font-weight: 425;
+  line-height: 16px;
+}
+.download-page small svg:not(:last-child) {
+  width: 14px;
+  height: 14px;
+}
+@container (max-width: 185px) {
+  .download-page {
+    column-gap: 7px;
+    font-size: 13px;
+  }
+}
+.download-page:hover {
+  border-color: var(--subtle);
+}
+.download-page:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.download-link {
+  color: inherit;
+  text-decoration: underline;
+}
+.device-code {
+  font: 600 16px/1.4 var(--mono);
+  letter-spacing: 0.1em;
+  user-select: all;
+  white-space: nowrap;
 }

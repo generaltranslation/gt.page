@@ -7,18 +7,21 @@ import {
   Copy,
   Highlighter,
   LogIn,
-  LogOut,
   MessageSquare,
   MessageSquarePlus,
+  PenLine,
   RefreshCw,
+  Settings,
   Undo2,
   X,
 } from 'lucide-react';
-import { Dropdown, Modal } from '../editor/Surfaces';
+import { Dropdown, Loading, Modal } from '../editor/Surfaces';
 import { formatMessage } from '../editor/locale';
 import { googleUrl } from '../library/googleUrl';
+import { googleErrors } from '../library/errors';
 import { integrationMessages } from '../library/messages.en-US';
 import { GoogleDocsMark } from './BrandMarks';
+import { ExternalLink } from './ExternalLink';
 import { drive, workspace } from './messages.en-US';
 import type { GoogleControls } from './useGoogleDocs';
 
@@ -116,11 +119,12 @@ export function GoogleMenu({ google: g }: Props) {
     file.conflict ||
     (file.draft && (g.message || !g.editable))
   );
+  const saving = !paused && (g.saving || !!file.draft);
   const status = paused
     ? file.draft
       ? drive.changed
       : drive.paused
-    : g.saving || file.draft
+    : saving
       ? drive.saving
       : g.editable
         ? drive.saved
@@ -137,6 +141,15 @@ export function GoogleMenu({ google: g }: Props) {
           </>
         }
       >
+        <button
+          type='button'
+          disabled={g.busy || !g.connected || !file.metadata.canRename}
+          onClick={g.rename}
+        >
+          <PenLine />
+          {workspace.rename}
+          {!file.metadata.canRename && <small>{drive.viewOnlyName}</small>}
+        </button>
         <button
           disabled={g.busy || g.saving || !g.connected}
           onClick={() => void g.session.refresh(true)}
@@ -182,9 +195,9 @@ export function GoogleMenu({ google: g }: Props) {
           {drive.close}
         </button>
         {g.connected ? (
-          <button disabled={g.busy} onClick={g.disconnect}>
-            <LogOut />
-            {drive.disconnect}
+          <button type='button' disabled={g.busy} onClick={g.settings}>
+            <Settings />
+            {drive.settings}
           </button>
         ) : (
           <button disabled={g.busy} onClick={g.reconnect}>
@@ -202,7 +215,9 @@ export function GoogleMenu({ google: g }: Props) {
           <Undo2 />
           {drive.discard}
           {g.saving ? (
-            <small>{drive.saving}</small>
+            <small>
+              <Loading>{drive.saving}</Loading>
+            </small>
           ) : (
             !file.draft && <small>{drive.noEdits}</small>
           )}
@@ -218,7 +233,9 @@ export function GoogleMenu({ google: g }: Props) {
             'status-dot' + (paused ? ' paused' : file.draft ? ' saving' : '')
           }
         />
-        <span className='status-label'>{status}</span>
+        <span className='status-label'>
+          {saving ? <Loading>{status}</Loading> : status}
+        </span>
       </output>
     </>
   );
@@ -253,12 +270,21 @@ export function GoogleActions({ google: g }: Props) {
   );
 }
 
+export function GoogleSetupLink() {
+  return (
+    <ExternalLink href='https://github.com/generaltranslation/gt.page/blob/main/apps/page/GOOGLE.md'>
+      {drive.setup}
+    </ExternalLink>
+  );
+}
+
 export function GoogleFeedback({ google: g }: Props) {
   const { file } = g;
   if (!g.message && (!file || g.connected)) return null;
   return (
     <div className='google-feedback' role='alert'>
       <span>{g.message || drive.paused}</span>
+      {g.message === googleErrors.setup && <GoogleSetupLink />}
       {file && !g.connected && (
         <button disabled={g.busy} onClick={g.reconnect}>
           {drive.reconnect}

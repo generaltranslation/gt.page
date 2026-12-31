@@ -6,6 +6,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -38,11 +39,21 @@ import {
   splitListItem,
 } from 'prosemirror-schema-list';
 import { undo, redo } from 'prosemirror-history';
-import type { Report, RuleRunner, Settings } from '../grading/document.ts';
+import type {
+  ExternalCheck,
+  Finding,
+  Report,
+  RuleRunner,
+  Settings,
+} from '../grading/document.ts';
+import type { FixCard, fixSession } from './fixes.ts';
 import {
   createGradingPlugin,
+  updateExternalCheck,
+  pendingPassages,
   updateGrading,
   issueForMark,
+  resolvedIssue,
 } from '../grading/index.ts';
 import { Toolbar } from './Toolbar';
 import { jsxKey, jsxViews, upgradeDraft, type SourceRequest } from './jsxView';
@@ -75,7 +86,7 @@ import {
   undoHistory,
 } from './linked';
 import { editor, mdx as mdxText } from './messages.en-US.ts';
-import { Modal } from './Surfaces';
+import { Loading, Modal } from './Surfaces';
 import { codeHighlight } from './codeHighlight.ts';
 import type { HighlightCode } from './codeBlocks.ts';
 
@@ -106,7 +117,7 @@ function MdxSource(props: ComponentProps<SourceEditor>) {
   return (
     <Modal
       title={mdxText.loadFailed}
-      command={loading ? mdxText.loading : mdxText.retry}
+      command={loading ? <Loading>{mdxText.loading}</Loading> : mdxText.retry}
       labels={[mdxText.retry, mdxText.loading]}
       disabled={loading}
       onClose={props.close}
@@ -137,6 +148,11 @@ export type PageProps = {
   onChange: (update: { title?: string; content?: DocumentContent }) => void;
   settings: Settings;
   runRules?: RuleRunner;
+  externalCheck?: ExternalCheck;
+  // Progress text from the moment a check is due until its results arrive.
+  externalProgress?: string;
+  suggestFixes?: ReturnType<typeof fixSession>;
+  fixIcon?: ReactNode;
   highlightCode?: HighlightCode;
   onSettings: (s: Settings) => void;
   jump?: { index: number };
@@ -188,8 +204,61 @@ export default function Page(props: PageProps) {
   const body = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<EditorView>();
   const [mdx, setMdx] = useState<SourceRequest>();
-  const [report, setReport] = useState<Report>();
-  const [issue, setIssue] = useState<number>();
+  const [graded, setGraded] = useState<{
+    report: Report;
+    doc: EditorState['doc'];
+    settings: Settings;
+  }>();
+  const currentDoc = view?.state.doc;
+  const base = graded?.report.external?.base ?? graded?.report;
+  // Drop a fixed comment with the edit. Highlights keep the numbering in
+  // graded.report until the next grade.
+  const marked = graded?.report;
+  const resolved = view && resolvedIssue(view.state);
+  const report = useMemo(
+    () =>
+      marked && resolved && marked.issues.includes(resolved)
+        ? {
+            ...marked,
+            issues: marked.issues.filter((issue) => issue !== resolved),
+          }
+        : marked,
+    [marked, resolved]
+  );
+  const [cards, setCards] = useState<Map<Finding, FixCard>>();
+  const suggest =
+    props.linked?.readOnly || props.linked?.canCopy === false
+      ? undefined
+      : props.suggestFixes;
+  const queue = useMemo(() => suggest?.(setCards), [suggest]);
+  const stale = graded?.doc !== currentDoc || graded?.settings !== settings;
+  useLayoutEffect(() => {
+    if (!queue) return;
+    return () => {
+      queue.stop();
+      setCards(undefined);
+    };
+  }, [queue]);
+  useLayoutEffect(() => {
+    if (base && currentDoc && !stale)
+      queue?.update(currentDoc, base.issues, settings);
+    else queue?.pause();
+  }, [queue, base, currentDoc, settings, stale]);
+  // A later check can insert a note before the one the writer selected.
+  const [selected, setIssue] = useState<Finding>();
+  const issue = useMemo(() => {
+    if (!selected || !report) return;
+    const index = report.issues.findIndex(
+      ({ type, from, to }) =>
+        type === selected.type && from === selected.from && to === selected.to
+    );
+    if (index >= 0) return index;
+  }, [report, selected]);
+  const selectMark = useEffectEvent(
+    (view: EditorView, mark: HTMLElement | null) => {
+      setIssue(mark ? marked?.issues[issueForMark(view, mark)] : undefined);
+    }
+  );
   const [link, setLink] = useState<LinkPanel>();
   const [emphasis, setEmphasis] = useState<TextSelection>();
   const [, redraw] = useState(0);
@@ -247,7 +316,11 @@ export default function Page(props: PageProps) {
           imageDrag(),
           ...(highlightCode ? [codeHighlight(highlightCode)] : []),
           ...(linked ? [incomingHighlights(), commentHighlights()] : []),
-          createGradingPlugin(settings, setReport, live.current.runRules),
+          createGradingPlugin(
+            settings,
+            (report, doc, settings) => setGraded({ report, doc, settings }),
+            live.current.runRules
+          ),
         ],
       }),
       attributes: () => ({
@@ -315,7 +388,7 @@ export default function Page(props: PageProps) {
           const mark = (e.target as Element).closest<HTMLElement>(
             '[data-issue]'
           );
-          setIssue(mark ? issueForMark(view, mark) : undefined);
+          selectMark(view, mark);
           if (mark && !live.current.panel) live.current.onPanel(true);
           return false;
         },
@@ -437,6 +510,11 @@ export default function Page(props: PageProps) {
     ).find((el) => el.dataset.comment === anchor.id);
     mark?.scrollIntoView({ block: 'center' });
   }, [view, anchor]);
+  const check =
+    props.linked?.canCopy === false ? undefined : props.externalCheck;
+  useLayoutEffect(() => {
+    if (view && !view.isDestroyed) updateExternalCheck(view, check);
+  }, [view, check]);
   useEffect(() => {
     if (view && !view.isDestroyed) {
       updateGrading(view, settings);
@@ -463,10 +541,10 @@ export default function Page(props: PageProps) {
         selection.removeAllRanges();
     }
   });
-  if (!panel && issue !== undefined) setIssue(undefined);
+  if (selected && (!panel || issue === undefined)) setIssue(undefined);
   useLayoutEffect(() => {
-    if (!panel) clearEmphasis();
-  }, [panel]);
+    if (!panel || issue === undefined) clearEmphasis();
+  }, [panel, issue]);
   useLayoutEffect(() => {
     if (!emphasis || !view) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -488,17 +566,20 @@ export default function Page(props: PageProps) {
     };
   }, [emphasis, view]);
 
-  function select(index: number) {
-    const finding = report?.issues[index];
+  function select(finding?: Finding) {
     if (
       !view ||
       !finding ||
       finding.to > view.state.doc.content.size ||
-      view.state.doc.textBetween(finding.from, finding.to) !== finding.text
+      // A projected passage can cross blocks or skipped markup. It is
+      // selectable only while the exact document it came from is mounted.
+      (finding.spans
+        ? graded?.doc !== view.state.doc
+        : view.state.doc.textBetween(finding.from, finding.to) !== finding.text)
     )
       return;
     if (!panel) onPanel(true);
-    setIssue(index);
+    setIssue(finding);
     const selection = TextSelection.create(
       view.state.doc,
       finding.from,
@@ -525,7 +606,21 @@ export default function Page(props: PageProps) {
       page.scrollTop += top - bounds.top - gap;
     }
   }, [issue, report, view]);
-  const notes = panel && report?.issues.length ? report : undefined;
+  // An empty document has nothing to check, even while a scan is due.
+  const passages = view && pendingPassages(view.state);
+  const checking =
+    check &&
+    props.externalProgress &&
+    passages &&
+    currentDoc?.textContent.trim()
+      ? {
+          rule: check.rule,
+          label: props.externalProgress,
+          passages,
+        }
+      : undefined;
+  const notes =
+    panel && (report?.issues.length || checking) ? report : undefined;
   const stats = (
     <Writing
       report={report}
@@ -534,7 +629,7 @@ export default function Page(props: PageProps) {
         setIssue(undefined);
         props.onSettings(next);
       }}
-      select={select}
+      select={(index) => select(report?.issues[index])}
     />
   );
   return (
@@ -555,7 +650,7 @@ export default function Page(props: PageProps) {
               onPasteUrl={props.onPasteUrl}
               onOpenLink={props.onOpenLink}
               onMdx={() => setMdx({ state: view.state })}
-              onIssue={select}
+              onIssue={(index) => select(marked?.issues[index])}
             />
           ) : (
             <div className='toolbar-frame' />
@@ -597,9 +692,13 @@ export default function Page(props: PageProps) {
             {notes && view && (
               <WritingNotes
                 report={notes}
+                cards={queue ? cards : undefined}
+                fixIcon={props.fixIcon}
+                stale={stale}
+                checking={checking}
                 rules={settings.rules}
                 selected={issue}
-                select={select}
+                select={(index) => select(report?.issues[index])}
                 view={view}
                 paper={paper}
               />

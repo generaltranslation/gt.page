@@ -1,7 +1,12 @@
+import type { GitHubBinding } from './githubWorkspace.ts';
 import { UserError } from '../editor/locale.ts';
 import { libraryErrors } from './errors.ts';
 import type { DocumentContent } from '../editor/schema';
-import { type documentVersion, readDocument } from './documents.ts';
+import {
+  type documentVersion,
+  isBlankDraft,
+  readDocument,
+} from './documents.ts';
 import { sameDraft } from './versions.ts';
 
 export type StoredDocument = {
@@ -11,9 +16,12 @@ export type StoredDocument = {
   importFormat?: 'md' | 'mdx' | 'txt';
   markdownUrl?: string;
   githubUrl?: string;
-  // Set on drafts from when gt.page could open private files. Keep their text
-  // out of customized editors.
+  // Never send authenticated files to a custom editor.
   githubAccess?: 'private';
+  // Exact source at import or last commit, before Markdown normalization.
+  githubSource?: string;
+  githubTarget?: GitHubBinding;
+  githubDirty?: boolean;
   content: DocumentContent;
   createdAt: number;
   updatedAt: number;
@@ -23,10 +31,17 @@ export type PageDocument = StoredDocument & {
   title: string;
 };
 
+type RemoveResult = 'removed' | 'changed' | 'confirm';
+
 export type DocumentStore = {
   list(): Promise<PageDocument[]>;
   save(doc: PageDocument): Promise<void>;
-  remove(id: string): Promise<void>;
+  // A blank draft with snapshots still needs confirmation.
+  remove(
+    id: string,
+    mode: 'blank' | 'confirmed',
+    replacement?: PageDocument
+  ): Promise<RemoveResult>;
   history(id: string): Promise<PageDocument[]>;
   // Resolves to false when the latest version already matches the draft.
   checkpoint(doc: PageDocument): Promise<boolean>;
@@ -98,11 +113,32 @@ export const localDocuments: DocumentStore = {
       tx.objectStore('documents').put(doc)
     );
   },
-  async remove(id) {
+  async remove(id, mode, replacement) {
+    let result: RemoveResult = 'changed';
     await run(['documents', 'versions'], 'readwrite', (tx) => {
-      tx.objectStore('versions').delete(versionsFor(id));
-      return tx.objectStore('documents').delete(id);
+      // Check and delete in one transaction so another tab can't slip in a
+      // new edit or snapshot between the two operations.
+      const documents = tx.objectStore('documents');
+      const versions = tx.objectStore('versions');
+      const draft: IDBRequest<StoredDocument | undefined> | undefined =
+        mode === 'blank' ? documents.get(id) : undefined;
+      const snapshot = versions.getKey(versionsFor(id));
+      snapshot.onsuccess = () => {
+        if (draft?.result && !isBlankDraft(draft.result)) return;
+        if (snapshot.result) {
+          if (mode === 'blank') {
+            result = 'confirm';
+            return;
+          }
+          versions.delete(versionsFor(id));
+        }
+        if (replacement) documents.put(replacement);
+        documents.delete(id);
+        result = 'removed';
+      };
+      return snapshot;
     });
+    return result;
   },
   async history(id) {
     const versions = await run<StoredDocument[]>(

@@ -1,19 +1,45 @@
+import appearance from '../workspace/appearance.js?raw';
 import {
   createRootRoute,
   HeadContent,
   Outlet,
   Scripts,
 } from '@tanstack/react-router';
+import { createIsomorphicFn } from '@tanstack/react-start';
+import { getRequest } from '@tanstack/react-start/server';
 import { locale } from '../editor/locale';
+import { availableDownloads } from '../library/download.server';
+import { detectDownload } from '../library/downloads';
+import { DownloadGuide } from '../workspace/DownloadPage';
 import baseStyle from '../workspace/host.css?url';
 import surfaceStyle from '../editor/surfaces.css?url';
 import pageStyle from '../editor/page.css?url';
+
+// Name the visitor's platform in the first HTML, so the link doesn't change
+// once the page loads. The browser refines it after hydration.
+const requestedDownload = createIsomorphicFn().server(async () => {
+  try {
+    const request = getRequest();
+    return {
+      target: detectDownload({
+        userAgent: request.headers.get('user-agent') ?? '',
+      }),
+      available: await availableDownloads(request),
+    };
+  } catch {
+    // Rendering without a request, as the tests do, keeps the neutral link.
+    return undefined;
+  }
+});
+
 export const Route = createRootRoute({
+  loader: () => requestedDownload(),
+  headers: () => ({ Vary: 'User-Agent' }),
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'gt.page' },
+      { title: 'GT Page' },
     ],
     links: [
       { rel: 'icon', href: '/gt-logo.svg' },
@@ -36,23 +62,14 @@ export const Route = createRootRoute({
         <HeadContent />
         <script
           dangerouslySetInnerHTML={{
-            __html: `try {
-              const root = document.documentElement;
-              const read = key => localStorage.getItem('gt-page-' + key);
-              root.dataset.theme = read('theme') || 'light';
-              root.toggleAttribute('data-library-hidden', read('library') === 'false');
-              root.toggleAttribute('data-writing-hidden', read('writing') === 'false');
-              root.toggleAttribute('data-custom-editor', 'gt-page-build' in localStorage);
-              const width = Number(read('library-width'));
-              if (Number.isFinite(width) && width > 0) {
-                root.style.setProperty('--saved-library-width', Math.round(width) + 'px');
-              }
-            } catch {}`,
+            __html: appearance,
           }}
         />
       </head>
       <body>
-        <Outlet />
+        <DownloadGuide request={Route.useLoaderData()}>
+          <Outlet />
+        </DownloadGuide>
         <Scripts />
       </body>
     </html>

@@ -1,4 +1,4 @@
-import { Modal } from '../editor/Surfaces';
+import { Loading, Modal } from '../editor/Surfaces';
 import { GoogleDriveMark } from './BrandMarks';
 import { ExternalLink } from './ExternalLink';
 import type { LinkPrompt } from './useDocumentLinks';
@@ -27,7 +27,9 @@ export function DocumentLinkDialog({
     <Modal
       key={prompt.title}
       title={prompt.title}
-      command={mark(prompt.busy ? prompt.pending : prompt.label)}
+      command={
+        prompt.busy ? <Loading>{prompt.pending}</Loading> : mark(prompt.label)
+      }
       labels={[prompt.label, prompt.pending].map(mark)}
       disabled={prompt.busy}
       error={prompt.error}

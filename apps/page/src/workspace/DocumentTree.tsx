@@ -22,7 +22,11 @@ import { formatMessage, locale } from '../editor/locale';
 import { editor } from '../editor/messages.en-US';
 import { Dropdown } from '../editor/Surfaces';
 import { documentName } from '../library/documentName';
-import { documentFormat, makeDocument } from '../library/documents';
+import {
+  documentFormat,
+  isBlankDraft,
+  makeDocument,
+} from '../library/documents';
 import {
   folderName,
   moveToFolder,
@@ -188,6 +192,7 @@ export const DocumentTree = memo(
             doc === next ||
             (doc.id === next.id &&
               doc.githubUrl === next.githubUrl &&
+              isBlankDraft(doc) === isBlankDraft(next) &&
               documentFormat(doc, doc.githubUrl) ===
                 documentFormat(next, next.githubUrl) &&
               documentName(doc) === documentName(next))

@@ -1,0 +1,256 @@
+/* GT Cloud's sign-in column and illustrated field. Both browser entry points
+   load this sheet, but only the Google picker also loads the editor styles. */
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/InterVariable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  color-scheme: light dark;
+}
+body {
+  margin: 0;
+}
+.connection-page {
+  --paper: light-dark(#fff, #070707);
+  --ink: light-dark(#070707, #f2f2f0);
+  --ink-2: light-dark(#3a3d44, #b9bcc3);
+  --hair: light-dark(#0707072e, #f2f2f038);
+  --edge-x: 584px;
+  --column: 464px;
+  --top: 48px;
+  --bottom: 24px;
+  --mark-gap: 40px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 15px/1.55 Inter, ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.connection-column {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  padding-block: calc(clamp(24px, 9svh, 88px) + var(--top)) var(--bottom);
+  width: var(--column);
+  margin-left: calc((var(--edge-x) - var(--column)) / 2);
+}
+.connection-marks {
+  --logo-size: clamp(48px, 6vw, 56px);
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: var(--mark-gap);
+}
+.connection-marks :is(svg, img) {
+  width: var(--logo-size);
+  height: var(--logo-size);
+}
+/* The fox occupies 430 of the 488 units in its square viewBox. */
+.connection-marks .pangram {
+  transform: scale(1.135);
+}
+.connection-marks span {
+  height: calc(var(--logo-size) * 0.75);
+  width: 1px;
+  background: var(--hair);
+  transform: skew(-18deg);
+}
+.connection-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.connection-heading h1 {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.08;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  font-feature-settings: 'cv11', 'ss01';
+  text-wrap: balance;
+}
+.connection-heading svg {
+  flex: none;
+  color: var(--ink-2);
+}
+.connection-heading[data-state='ready'] svg,
+.connection-heading[data-state='pending'] svg,
+.connection-heading[data-state='connected'] .cross,
+.connection-heading:not([data-state='connected']) .check {
+  display: none;
+}
+.connection-heading[data-state='connected'] svg {
+  color: #12a37a;
+}
+.connection-heading[data-state='stopped'] svg {
+  color: #e5484d;
+}
+.connection-column p {
+  margin: 16px 0 0;
+  color: var(--ink-2);
+  max-width: 58ch;
+  text-wrap: balance;
+}
+.connection-actions:not(:empty) {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  gap: 8px;
+  margin-top: 36px;
+}
+.connection-actions form {
+  margin: 0;
+}
+.connection-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 6px;
+  font-family: inherit;
+  cursor: pointer;
+  min-height: 44px;
+  padding-inline: 16px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.connection-actions .dark-button {
+  background: var(--ink);
+  color: var(--paper);
+}
+.connection-actions .dark-button:hover {
+  opacity: 0.85;
+}
+.connection-actions .dark-button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.connection-column footer {
+  margin-top: auto;
+  padding-top: 48px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.connection-picture {
+  position: fixed;
+  inset: 0 0 auto auto;
+  width: calc(100% - var(--edge-x));
+  height: 100svh;
+  image-rendering: pixelated;
+  pointer-events: none;
+  opacity: 0.7;
+}
+@media (prefers-color-scheme: dark) {
+  .connection-picture {
+    filter: invert(1);
+    opacity: 0.62;
+  }
+}
+.picture-credit {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  box-sizing: border-box;
+  border: 1px solid var(--hair);
+  background: var(--paper);
+  color: var(--ink-2);
+  border-radius: 16px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.picture-credit summary {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  cursor: pointer;
+  list-style: none;
+}
+.picture-credit summary::-webkit-details-marker {
+  display: none;
+}
+.picture-credit[open] {
+  width: min(272px, calc(100vw - var(--edge-x) + 28px));
+  padding: 12px 48px 12px 16px;
+  border-radius: 8px;
+}
+.picture-credit[open] summary {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+}
+.picture-credit[open] svg {
+  display: none;
+}
+.picture-credit[open] summary::before {
+  content: '×';
+  font-size: 18px;
+}
+.picture-credit strong {
+  font-size: 12px;
+  color: var(--ink);
+  font-weight: 500;
+}
+.picture-credit span,
+.picture-credit small {
+  display: block;
+  margin-top: 6px;
+}
+.picture-credit small {
+  font-size: 10px;
+  font-style: italic;
+}
+.picture-credit a {
+  color: inherit;
+}
+@media (pointer: coarse) {
+  .picture-credit {
+    right: 14px;
+    bottom: 14px;
+    border-radius: 22px;
+  }
+  .picture-credit summary {
+    width: 42px;
+    height: 42px;
+  }
+}
+@media (min-width: 1200px) {
+  .connection-page {
+    --edge-x: 56vw;
+    --column: clamp(464px, 31vw, 640px);
+  }
+}
+@media (min-width: 768px) and (max-height: 879px) {
+  .connection-page {
+    --top: 32px;
+    --bottom: 16px;
+    --mark-gap: 30px;
+  }
+}
+@media (max-width: 767px) {
+  .connection-column {
+    margin-inline: auto;
+  }
+  /* The compact gt CLI type scale keeps short results on one line. */
+  .connection-heading h1 {
+    font-size: 24px;
+    line-height: 1.1;
+    letter-spacing: -0.0195em;
+  }
+  .connection-column p {
+    margin-top: 12px;
+  }
+  .connection-picture,
+  .picture-credit {
+    display: none;
+  }
+}
+@media (max-width: 639px) {
+  .connection-page {
+    --top: 32px;
+    --column: min(520px, 100% - 72px);
+  }
+}

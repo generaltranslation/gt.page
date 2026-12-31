@@ -22,7 +22,7 @@ test('General Translation covers the local catalogs and has no target languages'
     globSync(patterns)
       .map((file) => file.replaceAll('\\', '/'))
       .sort(),
-    ['editor', 'library', 'remix', 'workspace'].map(
+    ['editor', 'legal', 'library', 'remix', 'workspace'].map(
       (feature) => 'src/' + feature + '/messages.en-US.ts'
     )
   );

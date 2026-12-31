@@ -1,0 +1,117 @@
+.github-review label {
+  font-weight: 500;
+}
+.github-review label input,
+.github-review label textarea {
+  margin-top: 5px;
+  font-weight: 400;
+}
+.github-review label textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+}
+.github-review .github-pull-files {
+  /* The review ends with the diff. Let the whole form scroll together. */
+  max-height: none;
+  overflow: visible;
+}
+.github-review .github-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 400;
+}
+.github-confirm input {
+  margin: 3px 0 0;
+  flex-shrink: 0;
+}
+.github-target,
+.github-review details {
+  font-size: 13px;
+  color: var(--muted);
+}
+.github-target span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.github-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+  color: var(--ink);
+}
+.github-target span {
+  background: var(--hover);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+.github-target div {
+  flex-basis: 100%;
+  font-family: var(--mono);
+}
+.github-review pre {
+  font: 12.5px/1.6 var(--mono);
+  color: var(--ink);
+  background: var(--side);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  margin: 0;
+  padding: 8px;
+  max-height: 32dvh;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.github-review summary {
+  cursor: pointer;
+}
+.github-review summary + pre {
+  margin-top: 8px;
+}
+.github-review .github-diff {
+  padding-inline: 0;
+}
+.github-diff span {
+  display: block;
+  padding: 1px 10px 1px 4ch;
+  text-indent: -2ch;
+}
+.github-diff [data-line='added'] {
+  background: color-mix(in srgb, #26ae5b 15%, var(--bg));
+}
+.github-diff [data-line='removed'] {
+  background: color-mix(in srgb, #e95151 14%, var(--bg));
+}
+
+.github-push-files {
+  display: grid;
+  gap: 16px;
+  max-height: 40dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.github-push-files section {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.github-push-files h3 {
+  font: 500 13px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.github-push-files small {
+  margin-left: 8px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.github-push-files pre {
+  max-height: none;
+}
+@media (max-width: 520px), (max-height: 640px) {
+  .github-push-files {
+    /* Leave room for the target and commit message when they wrap. */
+    max-height: 28dvh;
+  }
+}

@@ -76,27 +76,27 @@ export const compilerErrors = {
 export const previewErrors = {
   load: {
     whatHappened: 'The custom editor stopped working.',
-    fix: 'Discard the preview or restore the default editor.',
+    fix: 'Choose Restore default editor to keep writing.',
   },
   invalidTitle: {
     whatHappened: 'The custom editor sent a title that isn’t text.',
-    fix: 'Ask ChatGPT to fix how the editor sends titles.',
+    fix: 'Choose Restore default editor to keep writing.',
   },
   invalidDocument: {
     whatHappened: 'The custom editor sent an unsupported document.',
-    fix: 'Ask ChatGPT to keep the original document format.',
+    fix: 'Choose Restore default editor to keep writing.',
   },
   emptyEdit: {
     whatHappened: 'The custom editor sent an empty update.',
-    fix: 'Ask ChatGPT to include the title or document content in each update.',
+    fix: 'Choose Restore default editor to keep writing.',
   },
   invalidSettings: {
     whatHappened: 'The custom editor sent unsupported writing settings.',
-    fix: 'Ask ChatGPT to keep the original settings format.',
+    fix: 'Choose Restore default editor to keep writing.',
   },
   invalidMessage: {
     whatHappened: 'gt.page couldn’t apply the custom editor’s update.',
-    fix: 'Discard the preview or restore the default editor.',
+    fix: 'Choose Restore default editor to keep writing.',
   },
 } as const satisfies ErrorCatalog;
 
@@ -161,11 +161,11 @@ export const ruleStorageErrors = {
     fix: 'Remove an unused rule before adding another.',
   },
   access: {
-    whatHappened: 'gt.page couldn’t access custom rules.',
-    fix: 'Check that your browser allows site storage for gt.page.',
+    whatHappened: 'GT Page couldn’t access custom rules.',
+    fix: 'Check local storage permissions and reopen GT Page.',
   },
   quota: {
-    whatHappened: 'gt.page couldn’t save the rule.',
+    whatHappened: 'GT Page couldn’t save the rule.',
     why: 'Browser storage is full.',
     fix: 'Free up space and save the rule again.',
   },
@@ -262,11 +262,11 @@ export const ruleToolErrors = {
 export const revisionErrors = {
   save: {
     whatHappened: 'The change to your custom editor couldn’t be saved.',
-    fix: 'Check available browser storage and try saving again.',
+    fix: 'Check available local storage and try saving again.',
   },
   invalid: {
-    whatHappened: 'gt.page couldn’t read the saved editor.',
-    wayOut: 'Open gt.page with ?safe to use the default editor.',
+    whatHappened: 'GT Page couldn’t read the saved editor.',
+    wayOut: 'Open GT Page in safe mode to use the default editor.',
   },
   changed: {
     whatHappened: 'The editor changed in another tab.',
@@ -275,25 +275,6 @@ export const revisionErrors = {
   undo: {
     whatHappened: 'This tab has no matching editor version to restore.',
     wayOut: 'Return to the tab where you saved the editor to undo that change.',
-  },
-} as const satisfies ErrorCatalog;
-
-export const desktopErrors = {
-  site: {
-    whatHappened: 'ChatGPT can’t open this site at this address.',
-    fix: 'Use HTTPS or open gt.page on localhost.',
-  },
-  loopback: {
-    whatHappened: 'ChatGPT pairing requires a local gt.page server.',
-    fix: 'Open gt.page at 127.0.0.1 or localhost over HTTP.',
-  },
-  pairing: {
-    whatHappened: 'ChatGPT couldn’t connect to gt.page.',
-    fix: 'Start a new connection from the gt.page Library.',
-  },
-  closed: {
-    whatHappened: 'The gt.page connection closed.',
-    fix: 'Reconnect ChatGPT from the gt.page Library.',
   },
 } as const satisfies ErrorCatalog;
 
@@ -419,7 +400,7 @@ export const chatAuthErrors = {
   },
   registration: {
     whatHappened: 'gt.page couldn’t confirm the ChatGPT app registration.',
-    fix: 'Restart sign-in from the original gt.page tab.',
+    fix: 'Restart sign-in from the GT Page desktop app.',
   },
   renew: {
     whatHappened: 'gt.page couldn’t renew your ChatGPT session.',
@@ -542,80 +523,5 @@ export const chatErrors = {
   model: {
     whatHappened: 'gt.page doesn’t recognize this ChatGPT model ID.',
     fix: 'Choose a model from the ChatGPT model list.',
-  },
-} as const satisfies ErrorCatalog;
-
-export const bridgeErrors = {
-  closed: {
-    whatHappened: 'The connection to gt.page closed.',
-    fix: 'Reconnect from the gt.page Library.',
-  },
-  polling: {
-    whatHappened: 'This tab is already waiting for a tool call.',
-    fix: 'Wait for the current poll to finish.',
-  },
-  stopped: {
-    whatHappened: 'The connection request stopped early.',
-    fix: 'Check that the original gt.page tab is open and reconnect.',
-  },
-  expired: {
-    whatHappened: 'This gt.page connection has expired.',
-    fix: 'Reconnect from the gt.page Library.',
-  },
-  local: {
-    whatHappened: 'Editor tools need a connection from the local gt.page app.',
-    fix: 'Open the app at 127.0.0.1 or localhost and connect there.',
-  },
-  request: {
-    whatHappened: 'gt.page couldn’t read the connection request.',
-    fix: 'Send a JSON object up to 1.5 MB from the local app.',
-  },
-  pairing: {
-    whatHappened: 'This desktop pairing link can’t be used.',
-    fix: 'Choose Connect ChatGPT in the gt.page Library to get a new link.',
-  },
-  exhausted: {
-    whatHappened: 'The local server reached its pairing limit.',
-    fix: 'Restart the server before pairing again.',
-  },
-  connections: {
-    whatHappened: 'All 16 local connections are in use.',
-    fix: 'Disconnect an existing tab before connecting another one.',
-  },
-  action: {
-    whatHappened: 'gt.page doesn’t recognize this connection action.',
-    fix: 'Reconnect from the latest version of gt.page.',
-  },
-  stale: {
-    whatHappened: 'No pending tool call matches this result.',
-    fix: 'Check the current call ID before sending a result.',
-  },
-  result: {
-    whatHappened: 'gt.page couldn’t read the tool result.',
-    fix: 'Send the result as a JSON object.',
-  },
-  unauthorized: {
-    whatHappened: 'This session doesn’t have access to the editor tools.',
-    fix: 'Connect from the gt.page Library.',
-  },
-  cancelled: {
-    whatHappened: 'The tool call was canceled.',
-    fix: 'Check the editor state before repeating the call.',
-  },
-  pending: {
-    whatHappened: 'This request is already in progress.',
-    fix: 'Wait for the original result.',
-  },
-  queue: {
-    whatHappened: 'Eight tool calls are already pending.',
-    fix: 'Wait for an earlier call to finish before sending another.',
-  },
-  timeout: {
-    whatHappened: 'The gt.page tab didn’t respond in time.',
-    fix: 'Check the original tab and the editor state before repeating the call.',
-  },
-  failed: {
-    whatHappened: 'gt.page couldn’t complete the tool call.',
-    fix: 'Check the editor state and connection before repeating the call.',
   },
 } as const satisfies ErrorCatalog;

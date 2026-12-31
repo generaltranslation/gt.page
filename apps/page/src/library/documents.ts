@@ -4,6 +4,7 @@ import { libraryErrors } from './errors.ts';
 import { documentName } from './documentName.ts';
 import { editor } from '../editor/messages.en-US.ts';
 import { locale, UserError } from '../editor/locale.ts';
+import { isBlankPage } from '../editor/pageDocument.ts';
 import type { PageDocument, StoredDocument } from './storage';
 import { schema, serialize, type DocumentContent } from '../editor/schema.ts';
 
@@ -30,6 +31,19 @@ export function makeDocument(
   content: PageDocument['content'] = { type: 'doc', content: [p('')] }
 ): PageDocument {
   return { ...newIdentity(), formatVersion: documentVersion, title, content };
+}
+
+// The fallback name also appears on pages with images or other non-text content.
+export function isBlankDraft(doc: StoredDocument) {
+  return (
+    !doc.title?.trim() &&
+    !doc.importFormat &&
+    !doc.markdownUrl &&
+    !doc.githubUrl &&
+    !doc.githubTarget &&
+    doc.content.attrs?.format !== 'mdx' &&
+    isBlankPage(doc.content)
+  );
 }
 
 // Older drafts, snapshots and backups kept the visible first line outside
@@ -109,8 +123,6 @@ export function starterDocs() {
         p(starters.write),
         h(starters.checks),
         p(starters.rules),
-        h(starters.customize),
-        p(starters.preview),
         h(starters.storage),
         p(starters.local),
       ],

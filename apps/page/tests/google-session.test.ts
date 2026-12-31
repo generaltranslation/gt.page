@@ -39,6 +39,7 @@ function setup(t: TestContext) {
     canEdit: true,
     canComment: true,
     canCopy: true,
+    canRename: true,
     text: 'Hello',
     revisionId: 'r1',
   };
@@ -49,12 +50,14 @@ function setup(t: TestContext) {
       canEdit: remote.canEdit,
       canComment: remote.canComment,
       canCopy: remote.canCopy,
+      canRename: remote.canRename,
     })),
     get: t.mock.fn(async (documentId: string) => ({
       documentId,
       revisionId: remote.revisionId,
       tabs: [tab('intro', remote.text), tab('other', 'Second')],
     })),
+    rename: t.mock.fn(async (_id: string, _title: string) => {}),
     save: t.mock.fn(
       async (
         _id: string,
@@ -77,6 +80,47 @@ function setup(t: TestContext) {
   };
   return { client, session, remote, current, change };
 }
+
+test('a Drive rename keeps the live tab and invalidates reads of the earlier title', async (t) => {
+  const { session, client, current } = setup(t);
+  await session.open('one', 'other');
+  const saved = current();
+  const read = barrier();
+  client.get.mock.mockImplementationOnce(async (documentId) => {
+    await read.wait;
+    return { documentId, revisionId: 'r1', tabs: [tab('other', 'Stale')] };
+  });
+  const pending = session.refresh(true);
+  await Promise.resolve();
+  await session.rename('one', 'New title');
+  read.release();
+  await pending;
+  assert.equal(current().doc.title, 'New title');
+  assert.equal(current().tab, saved.tab);
+  assert.equal(current().doc.revisionId, saved.doc.revisionId);
+  assert.deepEqual(client.rename.mock.calls[0]?.arguments, [
+    'one',
+    'New title',
+  ]);
+  assert.equal(client.save.mock.callCount(), 0);
+});
+
+test('Drive permissions and failed renames protect the previous Google title', async (t) => {
+  const { session, client, current, remote } = setup(t);
+  await session.open('one');
+  const original = current();
+  client.rename.mock.mockImplementationOnce(async () => {
+    throw new GoogleError('unavailable');
+  });
+  await assert.rejects(session.rename('one', 'New'), { code: 'unavailable' });
+  assert.equal(current(), original);
+  assert.ok(!session.snapshot().saving);
+  await assert.rejects(session.rename('other', 'New'), { code: 'denied' });
+  remote.canRename = false;
+  await session.refresh(true);
+  await assert.rejects(session.rename('one', 'New'), { code: 'denied' });
+  assert.equal(client.rename.mock.callCount(), 1);
+});
 
 test('opening a Docs tab link publishes only the requested tab and never falls back when missing', async (t) => {
   const { session, current, client } = setup(t);
@@ -245,7 +289,13 @@ test('a background poll cannot cancel an explicit file switch', async (t) => {
   const read = barrier();
   client.metadata.mock.mockImplementationOnce(async () => {
     await read.wait;
-    return { version: '3', canCopy: true, canEdit: true, canComment: true };
+    return {
+      version: '3',
+      canCopy: true,
+      canEdit: true,
+      canComment: true,
+      canRename: true,
+    };
   });
   const opening = session.open('two');
   await session.refresh();

@@ -53,6 +53,42 @@ dialog::backdrop {
   font-weight: 540;
   letter-spacing: -0.02em;
 }
+.dialog-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dialog-heading > div {
+  min-width: 0;
+}
+.dialog-heading > svg {
+  width: 28px;
+  height: 28px;
+}
+.dialog-heading > .dialog-close {
+  /* Line up the glyph, not its padding, with the edge of the content. The
+     button keeps its whole target above the body's focus-ring padding. */
+  --target: 28px;
+  position: relative;
+  flex: none;
+  width: var(--target);
+  min-height: var(--target);
+  margin: calc((16px - var(--target)) / 2);
+  margin-left: auto;
+  padding: 0;
+  color: var(--muted);
+}
+.dialog-heading > .dialog-close:hover {
+  color: var(--ink);
+}
+.dialog-heading:has(p) {
+  /* An account or file sets the content apart, like a small title bar. */
+  margin-bottom: 8px;
+}
+.dialog-heading p {
+  color: var(--muted);
+  font-size: 13px;
+}
 .dialog-frame p {
   margin: 0;
 }
@@ -81,6 +117,48 @@ dialog::backdrop {
 }
 .dialog-frame .dialog-error {
   color: var(--danger);
+}
+.dialog-illustration {
+  display: none;
+}
+/* Leave the compact dialog intact when there isn't room for a picture. */
+@media (min-width: 600px) and (min-height: 440px) and (forced-colors: none) {
+  dialog[data-illustrated] {
+    width: calc(1.5 * var(--dialog-width));
+  }
+  .dialog-illustration {
+    display: block;
+    position: absolute;
+    inset: 0 0 0 auto;
+    height: 100%;
+    width: calc(100% / 3);
+    pointer-events: none;
+    image-rendering: pixelated;
+    object-fit: cover;
+    object-position: top right;
+  }
+  [data-theme='dark'] .dialog-illustration {
+    filter: invert(1);
+  }
+  [data-illustrated] .dialog-frame {
+    margin-right: calc(100% / 3);
+    padding: 36px;
+    min-height: min(296px, var(--dialog-room) - 2px);
+    gap: 18px;
+    font-size: 15px;
+  }
+  [data-illustrated] .dialog-heading h2 {
+    font-size: 24px;
+    line-height: 1.15;
+    font-weight: 500;
+    letter-spacing: -0.025em;
+  }
+  [data-illustrated] .dialog-body > p {
+    color: light-dark(#3a3d44, #c5c7cd);
+  }
+  [data-illustrated] .dialog-actions {
+    margin-top: auto;
+  }
 }
 .choices {
   --row: 32px;
@@ -195,6 +273,25 @@ dialog::backdrop {
   min-width: 0;
   padding-top: 6px;
 }
+.dialog-actions:has(> .danger) {
+  align-items: center;
+  margin-top: 8px;
+}
+.dialog-actions > [data-dismiss]:last-child {
+  /* The only way out needs a shape. Beside a command, Cancel is plain. */
+  background: var(--hover);
+}
+.dialog-actions > [data-dismiss]:last-child:hover {
+  background: var(--line);
+}
+.dialog-actions .danger {
+  /* Its edge sits as far from the frame as the command's on the right. */
+  margin-right: auto;
+  background: var(--hover);
+}
+.dialog-actions .danger:enabled:hover {
+  background: var(--line);
+}
 .stable-label,
 .stable-label > span {
   display: inline-grid;
@@ -234,6 +331,9 @@ dialog::backdrop {
   background: #cf3928;
 }
 @media (pointer: coarse) {
+  .dialog-heading > .dialog-close {
+    --target: 44px;
+  }
   /* iOS zooms the page when a focused field is smaller than 16px. */
   .dialog-body :is(input, select, textarea),
   .linkbar input {

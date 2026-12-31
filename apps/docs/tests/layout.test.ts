@@ -42,7 +42,7 @@ test('each article footer links to its Markdown editor and a page-specific GitHu
 });
 
 for (const [path, name] of [
-  ['/page', 'gt.page'],
+  ['/page', 'GT Page'],
   ['/grader', 'gt-grader'],
 ] as const) {
   test(`${name} opens directly into the shared docs layout`, async () => {
@@ -86,7 +86,7 @@ for (const [path, name] of [
     assert.ok(sidebar.includes(`aria-label="Switch documentation, ${name}"`));
     assert.match(
       sidebar,
-      /href="\/page".*gt\.page.*href="\/grader".*gt-grader/s
+      /href="\/page".*GT Page.*href="\/grader".*gt-grader/s
     );
   });
 }

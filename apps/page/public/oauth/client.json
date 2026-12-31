@@ -1,0 +1,14 @@
+{
+  "client_id": "https://gt.page/oauth/client.json",
+  "client_name": "GT Page",
+  "client_uri": "https://gt.page/connections",
+  "logo_uri": "https://gt.page/oauth/logo.png",
+  "policy_uri": "https://gt.page/legal/privacy",
+  "tos_uri": "https://gt.page/legal/terms",
+  "application_type": "native",
+  "redirect_uris": ["http://127.0.0.1:9465/pangram/callback"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none",
+  "scope": "openid profile email offline_access"
+}

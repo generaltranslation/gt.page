@@ -2,7 +2,7 @@ import { byPath, guides } from './guides';
 import { productIds, products } from './navigation';
 
 function docsIndex(origin: string) {
-  const lines = ['# gt.page and gt-grader documentation'];
+  const lines = ['# GT Page and gt-grader documentation'];
   for (const product of productIds) {
     lines.push('', '## ' + products[product].name, '');
     for (const guide of guides) {

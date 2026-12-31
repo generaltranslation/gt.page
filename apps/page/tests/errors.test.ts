@@ -22,7 +22,7 @@ test('an error states the problem, known cause, reassurance, fix and alternative
   );
   assert.equal(
     workspaceErrors.save,
-    'The browser couldn’t save this draft. Download a copy before closing this tab.'
+    'GT Page couldn’t save this draft. Download a copy before closing GT Page.'
   );
 });
 

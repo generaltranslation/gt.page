@@ -90,7 +90,7 @@ export const mdx = {
   loadHelp:
     'Check your connection and try again. If that doesn’t work, reload the page.',
   retry: 'Try again',
-  loading: 'Loading…',
+  loading: 'Loading',
 } as const;
 
 export const editMenu = {
@@ -125,6 +125,19 @@ export const writing = {
   moderate: 'Moderate',
   difficult: 'Difficult',
   suggestions: 'Suggestions',
+  requestFix: 'Suggest fix',
+  requestFixHelp:
+    'For large documents or many comments, GT Page only asks ChatGPT about the fixes you request. Drafting and review use your ChatGPT plan.',
+  fixQueued: 'Waiting for ChatGPT',
+  suggestedFix: 'Suggested fix',
+  fixing: 'Drafting a fix',
+  findingSaved: 'Checking for a saved fix',
+  reviewing: 'Checking the rewrite',
+  dismiss: 'Dismiss comment',
+  removeText: 'Remove “{text}”',
+  replaceText: 'Replace “{text}” with',
+  apply: 'Apply',
+  retry: 'Try again',
   noSuggestions: 'No suggestions right now.',
   show: 'Show in document',
   match: '“{text}”',
@@ -220,11 +233,11 @@ export const editorErrors = {
     fix: 'Use a size from {min} to {max} points.',
   },
   invalidUrl: {
-    whatHappened: 'gt.page can’t use this link format.',
+    whatHappened: 'GT Page can’t use this link format.',
     fix: 'Enter a web address or email address.',
   },
   invalidImage: {
-    whatHappened: 'gt.page can’t insert this image format.',
+    whatHappened: 'GT Page can’t insert this image format.',
     fix: 'Choose a PNG, JPG, WebP or GIF.',
   },
   imageTooLarge: {
@@ -241,7 +254,7 @@ export const editorErrors = {
   },
   ruleError: {
     whatHappened: 'This rule couldn’t run on the document.',
-    fix: 'Ask ChatGPT to revise the rule.',
+    fix: 'Turn off the rule in Manage rules.',
   },
 } as const satisfies ErrorCatalog;
 
@@ -262,6 +275,10 @@ export const clipboardErrors = {
 } as const satisfies ErrorCatalog;
 
 export const writingErrors = {
+  fix: {
+    whatHappened: 'ChatGPT couldn’t suggest a fix.',
+    fix: 'Try again or choose Connect ChatGPT in the Library to check your account.',
+  },
   one: {
     whatHappened: 'One custom rule couldn’t run.',
     fix: 'Open Manage rules to see which one.',

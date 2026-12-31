@@ -9,16 +9,27 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import { editor } from './messages.en-US.ts';
 
 export function focusInput(input: HTMLInputElement | null) {
   input?.focus();
 }
 
+export function Loading({ children }: { children: ReactNode }) {
+  return <span className='loading-shimmer'>{children}</span>;
+}
+
 type ModalProps = {
   title: string;
-  command: ReactNode;
+  titleIcon?: ReactNode;
+  // An optional decorative panel. The content stands alone at narrow widths.
+  illustration?: string;
+  // Whose account or which file the dialog is about, under the title.
+  subtitle?: ReactNode;
+  // Leave it out when the dialog only offers actions. The first row in the
+  // content is then the type="submit" button that Enter runs.
+  command?: ReactNode;
   children?: ReactNode;
   className?: string;
   size?: 'small' | 'medium' | 'large';
@@ -29,9 +40,13 @@ type ModalProps = {
   // The result of a command that keeps the dialog open. Pass '' until there is
   // one, so screen readers announce the change.
   status?: string;
-  // Null leaves the command as the only way to acknowledge the message.
+  // Null leaves the command as the only way to acknowledge the message. With no
+  // command either, a close icon in the corner replaces the action row.
   dismiss?: string | null;
   destructive?: boolean;
+  // Ends what the dialog is about, such as a connection. It sits across from
+  // the other buttons, never beside the command.
+  danger?: { label: string; name: string; onClick: () => void };
   disabled?: boolean;
   // Every label the command can change to while the dialog is open. The button
   // fits the longest, so Cancel stays in place.
@@ -44,12 +59,14 @@ type ModalProps = {
   busy?: boolean;
   prepare?: () => void;
   onClose: () => void;
-  onSubmit: () => void;
+  onSubmit?: () => void;
 };
 
 const submitButton = 'button[type="submit"]:enabled';
 const dismissButton = 'button[data-dismiss]:enabled';
-const dialogField = ':is(input:not([type="hidden"]), textarea, select):enabled';
+// A ChoiceList can precede the text field that needs correction.
+const dialogField =
+  ':is(input:not([type="hidden"], [type="radio"]), textarea, select):enabled';
 
 // A centered dialog grows both ways. Fix its top on open, so any later change
 // only extends it downward.
@@ -83,6 +100,9 @@ export function Label({
 // their own heading, error or action row.
 export function Modal({
   title,
+  titleIcon,
+  illustration,
+  subtitle,
   command,
   children,
   className,
@@ -92,6 +112,7 @@ export function Modal({
   status,
   dismiss = editor.cancel,
   destructive,
+  danger,
   disabled,
   labels,
   loading,
@@ -109,16 +130,19 @@ export function Modal({
     const dialog = ref.current!;
     // Let showModal focus the command directly. An action that is hard to undo
     // starts on Cancel, so a stray Enter can never confirm it.
-    const target = dialog.querySelector<HTMLInputElement | HTMLButtonElement>(
-      dialog.hasAttribute('data-destructive')
-        ? dismissButton
-        : 'input:not([type="hidden"]):enabled, textarea:enabled, ' +
-            submitButton
-    );
+    // With no editable field or enabled command, the browser could otherwise
+    // pick a secondary action such as Disconnect as the Enter target.
+    const target =
+      dialog.querySelector<HTMLInputElement | HTMLButtonElement>(
+        dialog.hasAttribute('data-destructive')
+          ? dismissButton
+          : 'input:not([type="hidden"]):enabled, textarea:enabled, ' +
+              submitButton
+      ) ?? dialog.querySelector<HTMLButtonElement>(dismissButton);
     // Arrow keys move from the current choice, so start there. Touch does too,
     // since a search field would open the keyboard over the list.
     const choice = dialog.querySelector<HTMLInputElement>(
-      '[type="radio"]:checked'
+      '[type="radio"]:checked:enabled'
     );
     const initial =
       choice &&
@@ -128,7 +152,9 @@ export function Modal({
     if (initial) initial.autofocus = true;
     dialog.showModal();
     place(dialog);
-    if (target instanceof HTMLInputElement) target.select();
+    // select() can steal focus back from a checked radio on desktop.
+    if (initial instanceof HTMLInputElement && initial.type !== 'radio')
+      initial.select();
     // Restore focus to the opener even when React unmounts us after submit.
     return () => dialog.close();
   }, [loading]);
@@ -139,6 +165,7 @@ export function Modal({
     return () => dialog.querySelector<HTMLElement>(dialogField)?.focus();
   }, [asking]);
   const locked = disabled || busy;
+  const corner = dismiss === null && command === undefined;
   useLayoutEffect(() => {
     // Disabling a focused command drops its focus. Return it for the next try.
     const dialog = ref.current!;
@@ -205,6 +232,7 @@ export function Modal({
       aria-labelledby={id + '-title'}
       aria-describedby={destructive ? id + '-body' : undefined}
       data-size={size}
+      data-illustrated={illustration ? '' : undefined}
       data-destructive={destructive ? '' : undefined}
       // Browsers can ignore a cancelled Escape when it is pressed repeatedly.
       closedby={busy || dirty ? 'none' : 'any'}
@@ -242,16 +270,37 @@ export function Modal({
         }
       }}
     >
+      {illustration && (
+        <img className='dialog-illustration' src={illustration} alt='' />
+      )}
       <form
         className='dialog-frame'
         onSubmit={(e) => {
           e.preventDefault();
           if (asking || busy) return;
           hold();
-          onSubmit();
+          onSubmit?.();
         }}
       >
-        <h2 id={id + '-title'}>{title}</h2>
+        <div className='dialog-heading'>
+          {titleIcon}
+          <div>
+            <h2 id={id + '-title'}>{title}</h2>
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+          {corner && (
+            <button
+              type='button'
+              className='dialog-close'
+              data-dismiss=''
+              aria-label={editor.close}
+              disabled={busy}
+              onClick={close}
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
         {children && (
           <div
             id={id + '-body'}
@@ -281,8 +330,19 @@ export function Modal({
               {editor.discard}
             </button>
           </div>
-        ) : (
+        ) : corner && !danger && status === undefined ? null : (
           <div className='dialog-actions'>
+            {danger && (
+              <button
+                type='button'
+                className='danger'
+                aria-label={danger.name}
+                disabled={busy}
+                onClick={danger.onClick}
+              >
+                {danger.label}
+              </button>
+            )}
             {status !== undefined && <output>{status}</output>}
             {dismiss !== null && (
               <button
@@ -294,15 +354,17 @@ export function Modal({
                 {dismiss}
               </button>
             )}
-            <button
-              type='submit'
-              className={destructive ? 'destroy' : 'dark-button'}
-              disabled={disabled || busy}
-              onPointerEnter={prepare}
-              onFocus={prepare}
-            >
-              {labels ? <Label options={labels}>{command}</Label> : command}
-            </button>
+            {command !== undefined && (
+              <button
+                type='submit'
+                className={destructive ? 'destroy' : 'dark-button'}
+                disabled={disabled || busy}
+                onPointerEnter={prepare}
+                onFocus={prepare}
+              >
+                {labels ? <Label options={labels}>{command}</Label> : command}
+              </button>
+            )}
           </div>
         )}
       </form>

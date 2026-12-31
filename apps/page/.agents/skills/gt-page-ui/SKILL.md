@@ -14,6 +14,10 @@ Follow GT’s shared UI and docs on the main branch of `gt-cloud`. Check `packag
 - Use `@heroicons/react/16/solid` with `inline-icon` for documents and destinations alongside text. Use `@heroicons/react/24/solid` at 18px for export formats. Keep brand marks separate.
 - Keep Heroicons in the host. The sandbox includes only the named Lucide controls used in `src/editor`. Rebuild the vendor bundle after changing those imports.
 
+## Loading states
+
+Use `Loading` from `src/editor/Surfaces.tsx` for active progress text such as “Checking the rewrite”. Omit trailing ellipses. The shared shimmer moves across the text only and stays still with reduced motion or forced colors. Keep icons outside `Loading` and preserve the accessible status or button label.
+
 ## Menus and sidebars
 
 Start with `src/editor/Surfaces.tsx` and `src/editor/surfaces.css`. Both the workspace and the sandboxed editor consume them. Import from the defining file. Keep host state and storage out of the sandbox.

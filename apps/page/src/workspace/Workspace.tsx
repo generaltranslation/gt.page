@@ -40,20 +40,20 @@ import {
   documentFormat,
   documentVersion,
   download,
+  isBlankDraft,
   makeDocument,
   starterDocs,
   readFile,
-  sample,
-  sampleTitle,
 } from '../library/documents';
 import Page, { type PageProps } from '../editor/Page';
-import { Dropdown, useSidebarEntrance } from '../editor/Surfaces';
+import { Dropdown, Loading, useSidebarEntrance } from '../editor/Surfaces';
 import type { Settings } from '../grading/document';
 import { defaultSettings, readSettings } from '../library/settings';
 import { useRevisions } from '../remix/useRevisions';
-import { useDesktop } from '../remix/useDesktop';
+import { useRules } from '../remix/useRules';
 import { editor } from '../editor/messages.en-US';
-import { libraryErrors } from '../library/errors';
+import { githubErrors, googleErrors, libraryErrors } from '../library/errors';
+import { isDesktop } from '../library/platform';
 import {
   formatMessage,
   locale,
@@ -62,39 +62,75 @@ import {
 } from '../editor/locale';
 import {
   workspace,
+  gitAccount,
+  gitSync,
   dialogTitles,
+  updates,
   folders as folderText,
-  rulePreview,
 } from './messages.en-US';
 import type { Mode } from './Dialog';
 import { Library, OpeningWorkspace, Topbar } from './WorkspaceShell';
 import { DocumentTree } from './DocumentTree';
 import { FolderDialog } from './FolderDialog';
-import { scheduleSaveStatus, type SaveStatus } from './saveStatus';
+import {
+  scheduleSaveStatus,
+  useUnloadGuard,
+  type SaveStatus,
+} from './saveStatus';
 import { Connections } from './Connections';
+import { DownloadPage } from './DownloadPage';
+import { useChatGPT, useChatGPTFixes } from './useChatGPT';
+import { usePangram } from './usePangram';
+import { pangram as pangramText } from '../library/messages.en-US';
+import { GoogleDialogs } from './GoogleConnection';
+import { ConnectionSetups } from './ConnectionSetup';
 import {
   GoogleActions,
   GoogleDiscardDialog,
   GoogleFeedback,
   GoogleMenu,
+  GoogleSetupLink,
 } from './GoogleDocs';
 import { GoogleComments } from './GoogleComments';
 import { useGoogleDocs } from './useGoogleDocs';
 import { createIntegrations } from '../library/integrations';
 import { headingIndex } from '../editor/headings';
+import { useFileMenu } from './fileMenu';
 import { useDocumentLinks } from './useDocumentLinks';
 import { DocumentLinkDialog } from './DocumentLinkDialog';
-import { GitHubMark } from './BrandMarks';
+import { SettingsControl } from './SettingsDialog';
+import { belongsTo, afterPush } from '../library/githubWorkspace';
+import { gitHubSaveStatus, useGitHubSync } from './useGitHubSync';
+import type { GitAction } from './GitHubDialogs';
+import { ChatGPTMark, GitHubMark } from './BrandMarks';
 import { highlightCode } from './highlightCode';
+import { loadDialog, loadView } from './loadView';
 
-const Dialog = lazy(async () => ({
-  default: (await import('./Dialog')).Dialog,
-}));
-
+const Dialog = loadDialog(async () => (await import('./Dialog')).Dialog);
+const GitHubConnect = loadDialog(
+  async () => (await import('./GitHubOpen')).GitHubConnect
+);
+const GitHubDialogs = loadDialog(
+  async () => (await import('./GitHubDialogs')).GitHubDialogs
+);
+const GitHubProject = loadView(
+  async () => (await import('./GitHubProject')).GitHubProject,
+  (_, failure) => (
+    <output className='project-feedback'>
+      {failure && !failure.loading ? (
+        <>
+          {gitSync.loadFailed}{' '}
+          <button type='button' className='link-button' onClick={failure.retry}>
+            {workspace.retry}
+          </button>
+        </>
+      ) : (
+        <Loading>{gitSync.loading}</Loading>
+      )}
+    </output>
+  )
+);
 const Frame = lazy(() => import('../remix/Frame'));
-const RulePreview = lazy(async () => ({
-  default: (await import('./RulePreview')).RulePreview,
-}));
 function preference<T>(name: string, fallback: T): T {
   try {
     return (
@@ -146,30 +182,55 @@ function usePanelWidth(panel: Panel, viewport: number) {
 
 type SaveState = { status: SaveStatus };
 
-function SaveIndicator({ status }: SaveState) {
+function SaveIndicator({
+  status,
+  destination,
+  saved,
+  pushing,
+  failed,
+}: SaveState & {
+  destination?: string;
+  saved?: string;
+  pushing?: boolean;
+  failed?: boolean;
+}) {
   const [visible, show] = useState<SaveStatus>('saved');
   useLayoutEffect(
     () => scheduleSaveStatus(visible, status, show),
     [visible, status]
   );
+  const label =
+    visible === 'saved' && saved ? saved : workspace.status[visible];
   return (
-    <output className='save-state local-state' title={workspace.storage}>
-      {visible === 'saved' ? (
+    <output
+      className='save-state local-state'
+      title={destination ?? workspace.storage}
+    >
+      {visible === 'saved' && failed ? (
+        <ExclamationTriangleIcon className='inline-icon' />
+      ) : visible === 'saved' ? (
         <Check size={14} />
       ) : visible === 'saving' ? (
         <Clock size={14} />
       ) : (
         <ExclamationTriangleIcon className='inline-icon' />
       )}
-      {workspace.status[visible]}
+      {visible === 'saving' || (visible === 'saved' && pushing) ? (
+        <Loading>{label}</Loading>
+      ) : (
+        label
+      )}
     </output>
   );
 }
 
 const narrow = () => window.innerWidth < 1080;
-const previewDoc = { id: 'preview', title: sampleTitle, content: sample };
 
-export function Workspace() {
+export function Workspace({
+  replaceAddress,
+}: {
+  replaceAddress?: (href: string) => Promise<void>;
+}) {
   const [statsSlot, setStatsSlot] = useState<HTMLDivElement | null>(null);
   const layout = useRef<HTMLDivElement>(null);
   const viewport = useSyncExternalStore(watchViewport, () => window.innerWidth);
@@ -180,6 +241,7 @@ export function Workspace() {
   const [active, setActive] = useState('');
   const doc = docs.find((d) => d.id === active);
   const [saves, setSaves] = useState(() => new Map<string, SaveState>());
+  useUnloadGuard(saves.size > 0);
   const [error, setError] = useState('');
   const [folders, setFolders] = useState<Folder[]>([]);
   const initialFolders = useRef(folders);
@@ -200,14 +262,14 @@ export function Workspace() {
     mode: Mode | 'move';
     id: string;
   }>();
+  const [showSettings, setShowSettings] = useState(false);
   const [integrations] = useState(createIntegrations);
+  const [login, setLogin] = useState<string>();
+  const [gitAction, setGitAction] = useState<GitAction>();
+  function closeGitHub() {
+    setGitAction(undefined);
+  }
   const dialogDoc = dialog && docs.find((d) => d.id === dialog.id);
-  const requestDocument = useCallback(
-    (mode: 'delete' | 'rename', id: string) => {
-      setDialog({ mode, id });
-    },
-    []
-  );
   const [left, setLeft] = useState(
     () => !narrow() && preference('library', true)
   );
@@ -223,35 +285,24 @@ export function Workspace() {
   const [jump, setJump] = useState<{ index: number }>();
   const [generation, reset] = useState(0);
   const enterLibrary = useSidebarEntrance(left);
-  const tools = useRevisions(
+  const { custom, saved, safe, undoAvailable, restore } = useRevisions(
     documentVersion,
-    !doc || !!dialog,
-    setError,
-    settings,
-    changeSettings
+    setError
   );
-  const { custom, saved, preview, ready, previewError, keep } = tools;
-  const draft = tools.rules.preview;
-  const previewing = !!preview || !!draft;
-  async function finishRule(save: boolean) {
-    if (!draft) return;
-    const result = await tools.rules.call(
-      save ? 'save_rule' : 'discard_rule_preview',
-      { previewId: draft.id }
-    );
-    if ('error' in result && typeof result.error === 'string')
-      setError(result.error);
-  }
-  const chatgpt = useDesktop(tools.call);
+  const rules = useRules(safe, settings, setError);
+  const chatGPTAccount = useChatGPT(safe);
+  const suggestFixes = useChatGPTFixes(chatGPTAccount);
   const [showNotice, setShowNotice] = useState(true);
   const warning =
     error || (showNotice && saved && !custom && problems.oldEditor);
   const upload = useRef<HTMLInputElement>(null);
   // Batchable edits from a custom frame may arrive before React has re-rendered.
   const latest = useRef(doc);
+  const libraryDocs = useRef(docs);
   useLayoutEffect(() => {
     latest.current = doc;
-  }, [doc]);
+    libraryDocs.current = docs;
+  }, [doc, docs]);
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 1080px)');
     const tablet = window.matchMedia('(min-width: 900px)');
@@ -279,6 +330,7 @@ export function Workspace() {
     }
   }
   const open = useCallback((id: string) => {
+    setGitAction(undefined);
     setActive(id);
     remember('active', id);
     setJump(undefined);
@@ -295,8 +347,7 @@ export function Workspace() {
     (copy) => {
       setDocs((prev) => [copy, ...prev]);
       open(copy.id);
-    },
-    previewing
+    }
   );
   const { file, leave: leaveGoogle } = google;
   const openLocal = useCallback(
@@ -306,6 +357,16 @@ export function Workspace() {
     [leaveGoogle, open]
   );
   const visibleDoc = google.page ?? doc;
+  const useCustomEditor = custom && !file && doc?.githubAccess !== 'private';
+  const pangram = usePangram(
+    safe,
+    visibleDoc?.id + ':' + generation,
+    useCustomEditor
+      ? pangramText.custom
+      : file && !file.metadata.canCopy
+        ? pangramText.restricted
+        : ''
+  );
   useEffect(() => {
     let canceled = false;
     async function load() {
@@ -406,7 +467,7 @@ export function Workspace() {
     integrations,
     docs,
     doc,
-    google.busy || previewing || !!dialog,
+    google.busy || !!dialog || !!gitAction,
     open,
     add,
     google.opened,
@@ -414,16 +475,73 @@ export function Workspace() {
       const titles = outline(target.content).map((heading) => heading.title);
       const index = headingIndex(titles, hash);
       if (index >= 0) setJump({ index });
-    }
+    },
+    replaceAddress
   );
+  const sync = useGitHubSync(docs, !!gitAction || !!dialog, (edits) => {
+    const updates = new Map<string, PageDocument>();
+    for (const edit of edits) {
+      const draft =
+        latest.current?.id === edit.id
+          ? latest.current
+          : docs.find((d) => d.id === edit.id);
+      if (!draft || draft.githubSource !== edit.original) continue;
+      const next = afterPush(draft, edit);
+      if (latest.current?.id === next.id) latest.current = next;
+      updates.set(next.id, next);
+      save(next);
+    }
+    setDocs((prev) => prev.map((d) => updates.get(d.id) ?? d));
+  });
+  useLayoutEffect(() => {
+    integrations.github.setProject(sync.workspace, sync.paths);
+  }, [integrations, sync.workspace, sync.paths]);
+  function signedIn(name?: string) {
+    const target = sync.connect(name);
+    integrations.github.setLogin(name);
+    setLogin(name);
+    // The writer may have started another task during browser sign-in.
+    if (name && document.querySelector('dialog:modal')) return closeGitHub();
+    if (name && gitAction === 'link') {
+      closeGitHub();
+      links.retryGitHub();
+    } else if (target?.project && gitAction === 'open') closeGitHub();
+  }
+  function disconnectGitHub() {
+    closeGitHub();
+    signedIn();
+    void import('../library/githubAccount')
+      .then(({ githubRequest }) => githubRequest({ action: 'disconnect' }))
+      .catch(() => setError(problems.disconnectGitHub));
+  }
+  function importDocument(file: File) {
+    readFile(file)
+      .then(add)
+      .catch(() => setError(problems.import));
+  }
+  useFileMenu((command) => {
+    if (
+      !doc ||
+      google.busy ||
+      gitAction ||
+      links.loading ||
+      document.querySelector('dialog:modal')
+    )
+      return;
+    if (command.type === 'new') add(makeDocument());
+    else importDocument(new File([command.text], command.name));
+  });
   const github = links.active?.provider === 'github' ? links.active : undefined;
   function update(
-    change: Partial<Pick<PageDocument, 'content' | 'title'>>,
+    change: Partial<
+      Pick<PageDocument, 'content' | 'title' | 'githubSource' | 'githubDirty'>
+    >,
     target = doc
   ) {
     if (!target) return;
     const next = {
       ...(latest.current?.id === target.id ? latest.current : target),
+      ...(change.content && target.githubTarget ? { githubDirty: true } : {}),
       ...change,
       updatedAt: Date.now(),
     };
@@ -431,23 +549,75 @@ export function Workspace() {
     setDocs((prev) => prev.map((d) => (d.id === target.id ? next : d)));
     save(next);
   }
-  async function remove(id: string) {
-    const next = docs.find((d) => d.id !== id) ?? makeDocument();
-    if (docs.length === 1) await store.save(next);
-    await store.remove(id);
-    setStatus(id, 'saved');
-    setFolders((prev) =>
-      prev.some((folder) => folder.files.includes(id))
-        ? moveToFolder(prev, id, '')
-        : prev
-    );
-    setDocs((prev) => {
-      const remaining = prev.filter((d) => d.id !== id);
-      return remaining.length ? remaining : [next];
-    });
-    if (id === active) open(next.id);
-    else setDialog(undefined);
+  async function openLatest(content: PageDocument['content'], source: string) {
+    if (!doc) return;
+    const copy = {
+      ...makeDocument(
+        formatMessage(workspace.copyTitle, { title }),
+        doc.content
+      ),
+      githubAccess: doc.githubAccess,
+      importFormat: doc.importFormat,
+    };
+    await store.save(copy);
+    setDocs((prev) => [copy, ...prev]);
+    update({ content, githubSource: source, githubDirty: false });
+    sync.clear();
+    reset((n) => n + 1);
+    closeGitHub();
   }
+  const remove = useCallback(
+    async (id: string, mode: 'blank' | 'confirmed') => {
+      const list = libraryDocs.current;
+      const next = list.find((d) => d.id !== id) ?? makeDocument();
+      const result = await store.remove(
+        id,
+        mode,
+        list.length === 1 ? next : undefined
+      );
+      if (result === 'changed') throw new UserError(libraryErrors.draftChanged);
+      if (result === 'confirm') {
+        setDialog({ mode: 'delete', id });
+        return;
+      }
+      setStatus(id, 'saved');
+      setFolders((prev) =>
+        prev.some((folder) => folder.files.includes(id))
+          ? moveToFolder(prev, id, '')
+          : prev
+      );
+      setDocs((prev) => {
+        const remaining = prev.filter((d) => d.id !== id);
+        return remaining.length ? remaining : [next];
+      });
+      if (latest.current?.id === id) open(next.id);
+      else if (mode === 'confirmed') setDialog(undefined);
+    },
+    [open, setStatus]
+  );
+  const deletingBlank = useRef(false);
+  const requestDocument = useCallback(
+    (mode: 'delete' | 'rename', id: string) => {
+      const target =
+        latest.current?.id === id
+          ? latest.current
+          : libraryDocs.current.find((d) => d.id === id);
+      if (!target) return;
+      if (mode === 'rename' || !isBlankDraft(target)) {
+        setDialog({ mode, id });
+        return;
+      }
+      // Without a modal, a second click can arrive before the list updates.
+      if (deletingBlank.current) return;
+      deletingBlank.current = true;
+      remove(id, 'blank')
+        .catch((e) => setError(userMessage(e, libraryErrors.access)))
+        .finally(() => {
+          deletingBlank.current = false;
+        });
+    },
+    [remove]
+  );
   function togglePanel(show: boolean) {
     if (google.comments) google.toggleComments(false);
     setPanel(show);
@@ -478,14 +648,28 @@ export function Workspace() {
     <DocumentLinkDialog prompt={prompt} close={links.cancel} />
   ) : links.loading ? (
     <output className='warning'>
-      {links.loading}{' '}
+      <Loading>{links.loading}</Loading>{' '}
       <button type='button' onClick={links.cancel}>
         {editor.cancel}
       </button>
     </output>
   ) : links.error ? (
     <div className='warning' role='alert'>
-      {links.error}{' '}
+      {links.error} {links.error === googleErrors.setup && <GoogleSetupLink />}
+      {links.error === githubErrors.missing &&
+        (isDesktop ? (
+          <button
+            type='button'
+            onClick={() => {
+              links.dismiss();
+              setGitAction(login ? 'open' : 'link');
+            }}
+          >
+            {login ? gitAccount.open : gitAccount.connect}
+          </button>
+        ) : (
+          <DownloadPage variant='inline' />
+        ))}
       <button type='button' onClick={links.dismiss}>
         {workspace.dismiss}
       </button>
@@ -495,7 +679,7 @@ export function Workspace() {
     if (!error)
       return (
         <>
-          <OpeningWorkspace safe={tools.safe} />
+          <OpeningWorkspace safe={safe} />
           {linkFeedback}
         </>
       );
@@ -505,6 +689,7 @@ export function Workspace() {
       </div>
     );
   }
+  const tracked = belongsTo(doc, sync.workspace);
   const format = documentFormat(doc, github?.name);
   const current = google.page ?? doc;
   const pageProps: PageProps = {
@@ -536,21 +721,10 @@ export function Workspace() {
     onPanel: togglePanel,
     writingWidth,
     onWritingWidth: resizeWriting,
-    settings: tools.rules.settings,
-    runRules: tools.rules.run,
+    settings: rules.settings,
+    runRules: rules.run,
     onSettings: changeSettings,
     jump,
-  };
-  const previewProps: PageProps = {
-    doc: previewDoc,
-    highlightCode,
-    onChange: () => {},
-    panel: panel && !narrow(),
-    onPanel: () => {},
-    writingWidth,
-    onWritingWidth: () => {},
-    settings: defaultSettings,
-    onSettings: () => {},
   };
   const key = current.id + ':' + generation;
   return (
@@ -564,11 +738,7 @@ export function Workspace() {
       }
     >
       <Topbar
-        onRefresh={() => {
-          if (saves.size === 0 || window.confirm(workspace.confirmRefresh)) {
-            window.location.reload();
-          }
-        }}
+        onRefresh={() => window.location.reload()}
         onLibrary={() => {
           setLeft(!left);
           if (!narrow()) remember('library', !left);
@@ -576,45 +746,12 @@ export function Workspace() {
         onHistory={() => setDialog({ mode: 'history', id: doc.id })}
         onWriting={() => togglePanel(google.comments || !panel)}
         writing={panel && !google.comments}
-        previewing={previewing}
         statsRef={setStatsSlot}
-        actions={
-          draft ? (
-            <>
-              <button type='button' onClick={() => void finishRule(false)}>
-                {rulePreview.discard}
-              </button>
-              <button
-                type='button'
-                className='dark-button'
-                onClick={() => void finishRule(true)}
-              >
-                {rulePreview.keep}
-              </button>
-            </>
-          ) : preview ? (
-            <>
-              <button type='button' onClick={tools.discard}>
-                {workspace.discardPreview}
-              </button>
-              <button
-                type='button'
-                className='dark-button'
-                title={workspace.keepNotice}
-                disabled={!ready || !!previewError}
-                onClick={() => keep(preview)}
-              >
-                {workspace.keepPreview}
-              </button>
-            </>
-          ) : file ? (
-            <GoogleActions google={google} />
-          ) : null
-        }
+        actions={file ? <GoogleActions google={google} /> : null}
       >
-        {file && !previewing ? (
+        {file ? (
           <GoogleMenu google={google} />
-        ) : !previewing ? (
+        ) : (
           <>
             <Dropdown
               className='file-menu'
@@ -626,17 +763,24 @@ export function Workspace() {
                 </>
               }
             >
-              <button onClick={() => setDialog({ mode: 'rename', id: doc.id })}>
+              <button
+                type='button'
+                onClick={() => setDialog({ mode: 'rename', id: doc.id })}
+              >
                 <PenLine />
                 {workspace.rename}
               </button>
               {folders.length > 0 && (
-                <button onClick={() => setDialog({ mode: 'move', id: doc.id })}>
+                <button
+                  type='button'
+                  onClick={() => setDialog({ mode: 'move', id: doc.id })}
+                >
                   <FolderInput />
                   {folderText.move}
                 </button>
               )}
               <button
+                type='button'
                 onClick={() =>
                   add(
                     {
@@ -645,6 +789,7 @@ export function Workspace() {
                         doc.content
                       ),
                       importFormat: format,
+                      githubAccess: doc.githubAccess,
                     },
                     folders.find((folder) => folder.files.includes(doc.id))
                       ?.path
@@ -655,26 +800,76 @@ export function Workspace() {
                 {workspace.duplicate}
               </button>
               <hr />
-              <button onClick={() => upload.current?.click()}>
+              <button type='button' onClick={() => upload.current?.click()}>
                 <Upload />
                 {workspace.importDocument}
               </button>
-              {github && (
+              {isDesktop && sync.workspace && !doc.githubTarget && (
                 <button
-                  onClick={() =>
-                    window.open(github.url, '_blank', 'noopener,noreferrer')
-                  }
+                  type='button'
+                  onClick={() => setGitAction('copy')}
+                  disabled={sync.pushing}
                 >
                   <GitHubMark />
-                  {workspace.viewGithub}
-                  <ArrowUpRight />
+                  {gitSync.copy}
                 </button>
               )}
-              <button onClick={() => void copyAsMdx(doc)}>
+              {isDesktop && doc.githubTarget && (
+                <>
+                  <button
+                    type='button'
+                    disabled={sync.pushing}
+                    title={
+                      !tracked ? gitSync.inactive : doc.githubTarget.branch
+                    }
+                    onClick={() => setGitAction(tracked ? 'review' : 'resume')}
+                  >
+                    <GitHubMark />
+                    {tracked
+                      ? gitSync.review
+                      : login
+                        ? gitSync.other
+                        : gitAccount.connect}
+                  </button>
+                  {tracked && (
+                    <button
+                      type='button'
+                      disabled={sync.pushing}
+                      onClick={() => setGitAction('refresh')}
+                    >
+                      <RotateCcw />
+                      {gitSync.refresh}
+                    </button>
+                  )}
+                </>
+              )}
+              {github && isDesktop && !doc.githubTarget && (
+                <button type='button' onClick={() => setGitAction('commit')}>
+                  <GitHubMark />
+                  {login ? gitAccount.commit : gitAccount.connect}
+                </button>
+              )}
+              {github &&
+                (!doc.githubTarget ||
+                  (doc.githubSource !== undefined &&
+                    !(tracked && sync.workspace?.base))) && (
+                  <button
+                    type='button'
+                    onClick={() =>
+                      window.open(github.url, '_blank', 'noopener,noreferrer')
+                    }
+                  >
+                    <GitHubMark />
+                    {workspace.viewGithub}
+                    <ArrowUpRight />
+                  </button>
+                )}
+              <button type='button' onClick={() => void copyAsMdx(doc)}>
                 <ClipboardCopy />
                 {workspace.copyMdx}
               </button>
               <button
+                type='button'
                 onClick={() =>
                   download(doc, 'mdx').catch((error: unknown) =>
                     setError(userMessage(error, problems.download))
@@ -685,6 +880,7 @@ export function Workspace() {
                 {workspace.downloadMdx}
               </button>
               <button
+                type='button'
                 onClick={() =>
                   download(doc, 'md').catch((error: unknown) =>
                     setError(userMessage(error, problems.download))
@@ -696,25 +892,27 @@ export function Workspace() {
               </button>
               <hr />
               <button
+                type='button'
                 onClick={() => setDialog({ mode: 'history', id: doc.id })}
               >
                 <History />
                 {dialogTitles.history}
               </button>
-              {tools.undoAvailable && (
-                <button onClick={() => keep('undo')}>
+              {undoAvailable && (
+                <button type='button' onClick={() => restore('undo')}>
                   <Undo2 />
                   {workspace.undoEditor}
                 </button>
               )}
               {saved && (
-                <button onClick={() => keep('reset')}>
+                <button type='button' onClick={() => restore('reset')}>
                   <RotateCcw />
                   {workspace.restore}
                 </button>
               )}
               <hr />
               <button
+                type='button'
                 className='danger'
                 onClick={() => requestDocument('delete', doc.id)}
               >
@@ -729,43 +927,62 @@ export function Workspace() {
               hidden
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (file)
-                  readFile(file)
-                    .then(add)
-                    .catch(() => setError(problems.import));
+                if (file) importDocument(file);
                 e.target.value = '';
               }}
             />
             <SaveIndicator
               key={doc.id}
               status={saves.get(doc.id)?.status ?? 'saved'}
+              {...gitHubSaveStatus(doc, sync)}
             />
           </>
-        ) : (
-          <span className='preview-label'>
-            {draft ? rulePreview.label : workspace.preview}
-          </span>
         )}
       </Topbar>
-      {!previewing && <GoogleFeedback google={google} />}
+      <GoogleFeedback google={google} />
+      {isDesktop && gitAction && !login && (
+        <GitHubConnect close={closeGitHub} connected={signedIn} />
+      )}
       <div className='body'>
         {left && (
           <>
             <button
+              type='button'
               aria-label={workspace.closeLibrary}
               className='scrim'
               onClick={() => setLeft(false)}
             />
             <Library
               enter={enterLibrary}
+              repository={
+                isDesktop && sync.workspace?.project && sync.showProject ? (
+                  <GitHubProject
+                    key={sync.workspace.branch}
+                    workspace={sync.workspace}
+                    sync={sync}
+                    docs={docs}
+                    active={file ? undefined : doc}
+                    add={add}
+                    resume={openLocal}
+                    go={setGitAction}
+                  />
+                ) : undefined
+              }
               onNew={() => add(makeDocument())}
               theme={theme}
               onTheme={toggleTheme}
+              onSettings={() => setShowSettings(true)}
             >
               <Connections
                 google={google}
-                desktop={chatgpt}
-                safe={tools.safe}
+                github={{
+                  login,
+                  sync,
+                  go: setGitAction,
+                }}
+                account={chatGPTAccount}
+                pangram={pangram.controls}
+                safe={safe}
               />
               <DocumentTree
                 docs={docs}
@@ -783,6 +1000,7 @@ export function Workspace() {
                   <h2>{workspace.outline}</h2>
                   {headings.map(({ title: label, level }, i) => (
                     <button
+                      type='button'
                       className={jump?.index === i ? 'selected' : ''}
                       style={{
                         paddingLeft: 13 + Math.max(0, level - 2) * 10,
@@ -809,10 +1027,8 @@ export function Workspace() {
             onResize={resizeLibrary}
           />
         )}
-        {/* Keep the real editor mounted behind a preview so discarding a change
-            preserves the cursor, scroll position and undo stack. */}
-        <div className='real-page' hidden={previewing}>
-          {custom && !file && doc.githubAccess !== 'private' ? (
+        <div className='real-page'>
+          {useCustomEditor ? (
             <Suspense fallback={null}>
               <Frame
                 key={key + custom.id}
@@ -827,35 +1043,59 @@ export function Workspace() {
             <Page
               key={key}
               {...pageProps}
+              suggestFixes={suggestFixes}
+              fixIcon={<ChatGPTMark />}
+              externalCheck={pangram.check}
+              externalProgress={pangram.progress}
               onPasteUrl={file ? undefined : links.onPasteUrl}
               onOpenLink={file ? undefined : links.onOpenLink}
               renderStats={(stats) =>
-                !previewing && statsSlot && createPortal(stats, statsSlot)
+                statsSlot && createPortal(stats, statsSlot)
               }
             />
           )}
         </div>
-        {!previewing && google.comments && (
+        {google.comments && (
           <GoogleComments key={file?.doc.id} google={google} />
         )}
-        {draft && (
-          <Suspense fallback={null}>
-            <RulePreview preview={draft} key={draft.id} />
-          </Suspense>
-        )}
-        {preview && (
-          <Suspense fallback={null}>
-            <Frame
-              key={preview.id}
-              {...previewProps}
-              theme={theme}
-              build={preview}
-              onReady={() => tools.setReady(true)}
-              onError={tools.setPreviewError}
-            />
-          </Suspense>
-        )}
       </div>
+      <SettingsControl
+        open={showSettings}
+        setOpen={setShowSettings}
+        toolbar={statsSlot}
+        restartBlocked={
+          google.unsent
+            ? updates.commentFirst
+            : saves.size || file?.draft || google.saving || google.busy
+              ? updates.saveFirst
+              : sync.pushing
+                ? updates.pushing
+                : undefined
+        }
+      />
+      <GoogleDialogs google={google} />
+      <ConnectionSetups chatgpt={chatGPTAccount} pangram={pangram.controls} />
+      {isDesktop && gitAction && login && (
+        <GitHubDialogs
+          action={gitAction}
+          login={login}
+          go={setGitAction}
+          sync={sync}
+          close={closeGitHub}
+          disconnect={disconnectGitHub}
+          doc={doc}
+          docs={docs}
+          add={add}
+          resume={openLocal}
+          refresh={(next) => {
+            setDocs((prev) => prev.map((d) => (d.id === next.id ? next : d)));
+            save(next);
+            if (next.id === active) reset((n) => n + 1);
+          }}
+          committed={(text) => update({ githubSource: text })}
+          openLatest={openLatest}
+        />
+      )}
       {google.confirmDiscard && (
         <GoogleDiscardDialog
           title={title}
@@ -884,48 +1124,43 @@ export function Workspace() {
         />
       )}
       {dialog && dialogDoc && dialog.mode !== 'move' && (
-        <Suspense fallback={null}>
-          <Dialog
-            mode={dialog.mode}
-            doc={dialogDoc}
-            close={() => setDialog(undefined)}
-            remove={() => remove(dialogDoc.id)}
-            apply={(patch) => {
-              update(patch, dialogDoc);
-              // Renaming a file leaves the editor's selection and undo history intact.
-              if (patch.content) reset((n) => n + 1);
-              setDialog(undefined);
-            }}
-          />
-        </Suspense>
-      )}
-      {previewError && (
-        <div className='warning' role='alert'>
-          {previewError}{' '}
-          <button onClick={tools.discard}>{workspace.discardPreview}</button>
-        </div>
+        <Dialog
+          mode={dialog.mode}
+          doc={dialogDoc}
+          close={() => setDialog(undefined)}
+          remove={() => remove(dialogDoc.id, 'confirmed')}
+          apply={(patch) => {
+            update(patch, dialogDoc);
+            // Renaming a file leaves the editor's selection and undo history intact.
+            if (patch.content) reset((n) => n + 1);
+            setDialog(undefined);
+          }}
+        />
       )}
       {!warning &&
-        !previewing &&
         !file &&
         (linkFeedback ??
           (copied?.id === doc.id && (
             <output className='warning'>{workspace.copiedMdx}</output>
           )))}
-      {!previewError && warning && (
+      {warning && (
         <div className='warning' role='alert'>
           {warning}{' '}
           {custom && (
             <button
+              type='button'
               onClick={() => {
-                keep('reset');
+                restore('reset');
                 setError('');
               }}
             >
               {workspace.restore}
             </button>
           )}
-          <button onClick={() => (error ? setError('') : setShowNotice(false))}>
+          <button
+            type='button'
+            onClick={() => (error ? setError('') : setShowNotice(false))}
+          >
             {workspace.dismiss}
           </button>
         </div>

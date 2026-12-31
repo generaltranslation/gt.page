@@ -5,7 +5,6 @@ import {
   ChevronsUpDown,
   Copy,
   ExternalLink,
-  Loader2,
   X,
 } from 'lucide-react';
 import {
@@ -15,6 +14,7 @@ import {
 } from '@heroicons/react/24/solid';
 import { SiClaude } from '@icons-pack/react-simple-icons';
 import { ChatGPTMark } from '../../page/src/workspace/BrandMarks';
+import { Spinner } from '../../page/src/workspace/Spinner';
 import { CodeBracketIcon, DocumentTextIcon } from '@heroicons/react/16/solid';
 import {
   useEffect,
@@ -273,7 +273,7 @@ function useCopy(value: string) {
     status === 'copied' ? (
       <Check className='copied' size={14} />
     ) : status === 'pending' ? (
-      <Loader2 className='copying' size={14} />
+      <Spinner />
     ) : (
       <Copy size={14} />
     );

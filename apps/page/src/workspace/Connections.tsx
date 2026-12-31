@@ -1,111 +1,105 @@
-import { connectionErrors } from './errors';
-import { LogOut } from 'lucide-react';
-import { useState } from 'react';
-import type { DesktopLink } from '../remix/useDesktop';
-import { integrationMessages } from '../library/messages.en-US';
+import { useState, useTransition } from 'react';
+import { Loading } from '../editor/Surfaces';
+import { ConnectionButton } from './ConnectionButton';
+import { isDesktop } from '../library/platform';
 import type { GoogleControls } from './useGoogleDocs';
-import { ChatGPTMark, GoogleDocsMark } from './BrandMarks';
-import { drive, workspace, chatgpt as t } from './messages.en-US';
+import { GoogleConnection } from './GoogleConnection';
+import { GitHubMark } from './BrandMarks';
+import { DownloadPage } from './DownloadPage';
+import { ChatGPTConnection } from './ChatGPTConnection';
+import { PangramConnection } from './PangramConnection';
+import type { ChatGPTAccount } from './useChatGPT';
+import type { PangramAccount } from './usePangram';
+import type { GitHubSync } from './useGitHubSync';
+import type { GitAction } from './GitHubDialogs';
+import { formatMessage, locale } from '../editor/locale';
+import { gitSync, gitAccount as git } from './messages.en-US';
 
 type Props = {
-  google?: Pick<
-    GoogleControls,
-    'busy' | 'saving' | 'connected' | 'open' | 'disconnect' | 'prepare'
-  >;
-  desktop?: DesktopLink;
+  google?: GoogleControls;
+  github?: {
+    login?: string;
+    sync: GitHubSync;
+    go: (action: GitAction) => void;
+  };
+  account?: ChatGPTAccount;
+  pangram?: PangramAccount;
   safe: boolean;
 };
 
-export function Connections({ google, desktop, safe }: Props) {
+export function Connections({ google, github, account, pangram, safe }: Props) {
   return (
     <div className='library-connections'>
-      <div className='google-open'>
-        <button
-          type='button'
-          disabled={google?.busy}
-          onPointerEnter={google?.prepare}
-          onFocus={google?.prepare}
-          onClick={google?.open}
-        >
-          <GoogleDocsMark />
-          {google?.busy && !google.saving
-            ? drive.opening
-            : google?.connected
-              ? drive.open
-              : integrationMessages.connectGoogle}
-        </button>
-        {google?.connected && (
-          <button
-            type='button'
-            title={drive.disconnect}
-            aria-label={drive.disconnect}
-            disabled={google.busy}
-            onClick={google.disconnect}
-          >
-            <LogOut size={14} />
-          </button>
-        )}
-      </div>
-      {!safe && <ChatGPTConnection {...desktop} />}
+      {!isDesktop && <DownloadPage />}
+      <GoogleConnection google={google} />
+      {isDesktop && (
+        <>
+          <GitHubConnection github={github} busy={google?.busy ?? false} />
+          {!safe && (
+            <>
+              <ChatGPTConnection account={account} />
+              <PangramConnection account={pangram} />
+            </>
+          )}
+        </>
+      )}
     </div>
   );
 }
 
-function ChatGPTConnection({
-  connection,
-  connect,
-  disconnect,
-}: Partial<DesktopLink>) {
-  const [feedback, setFeedback] = useState('');
-  const status = connection?.status;
-
+function GitHubConnection({
+  github,
+  busy,
+}: {
+  github: Props['github'];
+  busy: boolean;
+}) {
+  const sync = github?.sync;
+  const login = github?.login;
+  const [opening, startOpening] = useTransition();
+  const [opened, setOpened] = useState(false);
   function open() {
-    setFeedback('');
-    if (connection?.status === 'waiting')
-      location.assign(connection.launch.href);
-    else connect?.(t.chatPrompt);
+    if (!login) return github?.go('open');
+    // Only the first open can suspend on the dialog bundle. On subsequent
+    // opens, focus the first action immediately for the next key press.
+    if (opened) return github.go('account');
+    startOpening(() => {
+      setOpened(true);
+      github.go('account');
+    });
   }
-
-  async function copyPrompt() {
-    if (!connection) return;
-    try {
-      await navigator.clipboard.writeText(connection.launch.prompt);
-      setFeedback(t.copied);
-    } catch {
-      setFeedback(connectionErrors.failedCopy);
-    }
-  }
-
   return (
     <>
-      <button
-        type='button'
-        onClick={status === 'connected' ? disconnect : open}
-        disabled={status === 'connecting'}
-      >
-        <ChatGPTMark />
-        {status === 'connected' ? t.disconnectChat : workspace.connectChatGPT}
-      </button>
-      {status && (
-        <div className='assistant-help'>
-          <output>
-            {status === 'failed' ? connectionErrors.failed : t[status]}
-          </output>
-          {(status === 'waiting' || status === 'opened') && (
-            <>
-              <button type='button' onClick={() => void copyPrompt()}>
-                {t.copyPrompt}
-              </button>
-              <output>{feedback}</output>
-            </>
-          )}
-          {status !== 'connected' && (
-            <button type='button' onClick={disconnect}>
-              {t.cancel}
-            </button>
-          )}
-        </div>
-      )}
+      <ConnectionButton
+        mark={<GitHubMark />}
+        label={login ? git.settings : git.connect}
+        disabled={!github || busy || sync?.pushing}
+        busy={opening}
+        onClick={open}
+        title={login && '@' + login}
+      />
+      {login &&
+        sync?.workspace &&
+        (sync.pushing || sync.pending || sync.last || sync.error) && (
+          <div className='assistant-help'>
+            <output aria-label={gitSync.status}>
+              {sync.pushing ? (
+                <Loading>{gitSync.working}</Loading>
+              ) : (
+                sync.error ||
+                (sync.pending
+                  ? gitSync.pending
+                  : sync.last &&
+                    formatMessage(gitSync.last, {
+                      time: sync.last.toLocaleTimeString(locale, {
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      }),
+                    }))
+              )}
+            </output>
+          </div>
+        )}
     </>
   );
 }

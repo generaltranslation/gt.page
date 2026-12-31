@@ -5,7 +5,11 @@ export const maxMarkdownBytes = 2 * 1024 * 1024;
 
 export class MarkdownSizeError extends UserError {}
 
-export async function readUtf8(response: Response, signal: AbortSignal) {
+export async function readUtf8(
+  response: Response,
+  signal: AbortSignal,
+  preserveBOM = false
+) {
   if (!response.body) throw new UserError(integrationErrors.invalid);
   const reader = response.body.getReader();
   const cancel = () => void reader.cancel().catch(() => {});
@@ -15,7 +19,10 @@ export async function readUtf8(response: Response, signal: AbortSignal) {
       throw new MarkdownSizeError(integrationErrors.tooLarge);
     // Content-Length may be missing or describe the compressed response.
     let remaining = maxMarkdownBytes;
-    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const decoder = new TextDecoder('utf-8', {
+      fatal: true,
+      ignoreBOM: preserveBOM,
+    });
     let text = '';
     for (;;) {
       signal.throwIfAborted();

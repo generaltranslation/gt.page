@@ -87,7 +87,7 @@ export function createGoogleIntegration(client = new GoogleClient()) {
     get connected() {
       return client.connected;
     },
-    connect: () => client.connect(),
+    connect: (signal?: AbortSignal) => client.connect(signal),
     disconnect: () => client.disconnect(),
     save: () => session.flush(),
     async pick() {
@@ -112,5 +112,9 @@ export function createGoogleIntegration(client = new GoogleClient()) {
       };
     },
   } as const;
-  return googleDocs satisfies DocumentIntegration<void, void, boolean>;
+  return googleDocs satisfies DocumentIntegration<
+    AbortSignal | undefined,
+    void,
+    boolean
+  >;
 }

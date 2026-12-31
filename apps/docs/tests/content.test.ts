@@ -14,7 +14,7 @@ const guides = new Map(
   ])
 );
 
-test('each guide has one route and the switcher lists gt.page before gt-grader', () => {
+test('each guide has one route and the switcher lists GT Page before gt-grader', () => {
   const files = globSync('**/*.md', { cwd: 'content' }).map((file) =>
     file.replaceAll('\\', '/')
   );
@@ -22,7 +22,7 @@ test('each guide has one route and the switcher lists gt.page before gt-grader',
   assert.equal(guides.size, paths.length);
   assert.deepEqual(
     productIds.map((key) => products[key].name),
-    ['gt.page', 'gt-grader']
+    ['GT Page', 'gt-grader']
   );
   for (const product of productIds) {
     assert.deepEqual(

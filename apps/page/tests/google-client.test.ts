@@ -89,6 +89,31 @@ test('closing the Google popup leaves the account disconnected and allows a retr
   assert.equal(client.connected, true);
 });
 
+test('a blocked Google popup can be retried synchronously from a fresh gesture', async (t) => {
+  const { authorize } = setup(t);
+  const client = new GoogleClient(
+    {
+      ...config,
+      desktopClientId: 'native.apps.googleusercontent.com',
+    },
+    false
+  );
+  authorize.mock.mockImplementationOnce((options) => ({
+    requestAccessToken: () =>
+      options.error_callback({ type: 'popup_failed_to_open' }),
+  }));
+  const first = client.connect();
+  assert.equal(
+    authorize.mock.calls[0]?.arguments[0].client_id,
+    config.clientId
+  );
+  await assert.rejects(first, new GoogleError('popup'));
+  assert.equal(client.connected, false);
+  const retry = client.connect();
+  assert.equal(authorize.mock.callCount(), 2);
+  assert.ok(await retry);
+});
+
 test('cancelling a link ignores a late Google sign-in and allows a new connection', async (t) => {
   const { client, authorize } = setup(t);
   const controller = new AbortController();
