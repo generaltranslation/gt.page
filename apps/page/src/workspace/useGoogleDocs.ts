@@ -23,7 +23,7 @@ import { useUnloadGuard } from './saveStatus';
 
 export type GoogleControls = ReturnType<typeof useGoogleDocs>;
 export type GoogleAction =
-  | { kind: 'settings' }
+  | { kind: 'settings'; error?: string }
   | { kind: 'new' }
   | { kind: 'rename'; id: string; title: string }
   | { kind: 'recent'; files: RecentGoogleDoc[] };
@@ -72,12 +72,22 @@ export function useGoogleDocs(
   );
   const busy = pending || switching;
   const editable = file && canEdit(file);
+  // Remember where the request started, even while Google's picker covers
+  // the editor and Settings has to be closed.
+  const inSettings = action?.kind === 'settings';
+  const reportError = useCallback(
+    (message: string) => {
+      if (inSettings) setAction({ kind: 'settings', error: message });
+      else setError(message);
+    },
+    [inSettings]
+  );
   const keepReply = useCallback(() => {
     if (!unsent) return false;
     showComments(true);
-    setError(driveErrors.unsent);
+    reportError(driveErrors.unsent);
     return true;
-  }, [unsent]);
+  }, [unsent, reportError]);
   const withSaved = useCallback(
     (proceed: () => void) => {
       if (busy || confirmDiscard) return;
@@ -87,32 +97,35 @@ export function useGoogleDocs(
         return;
       }
       setSwitching(true);
-      void integration.save().then((saved) => {
-        setSwitching(false);
-        if (saved) proceed();
-        else if (
-          !session.snapshot().error &&
-          !session.snapshot().offline &&
-          !session.snapshot().file?.conflict
-        )
-          setError(driveErrors.unsaved);
-      });
+      void integration.save().then(
+        (saved) => {
+          setSwitching(false);
+          if (saved) return proceed();
+          const { error, offline, file } = session.snapshot();
+          if (inSettings || (!error && !offline && !file?.conflict))
+            reportError(error || offline || driveErrors.unsaved);
+        },
+        (reason: unknown) => {
+          setSwitching(false);
+          reportError(googleErrorMessage(reason));
+        }
+      );
     },
-    [busy, confirmDiscard, session, integration]
+    [busy, confirmDiscard, session, integration, inSettings, reportError]
   );
 
   const leave = useCallback(
     (after?: () => void) => {
       if (keepReply()) return;
       withSaved(() => {
-        if (!session.close()) return;
+        if (!session.close()) return reportError(driveErrors.unsaved);
         setError('');
         showComments(false);
         setAnchor(undefined);
         after?.();
       });
     },
-    [session, keepReply, withSaved]
+    [session, keepReply, withSaved, reportError]
   );
 
   useEffect(() => {
@@ -169,7 +182,7 @@ export function useGoogleDocs(
     setPending(true);
     setError('');
     action()
-      .catch((e: unknown) => setError(googleErrorMessage(e)))
+      .catch((e: unknown) => reportError(googleErrorMessage(e)))
       .finally(() => setPending(false));
   }
   function opened() {
@@ -179,10 +192,15 @@ export function useGoogleDocs(
     onOpen();
   }
   function open() {
-    if (!integration.connected) return reconnect();
+    if (!integration.connected) {
+      setAction(undefined);
+      return reconnect();
+    }
     if (keepReply()) return;
     withSaved(() =>
       run(async () => {
+        // Google mounts its own picker below native modal dialogs.
+        setAction(undefined);
         if (await integration.pick()) opened();
       })
     );
@@ -221,7 +239,12 @@ export function useGoogleDocs(
     });
   }
   function disconnect() {
-    leave(() => run(integration.disconnect));
+    leave(() =>
+      run(async () => {
+        await integration.disconnect();
+        setAction(undefined);
+      })
+    );
   }
   function copy() {
     if (!file?.metadata.canCopy || busy || keepReply()) return;
