@@ -17,6 +17,15 @@ const commands: Record<Mode, string> = {
   delete: 'Delete',
 };
 
+// The label a button shows, without the hidden labels that reserve its width.
+function visibleText(html = '') {
+  return html
+    .split(/<span aria-hidden="true">.*?<\/span>/)
+    .join('')
+    .split(/<[^>]*>/)
+    .join('');
+}
+
 test('each dialog has an enabled default submit button for Enter', async () => {
   const {
     module: { Dialog, modes },
@@ -317,10 +326,9 @@ test('document links put the requested access step on Enter and keep Cancel sepa
     const command = html.match(
       /<button type="submit"[^>]*>(.*?)<\/button>/
     )?.[1];
-    const visible = command?.replace(/<span aria-hidden.*?<\/span>/g, '');
-    assert.equal(visible?.replace(/<[^>]+>/g, ''), label);
+    assert.equal(visibleText(command), label);
     assert.equal(
-      /<\/svg>Choose in Google Drive/.test(visible!),
+      /<\/svg>Choose in Google Drive/.test(command!),
       label.includes('Drive')
     );
     // A failure is an error beside the instructions, not a replacement.
@@ -385,12 +393,7 @@ test('JSX source has a primary insert or apply command and escapes raw tags', as
     const command = html.match(
       /<button type="submit"[^>]*>(.*?)<\/button>/
     )?.[1];
-    assert.equal(
-      command
-        ?.replace(/<span aria-hidden="true">.*?<\/span>/g, '')
-        .replace(/<[^>]+>/g, ''),
-      target ? 'Apply changes' : 'Insert JSX'
-    );
+    assert.equal(visibleText(command), target ? 'Apply changes' : 'Insert JSX');
     assert.match(
       html,
       target ? /<h2[^>]*>Edit “Note” source</ : /<h2[^>]*>Insert JSX</
