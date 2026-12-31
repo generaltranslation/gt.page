@@ -34,14 +34,15 @@ function fields(value: unknown) {
   return value as Record<string, unknown>;
 }
 
-async function api(
+export async function githubApi(
   path: string,
-  token: string,
+  token: string | undefined,
   signal: AbortSignal,
   { body, object }: { body?: string; object?: boolean } = {}
 ): Promise<unknown> {
   signal.throwIfAborted();
-  if (!/^[\w.-]+$/.test(token)) throw new UserError(errors.auth);
+  if (token !== undefined && !/^[\w.-]+$/.test(token))
+    throw new UserError(errors.auth);
   const request = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
   const failed = () => {
     signal.throwIfAborted();
@@ -53,12 +54,13 @@ async function api(
   const response = await fetch('https://api.github.com' + path, {
     method: body ? 'PUT' : 'GET',
     credentials: 'omit',
-    redirect: 'error',
+    // Public repositories can be renamed. Never redirect a credential.
+    redirect: token ? 'error' : 'follow',
     referrerPolicy: 'no-referrer',
     cache: 'no-store',
     signal: request,
     headers: {
-      Authorization: 'Bearer ' + token,
+      ...(token && { Authorization: 'Bearer ' + token }),
       Accept: object
         ? 'application/vnd.github.object+json'
         : 'application/vnd.github+json',
@@ -85,13 +87,13 @@ export async function githubLogin(
   token: string,
   signal: AbortSignal
 ): Promise<string> {
-  const { login } = fields(await api('/user', token, signal));
+  const { login } = fields(await githubApi('/user', token, signal));
   if (typeof login !== 'string' || !/^[\w-]+$/.test(login))
     throw new UserError(errors.auth);
   return login;
 }
 
-function encodePath(path: string) {
+export function encodePath(path: string) {
   return path.split('/').map(encodeURIComponent).join('/');
 }
 
@@ -143,7 +145,7 @@ async function readContents(
   // GitHub blob URLs don't mark the boundary between a slash branch and the path.
   async function matchingRefs(kind: 'heads' | 'tags') {
     const prefix = 'refs/' + kind + '/';
-    const refs = await api(
+    const refs = await githubApi(
       base + '/git/matching-refs/' + kind + '/' + encodeURIComponent(first),
       token,
       signal
@@ -178,9 +180,14 @@ async function readContents(
   const path = source.slice(nameOrSha.length + 1);
   const contents = base + '/contents/' + encodePath(path);
   const fileData = fields(
-    await api(contents + '?ref=' + encodeURIComponent(ref), token, signal, {
-      object: true,
-    })
+    await githubApi(
+      contents + '?ref=' + encodeURIComponent(ref),
+      token,
+      signal,
+      {
+        object: true,
+      }
+    )
   );
   const { type, path: remotePath, sha, size, encoding } = fileData;
   if (
@@ -196,7 +203,7 @@ async function readContents(
   // Contents omits the payload above 1 MiB. Read the same immutable blob.
   const data =
     encoding === 'none'
-      ? await api(base + '/git/blobs/' + sha, token, signal)
+      ? await githubApi(base + '/git/blobs/' + sha, token, signal)
       : fileData;
   return { repo, ref, path, sha, text: decodeContent(data, sha, size) };
 }
@@ -255,7 +262,7 @@ export async function commitGitHubFile(
     branch,
     sha,
   });
-  const result = await api(
+  const result = await githubApi(
     '/repos/' + repo + '/contents/' + encoded,
     token,
     signal,

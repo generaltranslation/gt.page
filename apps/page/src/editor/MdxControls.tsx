@@ -4,7 +4,7 @@ import {
   CodeXml,
   Ellipsis,
   GripVertical,
-  Pencil,
+  PenLine,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -16,7 +16,8 @@ import { Dropdown } from './Surfaces';
 import { editorErrors } from './errors.ts';
 import type { SourceRequest } from './jsxView.ts';
 import { formatMessage } from './locale.ts';
-import { mdx } from './messages.en-US.ts';
+import { editor, mdx } from './messages.en-US.ts';
+import type { OpenFile } from './links.ts';
 import './mdx.css';
 
 type Context = {
@@ -28,6 +29,7 @@ type Context = {
   tools?: typeof import('./mdxTabs.ts');
   docs?: typeof import('./MdxDocControls');
   markdownUrl?: string;
+  onOpenLink?: OpenFile;
   edit: (request: SourceRequest) => void;
 };
 
@@ -58,6 +60,7 @@ function Controls({
   tools,
   docs,
   markdownUrl,
+  onOpenLink,
 }: Context & { node: Node }) {
   const id = useId();
   const group = tools?.tabs(node);
@@ -227,31 +230,32 @@ function Controls({
     >
       {(group?.editable || block?.label) && (
         <button type='button' onClick={() => setEditing('label')}>
-          <Pencil />
+          <PenLine />
           {group ? mdx.rename : mdx.renameItem}
         </button>
       )}
+      <button type='button' onClick={source}>
+        <CodeXml />
+        {mdx.source}
+      </button>
+      <hr />
       {canRemove && activeLabel && (
-        <button type='button' onClick={() => remove(active)}>
+        <button type='button' className='danger' onClick={() => remove(active)}>
           <Trash2 />
           <span>{formatMessage(mdx.remove, { label: activeLabel })}</span>
         </button>
       )}
-      {(isTabs || block) && (
-        <button type='button' className='jsx-menu-source' onClick={source}>
-          <CodeXml />
-          {mdx.source}
-        </button>
-      )}
-      <button type='button' onClick={() => action('delete')}>
+      <button type='button' className='danger' onClick={() => action('delete')}>
         <Trash2 />
-        {group ? mdx.deleteGroup : mdx.delete}
+        {group ? mdx.deleteGroup : editor.delete}
       </button>
     </Dropdown>
   );
   if (docs && block)
     return (
       <docs.DocControls
+        view={view}
+        onOpenLink={onOpenLink}
         key={block.defaultOpen ? 'open' : 'closed'}
         block={block}
         dom={dom}

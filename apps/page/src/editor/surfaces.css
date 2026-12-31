@@ -1,3 +1,257 @@
+/* Every dialog uses the Modal frame from Surfaces.tsx. Only its body scrolls. */
+dialog {
+  --dialog-width: 360px;
+  /* Leave room below for three lines, except in a very short window. */
+  --dialog-fit: max(100dvh - 168px, min(80dvh, 360px));
+  --dialog-height: min(80dvh, 680px, var(--dialog-fit));
+  /* Modal sets --dialog-top on open, so the dialog only grows downward. */
+  --dialog-room: min(
+    var(--dialog-height),
+    100dvh - var(--dialog-top, 0px) - 16px
+  );
+  margin-top: var(--dialog-top, auto);
+  padding: 0;
+  width: var(--dialog-width);
+  max-width: calc(100vw - 32px);
+  max-height: var(--dialog-room);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--bg);
+  box-shadow: 0 14px 50px #1112;
+  overscroll-behavior: contain;
+}
+dialog[data-size='medium'] {
+  --dialog-width: 440px;
+}
+dialog[data-size='large'] {
+  --dialog-width: 680px;
+  --dialog-height: min(90dvh, var(--dialog-fit));
+}
+dialog[data-held] {
+  --dialog-room: calc(100dvh - var(--dialog-top, 0px) - 8px);
+}
+dialog::backdrop {
+  background: light-dark(#10182842, #0000008c);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.dialog-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  max-height: calc(var(--dialog-room) - 2px);
+  overflow-wrap: anywhere;
+}
+.dialog-frame button {
+  /* Beside long text, a button keeps its longest word whole. */
+  overflow-wrap: break-word;
+}
+.dialog-frame h2 {
+  font-size: 16px;
+  font-weight: 540;
+  letter-spacing: -0.02em;
+}
+.dialog-frame p {
+  margin: 0;
+}
+.dialog-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* Scroll the body instead of squashing a scrollable child. */
+  grid-auto-rows: max-content;
+  gap: 12px;
+  min-height: 0;
+  /* Leave room for focus rings and optically aligned buttons. */
+  margin: -8px;
+  padding: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.dialog-body > p {
+  color: var(--muted);
+}
+.dialog-frame a {
+  color: var(--blue);
+  text-underline-offset: 2px;
+}
+.dialog-body input:not([type='checkbox']) {
+  width: 100%;
+}
+.dialog-frame .dialog-error {
+  color: var(--danger);
+}
+.choices {
+  --row: 32px;
+  display: grid;
+  align-content: start;
+  /* Scroll the list instead of squashing a name on two lines. */
+  grid-auto-rows: max-content;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.choices label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--row);
+  padding: 6px 8px;
+  /* Keep space for the name however deep the row is. */
+  padding-left: min(8px + var(--level) * 16px, 40%);
+  border-radius: 6px;
+}
+.choices[data-searchable] {
+  /* A fixed height keeps the dialog still while results change. Leave room for
+     the search field, the buttons and a title on two lines. */
+  height: min(
+    var(--rows) * (var(--row) + 1px) + 9px,
+    420px,
+    var(--dialog-height) - 190px
+  );
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.choices output {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.choices output[data-empty] {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  padding: 6px 8px;
+  color: var(--muted);
+}
+.choices label > span {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.choices label > svg {
+  flex: none;
+}
+.choices small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.choices span > small {
+  /* Give way to the name first. */
+  flex: 1 1 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.choices input {
+  /* Covers the row, so all of it is the native control. */
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.choices label:hover {
+  background: var(--hover);
+}
+.choices label:has(:checked) {
+  background: var(--active);
+  color: var(--blue);
+}
+.choices label:has(:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.choices label:not(:has(:checked)) > svg:last-child {
+  visibility: hidden;
+}
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.dialog-actions > output {
+  color: var(--muted);
+}
+.dialog-actions > :is(p, output) {
+  /* Wrap in the space beside the buttons, never onto a line that moves them. */
+  flex: 1 1 0;
+  min-width: 0;
+  padding-top: 6px;
+}
+.stable-label,
+.stable-label > span {
+  display: inline-grid;
+  gap: inherit;
+}
+.stable-label > span {
+  grid-area: 1 / 1;
+  grid-auto-flow: column;
+  align-items: center;
+  justify-content: center;
+}
+.stable-label > [aria-hidden] {
+  visibility: hidden;
+}
+.dialog-actions button,
+.link-actions button {
+  min-height: 32px;
+  padding: 5px 12px;
+}
+/* Another way to do the same thing, beside or under what it changes. */
+.link-button {
+  justify-self: start;
+  min-height: 0;
+  padding: 0;
+  color: var(--blue);
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.link-button:hover {
+  background: none;
+}
+.destroy,
+.destroy:hover,
+.destroy:disabled {
+  color: white;
+  background: #cf3928;
+}
+@media (pointer: coarse) {
+  /* iOS zooms the page when a focused field is smaller than 16px. */
+  .dialog-body :is(input, select, textarea),
+  .linkbar input {
+    font-size: 16px;
+  }
+  .choices {
+    --row: 44px;
+  }
+  .menu button,
+  .linkbar button,
+  .linkbar input,
+  .writing button,
+  .rule-toggle,
+  .dialog-frame button,
+  .dialog-body :is(input:not([type='checkbox']), select) {
+    min-height: 44px;
+  }
+}
 .dropdown {
   position: relative;
 }
@@ -40,10 +294,51 @@
   padding: 8px 10px;
   gap: 9px;
 }
+.menu button:focus-visible {
+  /* Keep the ring inside the row, clear of the panel edge and other rows. */
+  background: var(--hover);
+  outline-offset: -2px;
+}
 .menu svg {
   width: 18px;
   height: 18px;
   color: var(--muted);
+}
+/* A row that leaves gt.page ends with an arrow, and one that is on with a check. */
+.menu svg:last-child:not(:first-child) {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+}
+/* The check shows that a row is on. A fill would look like hover or focus. */
+.menu button[aria-pressed='true'] {
+  color: inherit;
+}
+.menu button[aria-pressed='true']:not(:hover, :focus-visible) {
+  background: none;
+}
+.danger,
+.menu .danger svg {
+  color: var(--danger);
+}
+/* Fade the action but not the note that says why it is unavailable. */
+.menu button:disabled {
+  opacity: 1;
+  color: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+.menu button:disabled svg {
+  color: inherit;
+}
+.menu small {
+  margin-left: auto;
+  padding-left: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.menu hr {
+  margin: 4px 5px;
+  border: 0;
+  border-top: 1px solid var(--line);
 }
 .context-menu {
   position: fixed;
@@ -61,17 +356,7 @@
   user-select: none;
 }
 .context-menu button {
-  padding: 7px 10px;
-  gap: 10px;
   text-align: left;
-}
-.context-menu button:focus-visible {
-  background: var(--hover);
-  outline-offset: -2px;
-}
-.context-menu svg {
-  width: 16px;
-  height: 16px;
 }
 .context-menu kbd {
   margin-left: auto;
@@ -81,11 +366,6 @@
   font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
-}
-.context-menu hr {
-  margin: 4px 5px;
-  border: 0;
-  border-top: 1px solid var(--line);
 }
 /* Match the docs section picker in both the workspace and the sandboxed editor. */
 @media (prefers-reduced-motion: no-preference) {

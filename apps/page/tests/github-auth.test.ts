@@ -35,7 +35,7 @@ function post(data: object = {}, sender = origin, target = origin) {
 
 test('only configured secure origins offer GitHub sign-in', async (t) => {
   configure(t);
-  for (const host of [origin, 'http://127.0.0.1:3010']) {
+  for (const host of [origin, 'http://127.0.0.1:9463']) {
     const response = githubConfig(new Request(host));
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), { configured: true });

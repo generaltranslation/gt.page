@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import {
+  ArrowRight,
   ClipboardPaste,
   ClipboardType,
   Copy,
@@ -22,8 +23,8 @@ import type { EditorView } from 'prosemirror-view';
 import { issueForMark } from '../grading/index.ts';
 import { clipboardAction, type PasteUrl } from './clipboard';
 import { clearFormatting, contextSelection, mac, shortcut } from './context';
-import { canOpenLink, linkTarget, openLink, removeLink } from './links';
-import { schema } from './schema';
+import { linkAction, linkTarget, removeLink, type OpenFile } from './links';
+import { safeUrl, schema } from './schema';
 import { ContextMenu } from './Surfaces';
 import { editorErrors, clipboardErrors } from './errors.ts';
 import { editor, editMenu } from './messages.en-US.ts';
@@ -34,6 +35,7 @@ type Props = {
   linked?: boolean;
   canCopy: boolean;
   onPasteUrl?: PasteUrl;
+  onOpenLink?: OpenFile;
   onOpen: () => void;
   onLink: () => void;
   onIssue: (index: number) => void;
@@ -46,6 +48,7 @@ export function EditorMenu({
   linked,
   canCopy,
   onPasteUrl,
+  onOpenLink,
   onOpen,
   onLink,
   onIssue,
@@ -217,8 +220,15 @@ export function EditorMenu({
       empty && (action === 'copy' || action === 'cut')
     );
   }
+  const openLink = link ? linkAction(link, view, onOpenLink) : undefined;
   return (
     <ContextMenu anchor={anchor} label={editMenu.actions} onClose={close}>
+      {issue !== undefined && (
+        <>
+          {item(editMenu.showSuggestion, SpellCheck, () => onIssue(issue))}
+          <hr />
+        </>
+      )}
       {clipboard('cut', Scissors, shortcut('X'))}
       {clipboard('copy', Copy, shortcut('C'))}
       {clipboard('paste', ClipboardPaste, shortcut('V'))}
@@ -233,15 +243,14 @@ export function EditorMenu({
         deleteSelection
       )}
       {command(editMenu.selectAll, SquareDashed, selectAll, shortcut('A'))}
-      {(canFormat || issue !== undefined) && <hr />}
-      {issue !== undefined &&
-        item(editMenu.showSuggestion, SpellCheck, () => onIssue(issue))}
-      {link &&
-        canOpenLink(link) &&
+      {canFormat && <hr />}
+      {openLink &&
         item(
           editMenu.openLink,
-          ExternalLink,
-          () => openLink(link),
+          // The shortcut fills the end of the row, so the icon says whether
+          // the link leaves gt.page.
+          link && safeUrl(link) ? ExternalLink : ArrowRight,
+          openLink,
           mac ? '⌥Enter' : 'Alt+Enter'
         )}
       {link &&

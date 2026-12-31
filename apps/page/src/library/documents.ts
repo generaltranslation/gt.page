@@ -5,7 +5,7 @@ import { documentName } from './documentName.ts';
 import { editor } from '../editor/messages.en-US.ts';
 import { locale, UserError } from '../editor/locale.ts';
 import type { PageDocument, StoredDocument } from './storage';
-import { schema, serialize } from '../editor/schema.ts';
+import { schema, serialize, type DocumentContent } from '../editor/schema.ts';
 
 // Saved editor builds also use this version. Older schemas cannot open
 // structured JSX nodes, but their original MDX source nodes remain valid.
@@ -131,12 +131,37 @@ function markdownFormat(filename: string) {
   return /\.mdx$/i.test(filename) ? 'mdx' : 'md';
 }
 
+// Components and expressions in tags need MDX. Markdown allows plain HTML.
+function isJsx({ type, attrs }: DocumentContent) {
+  return (
+    (type === 'mdx_component' || type === 'mdx_span') &&
+    (!/^[a-z][a-z\d-]*$/.test(String(attrs?.name)) ||
+      String(attrs?.open).includes('{'))
+  );
+}
+
+function findJsx(node: DocumentContent): boolean {
+  return isJsx(node) || !!node.content?.some(findJsx);
+}
+
+// Edits replace the content, so each version only needs one search.
+const jsxContent = new WeakMap<DocumentContent, boolean>();
+function hasJsx(content: DocumentContent) {
+  let found = jsxContent.get(content);
+  if (found === undefined) {
+    found = findJsx(content);
+    jsxContent.set(content, found);
+  }
+  return found;
+}
+
 // Markdown and MDX share the editing schema. Keep the original file type
 // separate, including for older GitHub drafts that only have a source URL.
+// A Markdown file counts as MDX while it contains JSX.
 export function documentFormat(doc: PageDocument, githubName?: string) {
-  if (githubName) return markdownFormat(githubName);
-  if (doc.importFormat === 'md' || doc.importFormat === 'mdx')
-    return doc.importFormat;
+  const file = githubName ? markdownFormat(githubName) : doc.importFormat;
+  if (file === 'mdx') return 'mdx';
+  if (file === 'md') return hasJsx(doc.content) ? 'mdx' : 'md';
   if (doc.content.attrs?.format === 'mdx') return 'mdx';
   if (doc.importFormat === 'txt') return 'txt';
 }

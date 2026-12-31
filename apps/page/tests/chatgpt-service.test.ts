@@ -17,7 +17,7 @@ import { createChatGPTService } from '../src/remix/chatgpt.server.ts';
 
 type Service = ReturnType<typeof createChatGPTService>;
 type Provider = NonNullable<Parameters<typeof createChatGPTService>[1]>;
-const host = '127.0.0.1:3010';
+const host = '127.0.0.1:9463';
 const origin = 'http://' + host;
 const model = { id: 'test-model', name: 'Test model' };
 const edit = {

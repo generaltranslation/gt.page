@@ -18,7 +18,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [gt.page locally](http://127.0.0.1:3010/) and choose **New document**. Your browser saves your draft and checks your writing as you type. No account or API key is required.
+Open [gt.page locally](http://localhost:9463/) and choose **New document**. Your browser saves your draft and checks your writing as you type. No account or API key is required.
 
 Type “The letter **was written** by Sam.” Click the blue highlight to see the passive voice suggestion. Change the sentence to “Sam wrote the letter.” The highlight disappears and the reading grade drops from 4 to 3.
 
@@ -87,20 +87,20 @@ Run `pnpm check:errors` at the root to check both projects. Each project also ru
 
 `pnpm dev` builds all three libraries before starting Vite. Restart it after editing a library. The editor, customization preview and grading worker use the public `gt-grader` and `gt-grader/plugins` exports. Customize the grader in [grading/analyze.ts](apps/page/src/grading/analyze.ts).
 
-Put [Google Docs settings](apps/page/GOOGLE.md) in `apps/page/.env.local`. Run `pnpm build` and `pnpm preview` to [preview the editor](http://127.0.0.1:3011/).
+Put [Google Docs settings](apps/page/GOOGLE.md) in `apps/page/.env.local`. Run `pnpm build` and `pnpm preview` to [preview the editor](http://localhost:9464/).
 
 </details>
 
 <details>
 <summary><strong>Run and edit the docs</strong></summary>
 
-Run `pnpm dev:docs`, then open the [gt.page guides](http://127.0.0.1:3012/page) or the [gt-grader guides](http://127.0.0.1:3012/grader). Keep `pnpm dev` running in another terminal to follow links to the editor.
+Run `pnpm dev:docs`, then open the [gt.page guides](http://localhost:3012/page) or the [gt-grader guides](http://localhost:3012/grader). Keep `pnpm dev` running in another terminal to follow links to the editor.
 
 Edit Markdown in [apps/docs/content](apps/docs/content). Start each guide with a title and a short paragraph, then use second-level headings for the table of contents. Add the guide’s slug and last update date to [the navigation](apps/docs/src/navigation.ts).
 
-**Copy page** copies the guide’s Markdown source. Append `.md` to a guide URL to read the same text. Both products share [the guide index](http://127.0.0.1:3012/llms.txt) and [the full Markdown export](http://127.0.0.1:3012/llms-full.txt).
+**Copy page** copies the guide’s Markdown source. Append `.md` to a guide URL to read the same text. Both products share [the guide index](http://localhost:3012/llms.txt) and [the full Markdown export](http://localhost:3012/llms-full.txt).
 
-Run `pnpm build:docs` and `pnpm preview:docs` to [preview the docs](http://127.0.0.1:3013/). The docs site expects its own origin with `/page` and `/grader` at the root.
+Run `pnpm build:docs` and `pnpm preview:docs` to [preview the docs](http://localhost:3013/). The docs site expects its own origin with `/page` and `/grader` at the root.
 
 </details>
 

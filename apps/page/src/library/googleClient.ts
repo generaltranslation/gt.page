@@ -67,9 +67,13 @@ type PickerBuilder = {
   setCallback(callback: (data: PickerResponse) => void): PickerBuilder;
   build(): { setVisible(visible: boolean): void; dispose(): void };
 };
+type DocsView = {
+  setMimeTypes(value: string): DocsView;
+  setFileIds(value: string): DocsView;
+};
 type Picker = {
   Action: { PICKED: string; CANCEL: string; ERROR: string };
-  DocsView: new () => { setMimeTypes(value: string): unknown };
+  DocsView: new () => DocsView;
   PickerBuilder: new () => PickerBuilder;
 };
 
@@ -334,7 +338,8 @@ export class GoogleClient {
     return this.#token;
   }
 
-  async pick(signal?: AbortSignal): Promise<string | undefined> {
+  // Pass a file ID to offer only that file, when a link already names it.
+  async pick(signal?: AbortSignal, id?: string): Promise<string | undefined> {
     if (!(await this.connect(signal))) return;
     const token = this.#session();
     const api = await loadPicker();
@@ -343,8 +348,9 @@ export class GoogleClient {
     const { appId, apiKey } = this.#settings;
     const result = await new Promise<PickerResponse>((resolve, reject) => {
       try {
+        const view = new api.DocsView().setMimeTypes(mime);
         const picker = new api.PickerBuilder()
-          .addView(new api.DocsView().setMimeTypes(mime))
+          .addView(id ? view.setFileIds(id) : view)
           .setAppId(appId)
           .setDeveloperKey(apiKey)
           .setOAuthToken(token.value)

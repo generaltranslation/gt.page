@@ -190,10 +190,14 @@ test('Drive access retries only the document from the link, even after a wrong s
   pick.mock.mockImplementationOnce(async () => 'another-file');
   const wrong = await prompt.proceed(signal);
   assert.equal(wrong.kind, 'prompt');
-  assert.equal(wrong.message, integrationErrors.wrongGoogle);
+  assert.deepEqual(pick.mock.calls[0]?.arguments, [signal, 'guide']);
+  assert.equal(wrong.error, integrationErrors.wrongGoogle);
+  assert.equal(wrong.message, prompt.message);
+  assert.ok(wrong.covered);
   pick.mock.mockImplementationOnce(async () => undefined);
   const retry = await wrong.proceed(signal);
   assert.equal(retry.kind, 'prompt');
+  assert.equal(retry.error, undefined);
   assert.equal(open.mock.callCount(), 1);
   assert.deepEqual(await retry.proceed(signal), { kind: 'live' });
   assert.deepEqual(open.mock.calls[1]?.arguments, ['guide', 't.2', signal]);

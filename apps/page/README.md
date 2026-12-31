@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [gt.page locally](http://127.0.0.1:3010/). The root command builds [gt-grader](../../packages/grader) and starts the editor. Restart it after changing grader sources. Paths below are relative to `apps/page`.
+Open [gt.page locally](http://localhost:9463/). The root command builds [gt-grader](../../packages/grader) and starts the editor. Restart it after changing grader sources. Paths below are relative to `apps/page`.
 
 ## Try it
 
@@ -21,7 +21,7 @@ Open [gt.page locally](http://127.0.0.1:3010/). The root command builds [gt-grad
 - Choose **MDX** in the toolbar to insert JSX or edit the document source. In the quickstart, switch between package managers, edit an install command, then choose **⋯ → Edit JSX source** to see the change. See [Edit JSX in MDX](../docs/content/page/documents.md#edit-jsx-in-mdx).
 - Put `gt.page/` before a Google Docs URL, paste it on its own in a local draft or choose **Connect Google Docs** in the Library. Sign in to Google when prompted. If asked, select the linked file in Drive. Links with `?tab=t.1` open that tab. Supported edits save automatically to the original. Wait for **Saved to Google** before closing the browser tab. Local documents still save automatically on this device. The app owner [configures Google access once](GOOGLE.md).
 - Choose **Connect ChatGPT** in the Library. Add a request in the desktop app and send it. Keep the original gt.page tab open.
-- Choose **New folder** beside **Documents** to organize local drafts. Drag a file onto a folder or between files in another folder. On touchscreens, drag the file icon. Drop on **Documents** or just below the last row to return to the top level. You can also choose **Move to…** from the file’s menu.
+- Choose **New folder** beside **Documents** to organize local drafts. Drag a file onto a folder or between files in another folder. On touchscreens, drag the file icon. Drop on **Documents** or just below the last row to return to the top level. You can also choose **Move** from the file’s menu.
 - Use the arrow keys to navigate files and expand or collapse folders. Press Alt (Option on Mac) and ↑ or ↓ to reorder a file within its folder. The browser remembers your folders and file order.
 - Start typing on the blank page or click **New document**. To make a title, select text in a paragraph or place the caret on an empty line, then choose **Normal text → Title**. Press Enter at the end of a title to continue in normal text.
 - Select text or place the caret where you want to type. Click **Font size** beside the text style to choose a preset or type a point size and press Enter. Use **−** or **+** to change each size by one point. For the keyboard shortcuts, hold ⌘ + Shift (Ctrl + Shift on Windows and Linux) and press comma to shrink or period to enlarge.
@@ -30,12 +30,12 @@ Open [gt.page locally](http://127.0.0.1:3010/). The root command builds [gt-grad
 - Open **The shape of language**. Click a highlight to see its writing suggestion beside the text. Nearby suggestions stack in document order. On small screens the cards appear below the document. Choose the readability indicator at the top right, then **Manage rules** to set the starting grades for **Hard to read** and **Very hard to read** or toggle checks.
 - Right-click a word, selection, link, image or writing highlight for editing actions. Press Shift+F10 to open the menu from the keyboard. Hold Shift while right-clicking for the browser’s own menu, including spelling suggestions.
 - Use the arrow keys to move through menus and saved versions. In a dialog, Enter runs the primary action, including **Delete**. Tab to choose a different action or press Escape to cancel.
-- Use **Version history** to save up to 25 manual snapshots per document. Restoring a snapshot first saves your current draft.
+- Use **Version history** to save up to 25 manual snapshots per document. A draft that matches the latest snapshot isn’t saved again. Restoring a snapshot first saves your current draft.
 - Ask ChatGPT to preview a change, refine it and say “keep it” or “discard it.” The preview also includes **Keep changes** and **Discard**. A saved build applies to local documents you open in this browser. Google documents and private GitHub drafts use the built-in editor.
 
 ## Change the editor through chat
 
-In the [local editor](http://127.0.0.1:3010/), click **Connect ChatGPT** in the left sidebar. Approve opening the desktop app if prompted. Check the draft, append a request and send it. For example, try
+In the [local editor](http://localhost:9463/), click **Connect ChatGPT** in the left sidebar. Approve opening the desktop app if prompted. Check the draft, append a request and send it. For example, try
 
 > Make the section headings teal and show me a preview.
 
@@ -74,7 +74,7 @@ The first test or active custom check loads Sucrase and QuickJS WebAssembly in a
 
 ### Controls, storage and recovery
 
-WebMCP and the authenticated local MCP route share the tools in [toolDefinitions.ts](src/remix/toolDefinitions.ts). Use `get_editor_state` and `read_editor_source` to inspect virtual editor files. `preview_editor_changes` accepts exact replacements or complete files and runs a trial on sample text. A later edit builds on that trial. `save_editor_preview` requires its exact ready revision ID. `discard_editor_preview` drops it. `undo_editor_change` restores the previous saved build once in the same tab, including after reload. The file menu also offers **Undo editor change** and **Restore default editor** when available. [Safe mode](http://127.0.0.1:3010/?safe=1) skips saved code, including custom rules, and disables ChatGPT tools.
+WebMCP and the authenticated local MCP route share the tools in [toolDefinitions.ts](src/remix/toolDefinitions.ts). Use `get_editor_state` and `read_editor_source` to inspect virtual editor files. `preview_editor_changes` accepts exact replacements or complete files and runs a trial on sample text. A later edit builds on that trial. `save_editor_preview` requires its exact ready revision ID. `discard_editor_preview` drops it. `undo_editor_change` restores the previous saved build once in the same tab, including after reload. The file menu also offers **Undo editor change** and **Restore default editor** when available. [Safe mode](http://localhost:9463/?safe=1) skips saved code, including custom rules, and disables ChatGPT tools.
 
 The tools expose virtual source, status and compiler feedback. They have no document, disk or credential tools. Your AI service can receive prompts, requested source and other browser context it can see. Keep secrets out of source. Only save code you trust because a saved editor can read and change local documents. When paired, compilation, draft storage and the saved editor stay in the original browser.
 
@@ -139,4 +139,4 @@ pnpm preview
 
 The baseline comes from [generaltranslation/gt at 035431b3](https://github.com/generaltranslation/gt/tree/035431b38928eaa60a488602e414067fa43cb533). This app uses the same versions of Oxlint, its type-aware engine and Oxfmt, with browser and React rules for the app. Lint also checks module boundaries, icon imports, [default dialog actions](tests/dialogs.test.ts), [picker selection and shared motion](src/editor/surfaces.css), and formatting. Use `pnpm lint:fix` to apply safe fixes or `pnpm format:fix` for formatting alone. See [AGENTS.md](AGENTS.md) for module ownership and the [UI skill](.agents/skills/gt-page-ui/SKILL.md) for icons, dropdowns and sidebars.
 
-The production preview runs on [port 3011](http://127.0.0.1:3011/) with separate browser storage. The dev and build scripts generate `public/vendor.js` locally. Restart the server after adding imports for new sandbox icons.
+The production preview runs on [port 9464](http://localhost:9464/) with separate browser storage. The dev and build scripts generate `public/vendor.js` locally. Restart the server after adding imports for new sandbox icons.

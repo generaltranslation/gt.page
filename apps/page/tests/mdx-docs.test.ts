@@ -48,7 +48,7 @@ test('docs groups preserve their nested, editable children in both directions', 
       'File',
     ]);
     const [cards, faq, files] = tree.children;
-    assert.equal(docsBlock(cards!.child(0))?.href, undefined);
+    assert.equal(docsBlock(cards!.child(0))?.href, '/docs/cli/quickstart');
     assert.equal(cards!.child(0).textContent, 'Translate files.');
     assert.equal(
       docsBlock(cards!.child(1))?.description,
@@ -154,11 +154,9 @@ test('relative destinations use the source document and keep their original JSX'
   const base = 'https://example.org/guides/setup.mdx';
   const source = '<Card title="CLI" href="/docs/cli/quickstart" />';
   const card = block(source);
-  assert.equal(
-    docsBlock(card, base)?.href,
-    'https://example.org/docs/cli/quickstart'
-  );
-  assert.equal(docsBlock(card)?.href, undefined);
+  // The host opens relative links, so cards keep them as written.
+  assert.equal(docsBlock(card, base)?.href, '/docs/cli/quickstart');
+  assert.equal(docsBlock(card)?.href, '/docs/cli/quickstart');
   assert.equal(serializeMarkdown(card).trim(), source);
   assert.equal(
     docsBlock(block('<Video src="./intro.mp4" />'), base)?.src,
@@ -178,7 +176,6 @@ test('cards and videos ignore unsafe destinations', () => {
     'javascript:alert(1)',
     '//attacker.invalid/x',
     'https://user:pass@example.org/',
-    '/relative',
     'data:text/html,Hello',
   ]) {
     assert.equal(
@@ -187,6 +184,7 @@ test('cards and videos ignore unsafe destinations', () => {
     );
     assert.equal(docsBlock(block('<Video src="' + bad + '" />')), undefined);
   }
+  assert.equal(docsBlock(block('<Video src="/relative" />')), undefined);
   assert.equal(
     docsBlock(block('<Card title="About" href={getHref()} />'))?.href,
     undefined

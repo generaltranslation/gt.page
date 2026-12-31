@@ -16,12 +16,14 @@ import type { PageDocument } from '../library/storage';
 
 export type LinkPrompt = Omit<OpenPrompt, 'kind' | 'proceed'> & {
   url: string;
+  busy?: boolean;
   proceed: () => void;
 };
 type Request = {
   link?: ReturnType<Integrations['resolve']>;
   from?: PageDocument;
   fallback?: () => void;
+  hash?: string;
 };
 type Step =
   | ({ kind: 'prompt' } & LinkPrompt)
@@ -40,7 +42,8 @@ export function useDocumentLinks(
   blocked: boolean,
   open: (id: string) => void,
   add: (doc: PageDocument) => void,
-  openedLive: () => void
+  openedLive: () => void,
+  showHeading: (doc: PageDocument, hash: string) => void
 ) {
   const navigate = useNavigate();
   // Read the original path before the router decodes filename characters.
@@ -63,6 +66,13 @@ export function useDocumentLinks(
         if (result.kind === 'resume') open(result.id);
         else if (result.kind === 'draft') add(result.doc);
         else openedLive();
+        const target =
+          result.kind === 'resume'
+            ? drafts.find((draft) => draft.id === result.id)
+            : result.kind === 'draft'
+              ? result.doc
+              : undefined;
+        if (target && request?.hash) showHeading(target, request.hash);
       }
       setRequest(undefined);
     }
@@ -81,26 +91,51 @@ export function useDocumentLinks(
     if (!request?.link || !ready || interrupted) return;
     const controller = new AbortController();
     const { signal } = controller;
-    async function run(action: () => Promise<OpenResult>) {
+    // A failed step stays in its dialog, so it can be retried there.
+    async function run(action: () => Promise<OpenResult>, from?: LinkPrompt) {
       try {
         const result = await action();
         if (signal.aborted) return;
         if (result.kind !== 'prompt' && result.kind !== 'authorize') {
+          setPrompt(undefined);
           finish(result);
           return;
         }
-        const proceed = () => {
-          if (signal.aborted) return;
-          setPrompt(undefined);
-          void run(() => result.proceed(signal));
+        if (result.kind === 'authorize') {
+          const proceed = () => {
+            if (signal.aborted) return;
+            setPrompt(undefined);
+            void run(() => result.proceed(signal));
+          };
+          setPrompt({
+            ...result,
+            provider: link.provider,
+            url: link.url,
+            proceed,
+          });
+          return;
+        }
+        const step: LinkPrompt = {
+          ...result,
+          url: link.url,
+          proceed() {
+            if (signal.aborted) return;
+            setPrompt(
+              result.covered
+                ? undefined
+                : { ...step, kind: 'prompt', busy: true, error: undefined }
+            );
+            void run(() => result.proceed(signal), step);
+          },
         };
-        setPrompt(
-          result.kind === 'authorize'
-            ? { ...result, provider: link.provider, url: link.url, proceed }
-            : { ...result, url: link.url, proceed }
-        );
+        setPrompt({ ...step, kind: 'prompt' });
       } catch (reason) {
         if (signal.aborted) return;
+        if (from) {
+          const message = userMessage(reason, workspaceErrors.link);
+          setPrompt({ ...from, kind: 'prompt', error: message });
+          return;
+        }
         setRequest(undefined);
         if (fallback) fallback();
         else setError(userMessage(reason, workspaceErrors.link));
@@ -140,9 +175,20 @@ export function useDocumentLinks(
     return true;
   }
 
+  // Open a relative link in its own document, leaving this one as it is.
+  function onOpenLink(href: string) {
+    if (blocked || !doc) return;
+    const link = integrations.follow(doc, href);
+    setError(link ? '' : integrationErrors.page);
+    setPrompt(undefined);
+    if (link)
+      setRequest({ link, from: doc, hash: URL.parse(href, link.url)?.hash });
+  }
+
   return {
     active,
     onPasteUrl,
+    onOpenLink: active ? onOpenLink : undefined,
     loading: request?.link?.loading,
     starting: !!request && !request.from,
     prompt,

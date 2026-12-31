@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, GitBranch, X } from 'lucide-react';
+import { GitBranch } from 'lucide-react';
 import { Modal } from '../editor/Surfaces';
 import { githubAuthErrors, githubCommitErrors } from '../library/errors';
 import { workspaceErrors } from './errors';
@@ -7,12 +7,16 @@ import { formatMessage, UserError, userMessage } from '../editor/locale';
 import { editor } from '../editor/messages.en-US';
 import { readMarkdownFile } from '../library/documents';
 import type { GitHubAccess } from '../library/githubAuth';
-import type { GitHubFile } from '../library/github';
+import { GitHubAccessError, type GitHubFile } from '../library/github';
 import type { Integrations } from '../library/integrations';
 import { reviewGitHubFile, type GitHubReview } from '../library/githubReview';
 import type { PageDocument } from '../library/storage';
 import { GitHubMark } from './BrandMarks';
-import { dialog, git, workspace } from './messages.en-US';
+import { ExternalLink } from './ExternalLink';
+import { git, workspace } from './messages.en-US';
+
+// Offer a token when the server doesn't say whether sign-in is available.
+const configureLimit = 5000;
 
 type Props = {
   doc: PageDocument;
@@ -23,27 +27,12 @@ type Props = {
   openLatest: (content: PageDocument['content'], text: string) => Promise<void>;
 };
 
-function Heading({
-  close,
-  busy,
-  title = workspace.commitGithub,
-}: {
-  close: () => void;
-  busy?: boolean;
-  title?: string;
-}) {
+function mark(label: string) {
   return (
-    <div className='row-between'>
-      <h2>{title}</h2>
-      <button
-        type='button'
-        disabled={busy}
-        onClick={close}
-        aria-label={dialog.close}
-      >
-        <X size={16} />
-      </button>
-    </div>
+    <>
+      <GitHubMark />
+      {label}
+    </>
   );
 }
 
@@ -60,17 +49,25 @@ export function GitHubConnect({
   opening?: string;
   onConnected: () => void;
 }) {
-  const title = opening ? git.open : workspace.commitGithub;
   const [configured, setConfigured] = useState<boolean>();
   const [manual, setManual] = useState(false);
   const [error, setError] = useState('');
+  const [rejected, setRejected] = useState(false);
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | undefined>(undefined);
   useEffect(() => {
+    if (manual) field.current?.focus();
+  }, [manual]);
+  useEffect(() => {
     const controller = new AbortController();
     void integration
-      .configured(controller.signal)
+      .configured(
+        AbortSignal.any([
+          controller.signal,
+          AbortSignal.timeout(configureLimit),
+        ])
+      )
       .then(setConfigured, () => setConfigured(false));
     return () => {
       controller.abort();
@@ -104,99 +101,88 @@ export function GitHubConnect({
       if (!signal.aborted) onConnected();
     } catch (e) {
       if (!signal.aborted) {
-        setError(userMessage(e, githubAuthErrors.failed));
+        const refused =
+          tokenMode && e instanceof GitHubAccessError && e.status === 401;
+        setRejected(refused);
+        setError(
+          refused
+            ? githubAuthErrors.token
+            : userMessage(e, githubAuthErrors.failed)
+        );
         setBusy(false);
       }
     }
   }
   return (
     <Modal
-      key={String(tokenMode) + String(configured)}
-      label={title}
+      title={opening ? git.connectOpen : git.connectCommit}
+      loading={configured === undefined}
+      command={mark(
+        busy
+          ? git.connecting
+          : tokenMode
+            ? opening
+              ? git.openFile
+              : git.review
+            : git.signIn
+      )}
+      labels={[git.signIn, git.connecting].map(mark)}
+      size='medium'
+      className='github-dialog'
+      error={error}
+      invalid={rejected}
+      disabled={busy || configured === undefined}
       onClose={close}
       onSubmit={() => void submit()}
     >
-      <div className='dialog-content github-dialog'>
-        <Heading close={close} title={title} />
-        {opening && (
-          <p>
-            {opening}{' '}
-            <a href={url} target='_blank' rel='noreferrer'>
-              {workspace.viewOriginal}
-            </a>
-          </p>
+      {opening && (
+        <>
+          <p>{opening}</p>
+          <ExternalLink href={url}>{workspace.viewGithub}</ExternalLink>
+        </>
+      )}
+      <p>
+        {formatMessage(
+          tokenMode
+            ? opening
+              ? git.readTokenHelp
+              : git.tokenHelp
+            : access === 'private'
+              ? git.privateAccess
+              : git.connectHelp,
+          { repo }
         )}
-        {tokenMode ? (
-          <>
-            <p>
-              <a href={tokenUrl} target='_blank' rel='noreferrer'>
-                {git.createToken}
-              </a>
-              .{' '}
-              {formatMessage(opening ? git.readTokenHelp : git.tokenHelp, {
-                repo,
-              })}
-            </p>
-            <label>
-              {git.token}
-              <input
-                type='password'
-                ref={field}
-                autoComplete='off'
-                spellCheck={false}
-                required
-                disabled={busy}
-              />
-            </label>
-          </>
-        ) : (
-          <p>
-            {formatMessage(
-              access === 'private' ? git.privateAccess : git.connectHelp,
-              { repo }
-            )}
-          </p>
-        )}
-        {opening && <p>{git.privateDraft}</p>}
-        {error && (
-          <p className='danger' role='alert'>
-            {error}
-          </p>
-        )}
-        <div className='dialog-actions'>
-          {opening && (
-            <button type='button' onClick={close}>
-              {editor.cancel}
-            </button>
-          )}
-          {configured && (
-            <button
-              type='button'
-              disabled={busy}
-              onClick={() => {
-                setManual(!manual);
-                setError('');
-              }}
-            >
-              {manual ? git.signIn : git.useToken}
-            </button>
-          )}
-          <button
-            type='submit'
-            className='dark-button'
-            disabled={busy || configured === undefined}
-          >
-            <GitHubMark />
-            {busy
-              ? git.connecting
-              : tokenMode
-                ? opening
-                  ? git.openFile
-                  : git.review
-                : git.signIn}
-          </button>
-        </div>
-      </div>
+        {opening && ' ' + git.privateDraft}
+      </p>
+      {tokenMode && (
+        <ExternalLink href={tokenUrl}>{git.createToken}</ExternalLink>
+      )}
+      {configured && (
+        <button
+          type='button'
+          className='link-button'
+          disabled={busy}
+          onClick={() => {
+            setManual(!manual);
+            setError('');
+          }}
+        >
+          {manual ? git.useSignIn : git.useToken}
+        </button>
+      )}
+      {tokenMode && (
+        <label>
+          {git.token}
+          <input
+            type='password'
+            ref={field}
+            autoComplete='off'
+            spellCheck={false}
+            required
+            disabled={busy}
+          />
+        </label>
+      )}
     </Modal>
   );
 }
@@ -208,6 +194,7 @@ export function CommitForm({
   name,
   login,
   busy,
+  checking,
   error,
   close,
   disconnect,
@@ -217,16 +204,17 @@ export function CommitForm({
   name: string;
   login: string;
   busy: boolean;
+  checking?: boolean;
   error: string;
   close: () => void;
   disconnect: () => void;
   submit: (message: string) => void;
 }) {
-  const [message, setMessage] = useState(() =>
-    formatMessage(git.update, { name })
-  );
+  const initial = formatMessage(git.update, { name });
+  const [message, setMessage] = useState(initial);
   const [checked, setChecked] = useState(false);
   const changes = review?.kind === 'changes';
+  // A failed commit keeps the review on screen while it is checked again.
   const command = error
     ? git.retry
     : changes
@@ -236,6 +224,7 @@ export function CommitForm({
         : git.done;
   const ready =
     !busy &&
+    !checking &&
     (!!error || !!review) &&
     (!changes ||
       !!error ||
@@ -245,89 +234,88 @@ export function CommitForm({
   }
   return (
     <Modal
-      key={error ? 'error' : review?.kind}
-      label={workspace.commitGithub}
-      onClose={() => {
-        if (!busy) close();
-      }}
+      key={review?.kind}
+      title={formatMessage(
+        review?.kind === 'current'
+          ? git.currentTitle
+          : review?.kind === 'conflict'
+            ? git.changedTitle
+            : git.commitTitle,
+        { name }
+      )}
+      command={busy && changes && !error ? git.submitting : command}
+      dismiss={review?.kind === 'current' && !error ? null : editor.cancel}
+      size={changes ? 'large' : 'medium'}
+      className='github-dialog'
+      error={error}
+      disabled={!ready}
+      dirty={changes && (message !== initial || checked)}
+      busy={busy}
+      onClose={close}
       onSubmit={confirm}
     >
-      <div className='dialog-content github-dialog'>
-        <Heading close={close} busy={busy} />
-        <div className='github-account'>
-          {formatMessage(git.account, { login })}
-          <button type='button' disabled={busy} onClick={disconnect}>
-            {git.disconnect}
-          </button>
-        </div>
-        {review && (
-          <div className='github-target'>
-            <strong>{review.target.repo}</strong>
-            <span>
-              <GitBranch size={14} />
-              {review.target.branch}
-            </span>
-            <div>{review.target.path}</div>
-          </div>
-        )}
-        {error ? (
-          <p className='danger' role='alert'>
-            {error}
-          </p>
-        ) : !review ? (
-          <output>{git.checking}</output>
-        ) : changes ? (
-          <>
-            <pre className='github-diff' aria-label={git.diff}>
-              {review.lines.map(({ kind, text }, index) => (
-                <span key={index} data-line={kind}>
-                  {prefix[kind]}
-                  {text}
-                </span>
-              ))}
-            </pre>
-            <details>
-              <summary>{git.fullText}</summary>
-              <pre>{review.text}</pre>
-            </details>
-            <label>
-              {git.message}
-              <input
-                required
-                disabled={busy}
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-              />
-            </label>
-            {review.unverified && (
-              <label className='github-confirm'>
-                <input
-                  type='checkbox'
-                  required
-                  checked={checked}
-                  disabled={busy}
-                  onChange={(e) => setChecked(e.target.checked)}
-                />
-                {git.previous}
-              </label>
-            )}
-          </>
-        ) : (
-          <p>{review.kind === 'current' ? git.noChanges : git.changed}</p>
-        )}
-        <div className='dialog-actions'>
-          {review?.kind !== 'current' && (
-            <button type='button' disabled={busy} onClick={close}>
-              {editor.cancel}
-            </button>
+      {review && !changes && (
+        <p>
+          {formatMessage(
+            review.kind === 'current' ? git.noChanges : git.changed,
+            { name }
           )}
-          {(review || error) && (
-            <button type='submit' className='dark-button' disabled={!ready}>
-              {busy && changes ? git.submitting : command}
-            </button>
-          )}
-        </div>
+        </p>
+      )}
+      <div className='github-account'>
+        {formatMessage(git.account, { login })}
+        <button type='button' disabled={busy} onClick={disconnect}>
+          {git.disconnect}
+        </button>
       </div>
+      {review && (
+        <div className='github-target'>
+          <strong>{review.target.repo}</strong>
+          <span>
+            <GitBranch size={14} />
+            {review.target.branch}
+          </span>
+          <div>{review.target.path}</div>
+        </div>
+      )}
+      {changes && (
+        <>
+          <pre className='github-diff' aria-label={git.diff}>
+            {review.lines.map(({ kind, text }, index) => (
+              <span key={index} data-line={kind}>
+                {prefix[kind]}
+                {text}
+              </span>
+            ))}
+          </pre>
+          <details>
+            <summary>{git.fullText}</summary>
+            <pre>{review.text}</pre>
+          </details>
+          <label>
+            {git.message}
+            <input
+              autoComplete='off'
+              required
+              disabled={busy || !!error}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+            />
+          </label>
+          {review.unverified && (
+            <label className='github-confirm'>
+              <input
+                type='checkbox'
+                required
+                checked={checked}
+                disabled={busy || !!error}
+                onChange={(e) => setChecked(e.target.checked)}
+              />
+              {git.previous}
+            </label>
+          )}
+        </>
+      )}
     </Modal>
   );
 }
@@ -338,6 +326,7 @@ export function GitHubDialog(props: Props) {
   const [review, setReview] = useState<GitHubReview>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [attempt, retry] = useState(0);
   const [link, setLink] = useState('');
   useEffect(() => {
@@ -353,11 +342,15 @@ export function GitHubDialog(props: Props) {
       )
       .then(
         (next) => {
-          if (!signal.aborted) setReview(next);
+          if (signal.aborted) return;
+          setReview(next);
+          setError('');
+          setChecking(false);
         },
         (e: unknown) => {
-          if (!signal.aborted)
-            setError(userMessage(e, githubCommitErrors.unavailable));
+          if (signal.aborted) return;
+          setError(userMessage(e, githubCommitErrors.unavailable));
+          setChecking(false);
         }
       );
     return () => controller.abort();
@@ -365,11 +358,13 @@ export function GitHubDialog(props: Props) {
   function clear() {
     setReview(undefined);
     setError('');
+    setChecking(true);
   }
   async function submit(message: string) {
     if (busy || !login) return;
     if (error) {
-      clear();
+      // Leave the last result in place until there is a new one.
+      setChecking(true);
       retry(attempt + 1);
       return;
     }
@@ -422,26 +417,38 @@ export function GitHubDialog(props: Props) {
     );
   if (link)
     return (
-      <Modal label={git.success} onClose={close} onSubmit={close}>
-        <div className='dialog-content github-dialog'>
-          <div className='row-between'>
-            <h2>
-              <Check size={18} /> {git.success}
-            </h2>
-          </div>
-          <div className='dialog-actions'>
-            <a href={link} target='_blank' rel='noreferrer'>
-              {git.viewCommit}
-            </a>
-            <button type='submit' className='dark-button'>
-              {git.done}
-            </button>
-          </div>
-        </div>
+      <Modal
+        title={git.success}
+        command={git.done}
+        dismiss={null}
+        onClose={close}
+        onSubmit={close}
+      >
+        {review && (
+          <p>
+            {formatMessage(git.committed, {
+              name: file.name,
+              branch: review.target.branch,
+              repo: review.target.repo,
+            })}
+          </p>
+        )}
+        <ExternalLink href={link}>{git.viewCommit}</ExternalLink>
       </Modal>
+    );
+  // Open at the size of the result. Until then, a notice says what is happening.
+  if (!review && !error)
+    return (
+      <output className='warning'>
+        {git.checking}{' '}
+        <button type='button' onClick={close}>
+          {editor.cancel}
+        </button>
+      </output>
     );
   return (
     <CommitForm
+      checking={checking}
       review={review}
       login={login}
       name={file.name}

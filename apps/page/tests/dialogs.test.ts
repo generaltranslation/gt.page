@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { globSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -41,6 +42,106 @@ test('each dialog has an enabled default submit button for Enter', async () => {
     assert.ok(primary, mode + ' needs a primary button with type="submit"');
     assert.doesNotMatch(primary, /\bdisabled\b/, mode);
     assert.equal(primary.replace(/<[^>]+>/g, '').trim(), commands[mode], mode);
+    // The visible dismissal comes just before the command, with no close icon.
+    assert.match(
+      html,
+      />(?:Cancel|Close)<\/button><button type="submit"/,
+      mode
+    );
+    assert.doesNotMatch(html, /aria-label="Close"/, mode);
+    // An action that is hard to undo is announced as an alert and starts on Cancel.
+    assert.equal(html.includes('role="alertdialog"'), mode === 'delete', mode);
+    assert.equal(html.includes('data-destructive'), mode === 'delete', mode);
+  }
+});
+
+test('the shared frame guards unsaved input and work in progress', async () => {
+  const {
+    module: { Modal },
+  } = await runnerImport<typeof import('../src/editor/Surfaces.tsx')>(
+    './src/editor/Surfaces.tsx',
+    { configFile: false }
+  );
+  const props = {
+    title: 'Edit',
+    command: 'Apply',
+    onClose() {},
+    onSubmit() {},
+  };
+  const html = (overrides = {}) =>
+    renderToStaticMarkup(createElement(Modal, { ...props, ...overrides }));
+  assert.match(html(), /closedby="any"/);
+  assert.match(html({ dirty: true }), /closedby="none"/);
+  const busy = html({ busy: true });
+  assert.match(busy, /closedby="none"/);
+  assert.equal(busy.match(/<button[^>]*disabled/g)?.length, 2);
+  // An error follows the content it explains, so only the buttons move for it.
+  assert.match(
+    html({ error: 'Failed', children: 'Body' }),
+    />Body<\/div><p [^>]*role="alert">Failed<\/p><div class="dialog-actions">/
+  );
+});
+
+test('only the shared frame defines dialog markup and styles', () => {
+  for (const file of globSync('src/**/*.{tsx,css}')) {
+    const path = file.replaceAll('\\', '/');
+    if (/^src\/editor\/(?:Surfaces\.tsx|surfaces\.css)$/.test(path)) continue;
+    const source = readFileSync(file, 'utf8');
+    assert.doesNotMatch(
+      source,
+      path.endsWith('.css')
+        ? /(?:^|[\s,}])dialog(?=[\s:[.{,])[^;]*\{|\.dialog-(?:frame|body|actions|error)\b/m
+        : /<dialog\b|\bdialog-(?:frame|body|actions|error)\b/,
+      path + ' Use Modal from editor/Surfaces.tsx'
+    );
+  }
+});
+
+test('long lists of choices can be searched', async () => {
+  const {
+    module: { ChoiceList, searchChoices },
+  } = await runnerImport<typeof import('../src/editor/Surfaces.tsx')>(
+    './src/editor/Surfaces.tsx',
+    { configFile: false }
+  );
+  const options = [
+    { value: 'a', label: 'Old Work' },
+    { value: 'b', label: 'Work' },
+    { value: 'c', label: 'Été', context: 'Work' },
+    { value: 'd', label: 'Winter', context: 'Travel / Routes' },
+  ];
+  const find = (query: string) =>
+    searchChoices(options, query).map(({ value }) => value);
+  assert.deepEqual(find(' '), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(find('work'), ['b', 'a']);
+  assert.deepEqual(find('ete'), ['c']);
+  assert.deepEqual(find('travel win'), ['d']);
+  assert.deepEqual(find('travel'), []);
+  const html = (count: number) =>
+    renderToStaticMarkup(
+      createElement(ChoiceList, {
+        label: 'Folder',
+        value: '0',
+        options: Array.from({ length: count }, (_, i) => ({
+          value: String(i),
+          label: 'Folder ' + i,
+        })),
+        onChange() {},
+      })
+    );
+  assert.doesNotMatch(html(10), /searchbox/);
+  assert.match(html(11), /role="searchbox"/);
+});
+
+test('dialogs list their choices instead of opening another pop-up', () => {
+  for (const file of globSync('src/**/*.tsx')) {
+    const source = readFileSync(file, 'utf8');
+    for (const [dialog] of source.matchAll(/<Modal\b[\s\S]*?<\/Modal>/g))
+      assert.doesNotMatch(
+        dialog,
+        /<(?:Picker|Dropdown|ContextMenu|select)\b/,
+        file + ' Use ChoiceList from editor/Surfaces.tsx'
+      );
   }
 });
 
@@ -75,11 +176,14 @@ test('folder actions have Enter commands and exclude invalid destinations', asyn
   );
   const folders = [
     { path: 'Notes', files: [doc.id] },
+    // Sorting by path puts this between a folder and its contents.
+    { path: 'Notes 2', files: [] },
     { path: 'Notes/Ideas', files: [] },
     { path: 'Other', files: [] },
   ];
   for (const [action, command] of [
     [{ mode: 'new', path: '' }, 'Create'],
+    [{ mode: 'new', path: 'Notes/Ideas' }, 'Create'],
     [{ mode: 'rename', path: 'Notes' }, 'Rename'],
     [{ mode: 'move', path: 'Notes' }, 'Move'],
     [
@@ -101,10 +205,29 @@ test('folder actions have Enter commands and exclude invalid destinations', asyn
       html.match(/<button type="submit"[^>]*>(.*?)<\/button>/)?.[1],
       command
     );
+    // A folder made inside another names where it will go.
+    if (action.mode === 'new')
+      assert.match(
+        html,
+        action.path ? />New folder in “Ideas”<\/h2>/ : />New folder<\/h2>/
+      );
     if (action.mode === 'move') {
       assert.match(html, /aria-label="Destination folder"/);
-      assert.match(html, /<option value="Other">/);
-      assert.equal(html.includes('value="Notes/Ideas"'), 'file' in action);
+      assert.match(html, /<h2[^>]*>Move “[^<]+” to<\/h2>/);
+      const rows = [...html.matchAll(/<label[^>]*>.*?<\/label>/g)].map(
+        ([row]) => row
+      );
+      assert.deepEqual(
+        rows.map((row) => row.match(/<span>(.*?)<\/span>/)?.[1]),
+        'file' in action
+          ? ['Documents', 'Notes', 'Ideas', 'Notes 2', 'Other']
+          : ['Documents', 'Notes 2', 'Other']
+      );
+      // It starts on the current folder, where moving would do nothing.
+      const checked = rows.filter((row) => row.includes('checked=""'));
+      assert.equal(checked.length, 1);
+      assert.match(checked[0]!, />Current</);
+      assert.match(html, /<button type="submit"[^>]*disabled=""/);
     } else {
       assert.match(html, /aria-label="Folder name"/);
     }
@@ -177,6 +300,9 @@ test('document links put the requested access step on Enter and keep Cancel sepa
       title: 'Open Google Doc',
       message: 'Open this document.',
       label,
+      pending: 'Connecting…',
+      view: 'View in Google Docs',
+      error: 'It failed.',
       url: 'https://docs.google.com/document/d/abc/edit?tab=t.0',
       proceed() {},
     };
@@ -188,10 +314,17 @@ test('document links put the requested access step on Enter and keep Cancel sepa
     );
     assert.match(html, /<dialog\b[^>]*><form\b/);
     assert.match(html, /<button type="button"[^>]*>Cancel<\/button>/);
+    const command = html.match(
+      /<button type="submit"[^>]*>(.*?)<\/button>/
+    )?.[1];
+    const visible = command?.replace(/<span aria-hidden.*?<\/span>/g, '');
+    assert.equal(visible?.replace(/<[^>]+>/g, ''), label);
     assert.equal(
-      html.match(/<button type="submit"[^>]*>(.*?)<\/button>/)?.[1],
-      label
+      /<\/svg>Choose in Google Drive/.test(visible!),
+      label.includes('Drive')
     );
+    // A failure is an error beside the instructions, not a replacement.
+    assert.match(html, /Open this document\..*role="alert">It failed\./);
     assert.ok(html.includes('href="' + prompt.url + '"'));
   }
 });
@@ -215,13 +348,15 @@ test('private GitHub access explains scope and local retention before sign-in', 
     })
   );
   assert.match(html, /<dialog\b[^>]*><form\b/);
+  assert.match(html, /<h2[^>]*>Connect GitHub to open this file</);
+  assert.match(html, /class="external-link"[^>]*>View on GitHub</);
   assert.match(html, /public and private repositories/);
   assert.match(html, /acme\/notes/);
   assert.match(html, /local copy/);
   assert.match(html, /<button type="button"[^>]*>Cancel<\/button>/);
   assert.match(
     html,
-    /<button type="submit"[^>]*>.*Sign in with GitHub<\/button>/s
+    /<button type="submit"[^>]*><span class="stable-label"><span>.*?Sign in with GitHub<\/span>/s
   );
   assert.doesNotMatch(html, /Commit changes/);
 });
@@ -247,9 +382,22 @@ test('JSX source has a primary insert or apply command and escapes raw tags', as
     );
     assert.match(html, /<dialog\b[^>]*><form\b/);
     assert.match(html, /<textarea[^>]*>&lt;Note&gt;/);
+    const command = html.match(
+      /<button type="submit"[^>]*>(.*?)<\/button>/
+    )?.[1];
     assert.equal(
-      html.match(/<button type="submit"[^>]*>(.*?)<\/button>/)?.[1],
+      command
+        ?.replace(/<span aria-hidden="true">.*?<\/span>/g, '')
+        .replace(/<[^>]+>/g, ''),
       target ? 'Apply changes' : 'Insert JSX'
     );
+    assert.match(
+      html,
+      target ? /<h2[^>]*>Edit “Note” source</ : /<h2[^>]*>Insert JSX</
+    );
+    // An unchanged source has nothing to apply. The sample can be inserted.
+    assert.equal(/<button type="submit"[^>]* disabled=""/.test(html), !!target);
+    // The button already fits the labels it can change to.
+    assert.match(command!, /aria-hidden="true">Apply changes</);
   }
 });

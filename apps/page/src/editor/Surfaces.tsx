@@ -5,57 +5,236 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
+import { editor } from './messages.en-US.ts';
 
 export function focusInput(input: HTMLInputElement | null) {
   input?.focus();
 }
 
 type ModalProps = {
-  label: string;
-  children: ReactNode;
+  title: string;
+  command: ReactNode;
+  children?: ReactNode;
+  className?: string;
+  size?: 'small' | 'medium' | 'large';
+  error?: string;
+  // The error is about the dialog's field. Marks it, links the message to it
+  // and returns focus to it.
+  invalid?: boolean;
+  // The result of a command that keeps the dialog open. Pass '' until there is
+  // one, so screen readers announce the change.
+  status?: string;
+  // Null leaves the command as the only way to acknowledge the message.
+  dismiss?: string | null;
+  destructive?: boolean;
+  disabled?: boolean;
+  // Every label the command can change to while the dialog is open. The button
+  // fits the longest, so Cancel stays in place.
+  labels?: readonly ReactNode[];
+  // Open once the content is ready, instead of resizing when it arrives.
+  loading?: boolean;
+  // Unsaved input needs confirmation before it is thrown away.
+  dirty?: boolean;
+  // An operation in progress must report its result before the dialog closes.
+  busy?: boolean;
+  prepare?: () => void;
   onClose: () => void;
-  onSubmit: (value: string | null) => void;
+  onSubmit: () => void;
 };
 
 const submitButton = 'button[type="submit"]:enabled';
+const dismissButton = 'button[data-dismiss]:enabled';
+const dialogField = ':is(input:not([type="hidden"]), textarea, select):enabled';
 
-export function Modal({ label, children, onClose, onSubmit }: ModalProps) {
+// A centered dialog grows both ways. Fix its top on open, so any later change
+// only extends it downward.
+function place(dialog: HTMLDialogElement) {
+  dialog.style.removeProperty('--dialog-top');
+  const top = Math.max(16, (window.innerHeight - dialog.offsetHeight) / 2);
+  dialog.style.setProperty('--dialog-top', top + 'px');
+}
+
+// Fits the longest option, so changing the label never moves its neighbors.
+export function Label({
+  options,
+  children,
+}: {
+  options: readonly ReactNode[];
+  children: ReactNode;
+}) {
+  return (
+    <span className='stable-label'>
+      <span>{children}</span>
+      {options.map((option, index) => (
+        <span key={index} aria-hidden='true'>
+          {option}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+// Every dialog shares this frame. Callers supply content and behavior, never
+// their own heading, error or action row.
+export function Modal({
+  title,
+  command,
+  children,
+  className,
+  size = 'small',
+  error,
+  invalid,
+  status,
+  dismiss = editor.cancel,
+  destructive,
+  disabled,
+  labels,
+  loading,
+  dirty,
+  busy,
+  prepare,
+  onClose,
+  onSubmit,
+}: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [asking, setAsking] = useState(false);
+  const id = useId();
   useLayoutEffect(() => {
+    if (loading) return;
     const dialog = ref.current!;
-    // Let showModal focus the command directly, skipping Close and Cancel.
+    // Let showModal focus the command directly. An action that is hard to undo
+    // starts on Cancel, so a stray Enter can never confirm it.
     const target = dialog.querySelector<HTMLInputElement | HTMLButtonElement>(
-      'input:not([type="hidden"]):enabled, ' + submitButton
+      dialog.hasAttribute('data-destructive')
+        ? dismissButton
+        : 'input:not([type="hidden"]):enabled, textarea:enabled, ' +
+            submitButton
     );
-    if (target) target.autofocus = true;
+    // Arrow keys move from the current choice, so start there. Touch does too,
+    // since a search field would open the keyboard over the list.
+    const choice = dialog.querySelector<HTMLInputElement>(
+      '[type="radio"]:checked'
+    );
+    const initial =
+      choice &&
+      (target?.type === 'radio' || matchMedia('(pointer: coarse)').matches)
+        ? choice
+        : target;
+    if (initial) initial.autofocus = true;
     dialog.showModal();
+    place(dialog);
     if (target instanceof HTMLInputElement) target.select();
     // Restore focus to the opener even when React unmounts us after submit.
     return () => dialog.close();
+  }, [loading]);
+  useLayoutEffect(() => {
+    if (!asking) return;
+    const dialog = ref.current!;
+    dialog.querySelector<HTMLButtonElement>(dismissButton)?.focus();
+    return () => dialog.querySelector<HTMLElement>(dialogField)?.focus();
+  }, [asking]);
+  const locked = disabled || busy;
+  useLayoutEffect(() => {
+    // Disabling a focused command drops its focus. Return it for the next try.
+    const dialog = ref.current!;
+    if (!locked && dialog.open && !dialog.contains(document.activeElement))
+      dialog.querySelector<HTMLButtonElement>(submitButton)?.focus();
+  }, [locked]);
+  useLayoutEffect(() => {
+    if (!error || !invalid) return;
+    const field = ref.current!.querySelector<HTMLElement>(dialogField);
+    if (!field) return;
+    field.setAttribute('aria-invalid', 'true');
+    field.setAttribute('aria-describedby', id + '-error');
+    field.focus();
+    return () => {
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+    };
+  }, [error, id, invalid]);
+  useEffect(() => {
+    function release() {
+      const dialog = ref.current!;
+      if (!dialog.open) return;
+      dialog
+        .querySelector<HTMLElement>('.dialog-body')
+        ?.style.removeProperty('max-height');
+      dialog
+        .querySelector<HTMLElement>(submitButton)
+        ?.style.removeProperty('min-width');
+      dialog.removeAttribute('data-held');
+      place(dialog);
+    }
+    window.addEventListener('resize', release);
+    return () => window.removeEventListener('resize', release);
   }, []);
+
+  // Keep everything in place while a command reports its result. A message
+  // extends the dialog, new rows scroll inside the body, and a shorter label
+  // doesn't move Cancel.
+  function hold() {
+    const dialog = ref.current!;
+    const body = dialog.querySelector<HTMLElement>('.dialog-body');
+    const limit = parseFloat(getComputedStyle(dialog).maxHeight);
+    const full = dialog.getBoundingClientRect().height > limit - 1;
+    if (body && (full || status !== undefined))
+      body.style.maxHeight = body.getBoundingClientRect().height + 'px';
+    const button = dialog.querySelector<HTMLElement>(submitButton);
+    if (button)
+      button.style.minWidth = button.getBoundingClientRect().width + 'px';
+    dialog.toggleAttribute('data-held', true);
+  }
+
+  function close() {
+    if (busy) return;
+    if (dirty) {
+      hold();
+      setAsking(true);
+    } else onClose();
+  }
+
   return (
     <dialog
       ref={ref}
-      aria-label={label}
-      closedby='any'
+      role={destructive ? 'alertdialog' : undefined}
+      aria-labelledby={id + '-title'}
+      aria-describedby={destructive ? id + '-body' : undefined}
+      data-size={size}
+      data-destructive={destructive ? '' : undefined}
+      // Browsers can ignore a cancelled Escape when it is pressed repeatedly.
+      closedby={busy || dirty ? 'none' : 'any'}
       onCancel={(e) => {
+        // A file input inside the dialog also fires a bubbling cancel event.
+        if (e.target !== e.currentTarget) return;
         // Clear the mode on Escape before the deferred native close event.
         e.preventDefault();
-        onClose();
+        close();
       }}
       onClose={(e) => {
-        if (!e.currentTarget.open) onClose();
+        const dialog = e.currentTarget;
+        if (e.target !== dialog || dialog.open) return;
+        // Browsers without closedby can still force a guarded dialog shut.
+        if (busy || dirty) dialog.showModal();
+        close();
       }}
       onKeyDown={(e) => {
-        if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Escape' && (busy || dirty)) {
+          e.preventDefault();
+          if (asking) setAsking(false);
+          else close();
+          return;
+        }
+        if (e.key !== 'Enter') return;
         // Holding Enter on the opener must never confirm the next command.
         if (e.repeat) e.preventDefault();
         // Clicking non-interactive content leaves focus on the dialog itself.
-        else if (e.target === e.currentTarget) {
+        else if (e.target === e.currentTarget && !destructive) {
           e.preventDefault();
           e.currentTarget
             .querySelector<HTMLButtonElement>(submitButton)
@@ -64,14 +243,227 @@ export function Modal({ label, children, onClose, onSubmit }: ModalProps) {
       }}
     >
       <form
+        className='dialog-frame'
         onSubmit={(e) => {
           e.preventDefault();
-          onSubmit(e.submitter?.getAttribute('value') ?? null);
+          if (asking || busy) return;
+          hold();
+          onSubmit();
         }}
       >
-        {children}
+        <h2 id={id + '-title'}>{title}</h2>
+        {children && (
+          <div
+            id={id + '-body'}
+            className={className ? 'dialog-body ' + className : 'dialog-body'}
+          >
+            {children}
+          </div>
+        )}
+        {/* Next to the content it explains. Only the buttons move down for it. */}
+        {error && (
+          <p id={id + '-error'} className='dialog-error' role='alert'>
+            {error}
+          </p>
+        )}
+        {asking ? (
+          <div className='dialog-actions'>
+            <p id={id + '-discard'}>{editor.discardChanges}</p>
+            <button
+              type='button'
+              data-dismiss=''
+              aria-describedby={id + '-discard'}
+              onClick={() => setAsking(false)}
+            >
+              {editor.keepEditing}
+            </button>
+            <button type='button' className='destroy' onClick={onClose}>
+              {editor.discard}
+            </button>
+          </div>
+        ) : (
+          <div className='dialog-actions'>
+            {status !== undefined && <output>{status}</output>}
+            {dismiss !== null && (
+              <button
+                type='button'
+                data-dismiss=''
+                disabled={busy}
+                onClick={close}
+              >
+                {dismiss}
+              </button>
+            )}
+            <button
+              type='submit'
+              className={destructive ? 'destroy' : 'dark-button'}
+              disabled={disabled || busy}
+              onPointerEnter={prepare}
+              onFocus={prepare}
+            >
+              {labels ? <Label options={labels}>{command}</Label> : command}
+            </button>
+          </div>
+        )}
       </form>
     </dialog>
+  );
+}
+
+type Choice = {
+  value: string;
+  label: string;
+  icon?: ReactNode;
+  note?: string;
+  level?: number;
+  // Where the choice sits. Search results show it in place of the indent.
+  context?: string;
+};
+
+const fold = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+// Every word must match, and at least one must be in the choice's own name.
+// Names that start with the query come first.
+export function searchChoices<T extends Choice>(
+  options: readonly T[],
+  query: string
+): readonly T[] {
+  const text = fold(query).trim();
+  if (!text) return options;
+  const words = text.split(/\s+/);
+  const starts = (option: T) => fold(option.label).startsWith(text);
+  return options
+    .filter(({ label, context = '' }) => {
+      const name = fold(label);
+      const place = fold(context);
+      return (
+        words.some((word) => name.includes(word)) &&
+        words.every((word) => name.includes(word) || place.includes(word))
+      );
+    })
+    .toSorted((a, b) => Number(starts(b)) - Number(starts(a)));
+}
+
+const searchLimit = 10;
+
+// Choices listed in full, for a dialog. A picker there would open a second
+// pop-up over the first. A long list gets a search field and scrolls below it.
+export function ChoiceList({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: readonly Choice[];
+  onChange: (value: string) => void;
+}) {
+  const name = useId();
+  const search = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLFieldSetElement>(null);
+  const [initial] = useState(value);
+  const [query, setQuery] = useState('');
+  const searchable = options.length > searchLimit;
+  const results = searchChoices(options, query);
+  const searching = !!query.trim();
+  const chosen = results.find((option) => option.value === value);
+
+  // Runs after the dialog opens, when the rows have a layout.
+  useEffect(() => {
+    list.current
+      ?.querySelector('label:has(:checked)')
+      ?.scrollIntoView({ block: 'center' });
+  }, [query]);
+
+  // Typing in the list moves the text to the search field.
+  function continueSearch(e: KeyboardEvent) {
+    if (
+      e.key.length === 1 &&
+      e.key !== ' ' &&
+      !(e.metaKey || e.ctrlKey || e.altKey)
+    )
+      search.current?.focus();
+  }
+
+  // Select the best match, so Enter never acts on a row the search has hidden.
+  function find(text: string) {
+    setQuery(text);
+    const match =
+      text.trim() &&
+      searchChoices(options, text).find((option) => option.value !== initial);
+    onChange(match ? match.value : initial);
+  }
+
+  return (
+    <>
+      {searchable && (
+        <input
+          ref={search}
+          role='searchbox'
+          aria-label={editor.search}
+          placeholder={editor.search}
+          autoComplete='off'
+          value={query}
+          onChange={(e) => find(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowDown' || e.nativeEvent.isComposing) return;
+            const row =
+              list.current?.querySelector<HTMLInputElement>(':checked') ??
+              list.current?.querySelector('input');
+            if (!row) return;
+            e.preventDefault();
+            row.focus();
+          }}
+        />
+      )}
+      <fieldset
+        ref={list}
+        className='choices'
+        aria-label={label}
+        data-searchable={searchable || undefined}
+        style={{ '--rows': options.length } as CSSProperties}
+      >
+        {searchable && (
+          <output data-empty={!results.length || undefined}>
+            {!results.length
+              ? editor.noMatches
+              : searching &&
+                chosen &&
+                [chosen.label, chosen.context].filter(Boolean).join(', ')}
+          </output>
+        )}
+        {results.map((option) => (
+          <label
+            key={option.value}
+            style={
+              {
+                '--level': searching ? 0 : (option.level ?? 0),
+              } as CSSProperties
+            }
+          >
+            <input
+              type='radio'
+              name={name}
+              value={option.value}
+              checked={option.value === value}
+              onChange={() => onChange(option.value)}
+              onKeyDown={continueSearch}
+            />
+            {option.icon}
+            <span>
+              {option.label}
+              {searching && option.context && (
+                <small title={option.context}>{option.context}</small>
+              )}
+            </span>
+            {option.note && <small>{option.note}</small>}
+            <Check size={14} aria-hidden='true' />
+          </label>
+        ))}
+      </fieldset>
+    </>
   );
 }
 

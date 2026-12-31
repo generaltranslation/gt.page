@@ -21,7 +21,7 @@ test('the quickstart link finds .md and both addresses resume the edited draft',
       })
   );
   const path = '/' + site.replace('://', ':/');
-  const origin = 'http://localhost:3010';
+  const origin = 'http://localhost:9463';
   for (const input of [
     sourceUrl(path, '?safe=1')!,
     site.replace('://', ':/'),

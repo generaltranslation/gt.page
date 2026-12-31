@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import { listPosition, trackDrag } from './listDrag';
+import { trackDrag } from '../editor/drag';
+import { listPosition } from './listDrag';
 
 type Destination = { path: string; index?: number };
 type Preview = { from: number; to?: number };
@@ -75,10 +76,10 @@ export function useDocumentDrag(
     cancel.current = trackDrag<Destination>(row, event.nativeEvent, {
       area,
       viewport,
-      preview(point) {
+      preview(point, inside) {
         clear();
-        const target = point && dropTarget(area, point.x, point.y);
-        if (!point || !target) {
+        const target = inside && dropTarget(area, point.x, point.y);
+        if (!target) {
           setPreview(undefined);
           return;
         }

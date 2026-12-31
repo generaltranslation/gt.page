@@ -11,7 +11,9 @@ import {
   Play,
 } from 'lucide-react';
 import { editorErrors } from './errors.ts';
-import { canOpenLink } from './links.ts';
+import type { EditorView } from 'prosemirror-view';
+import { canOpenLink, type OpenFile } from './links.ts';
+import { OpenLink } from './OpenLink.tsx';
 import { formatMessage } from './locale.ts';
 import { docsBlock } from './mdxDocs.ts';
 import { mdx } from './messages.en-US.ts';
@@ -68,11 +70,15 @@ function Video({ src }: { src: string }) {
 }
 
 function Header({
+  view,
+  onOpenLink,
   block,
   open,
   toggle,
   description,
 }: {
+  view: EditorView;
+  onOpenLink?: OpenFile;
   block: Block;
   open: boolean;
   toggle: () => void;
@@ -103,16 +109,15 @@ function Header({
       const { href } = block;
       return (
         <div className='jsx-tile'>
-          {href && canOpenLink(href) ? (
-            <a
+          {href ? (
+            <OpenLink
               href={href}
-              title={href}
-              target='_blank'
-              rel='noopener noreferrer'
-              draggable={false}
+              view={view}
+              onOpenLink={onOpenLink}
+              fallback={<strong>{label}</strong>}
             >
               {label} <ArrowUpRight size={14} aria-hidden='true' />
-            </a>
+            </OpenLink>
           ) : (
             <strong>{label}</strong>
           )}
@@ -128,6 +133,8 @@ function Header({
 }
 
 type Props = {
+  view: EditorView;
+  onOpenLink?: OpenFile;
   block: Block;
   dom: HTMLElement;
   editing?: 'label' | 'description';
@@ -137,6 +144,8 @@ type Props = {
 };
 
 export function DocControls({
+  view,
+  onOpenLink,
   block,
   dom,
   editing,
@@ -202,6 +211,8 @@ export function DocControls({
         field
       ) : (
         <Header
+          view={view}
+          onOpenLink={onOpenLink}
           block={block}
           open={open}
           toggle={() => setOpen(!open)}

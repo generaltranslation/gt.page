@@ -6,7 +6,7 @@ import {
   toolInstructions,
 } from '../src/remix/toolDefinitions.ts';
 
-const url = 'http://127.0.0.1:3010/mcp';
+const url = 'http://127.0.0.1:9463/mcp';
 const headers = {
   accept: 'application/json, text/event-stream',
   'content-type': 'application/json; charset=UTF-8',

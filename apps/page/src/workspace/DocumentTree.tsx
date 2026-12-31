@@ -19,9 +19,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import { formatMessage, locale } from '../editor/locale';
+import { editor } from '../editor/messages.en-US';
 import { Dropdown } from '../editor/Surfaces';
 import { documentName } from '../library/documentName';
-import { makeDocument } from '../library/documents';
+import { documentFormat, makeDocument } from '../library/documents';
 import {
   folderName,
   moveToFolder,
@@ -187,8 +188,8 @@ export const DocumentTree = memo(
             doc === next ||
             (doc.id === next.id &&
               doc.githubUrl === next.githubUrl &&
-              doc.importFormat === next.importFormat &&
-              doc.content.attrs?.format === next.content.attrs?.format &&
+              documentFormat(doc, doc.githubUrl) ===
+                documentFormat(next, next.githubUrl) &&
               documentName(doc) === documentName(next))
           );
         })))
@@ -209,13 +210,14 @@ function Tree({
   const focus = useRef<{ path: string; id?: string } | null>(null);
   const [action, setAction] = useState<FolderAction>();
   const [closed, setClosed] = useState<string[]>([]);
-  const [current, setCurrent] = useState(active);
   const sorted = folders.toSorted((a, b) =>
     a.path.localeCompare(b.path, locale, { numeric: true })
   );
   const paths = new Map<string, string>();
   for (const { path, files } of sorted)
     for (const id of files) paths.set(id, path);
+  const home = paths.get(active) ?? '';
+  const [current, setCurrent] = useState({ active, home });
   const groups = groupByFolder(docs, (doc) => paths.get(doc.id) ?? '');
   const children = groupByFolder(sorted, (folder) => parentFolder(folder.path));
 
@@ -226,9 +228,9 @@ function Tree({
       )
     );
   }
-  if (active !== current) {
-    setCurrent(active);
-    reveal(paths.get(active) ?? '');
+  if (active !== current.active || home !== current.home) {
+    setCurrent({ active, home });
+    reveal(home);
   }
 
   useLayoutEffect(() => {
@@ -315,9 +317,10 @@ function Tree({
                   onClick={() => setAction({ mode: 'move', path })}
                 >
                   <FolderInput />
-                  {t.moveTo}
+                  {t.move}
                 </button>
               )}
+              <hr />
               <button
                 type='button'
                 className='danger'
@@ -331,7 +334,8 @@ function Tree({
                 }
               >
                 <Trash2 />
-                {t.delete}
+                {editor.delete}
+                {!empty && <small>{t.full}</small>}
               </button>
             </Dropdown>
           )}

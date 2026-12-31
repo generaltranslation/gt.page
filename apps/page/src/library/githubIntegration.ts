@@ -17,13 +17,18 @@ import {
   readAuthenticatedGitHubFile,
   type GitHubTarget,
 } from './githubCommit.ts';
+import { createGitHubPages } from './githubTree.ts';
 import type {
   DocumentIntegration,
   DocumentLink,
   OpenAuthorization,
   OpenResult,
 } from './integrations.ts';
-import { githubCommitErrors, githubErrors } from './errors.ts';
+import {
+  githubCommitErrors,
+  githubErrors,
+  integrationErrors,
+} from './errors.ts';
 import { integrationMessages } from './messages.en-US.ts';
 import type { PageDocument } from './storage.ts';
 
@@ -39,49 +44,69 @@ export function createGitHubIntegration() {
   let account:
     | { login: string; token: string; access: GitHubAccess | 'token' }
     | undefined;
+  const pages = createGitHubPages();
 
   function loginFor(access: GitHubAccess = 'public') {
     if (access === 'private' && account?.access === 'public') return;
     return account?.login;
   }
 
-  function authorize(file: GitHubFile, message: string): OpenAuthorization {
-    return {
+  // Run a request with private access, or ask for it and run the request again.
+  async function withPrivateAccess(
+    request: (token: string, signal: AbortSignal) => Promise<OpenResult>,
+    signal: AbortSignal,
+    reason: string = githubErrors.missing
+  ): Promise<OpenResult> {
+    const authorize = (message: string): OpenAuthorization => ({
       kind: 'authorize',
       message,
-      proceed: (signal) => openAuthenticated(file, signal),
-    };
-  }
-
-  async function openAuthenticated(
-    file: GitHubFile,
-    signal: AbortSignal
-  ): Promise<OpenResult> {
+      proceed: (next) => withPrivateAccess(request, next, reason),
+    });
     signal.throwIfAborted();
     const current = account;
-    if (!current || current.access === 'public')
-      return authorize(file, githubErrors.missing);
+    if (!current || current.access === 'public') return authorize(reason);
     try {
-      const doc = await readAuthenticatedGitHubFile(
-        file,
-        current.token,
-        signal
-      );
+      const result = await request(current.token, signal);
       signal.throwIfAborted();
-      if (account !== current) return authorize(file, githubErrors.missing);
-      return { kind: 'draft', doc: { ...doc, githubAccess: 'private' } };
+      return account === current ? result : authorize(reason);
     } catch (error) {
       signal.throwIfAborted();
       if (!(error instanceof GitHubAccessError)) throw error;
       if (error.status === 401) {
         if (account === current) account = undefined;
-        return authorize(file, githubCommitErrors.auth);
+        return authorize(githubCommitErrors.auth);
       }
       return authorize(
-        file,
         formatMessage(githubErrors.inaccessible, { login: current.login })
       );
     }
+  }
+
+  async function openPrivate(
+    file: GitHubFile,
+    token: string,
+    signal: AbortSignal
+  ): Promise<OpenResult> {
+    const doc = await readAuthenticatedGitHubFile(file, token, signal);
+    return { kind: 'draft', doc: { ...doc, githubAccess: 'private' } };
+  }
+
+  // The linking page shows whether its repository is private, so a missing
+  // page never turns into a request to sign in.
+  async function openLinkedPage(
+    source: GitHubFile,
+    href: string,
+    drafts: readonly PageDocument[],
+    signal: AbortSignal,
+    token?: string
+  ): Promise<OpenResult> {
+    const file = await pages.find(source, href, token, signal);
+    if (!file) throw new UserError(integrationErrors.page);
+    const saved = drafts.find((doc) => doc.githubUrl === file.url);
+    if (saved) return { kind: 'resume', id: saved.id };
+    return token
+      ? openPrivate(file, token, signal)
+      : { kind: 'draft', doc: await readGitHubFile(file, signal) };
   }
 
   function token() {
@@ -112,6 +137,7 @@ export function createGitHubIntegration() {
     },
     disconnect() {
       account = undefined;
+      pages.clear();
     },
     current(draft: PageDocument) {
       const file =
@@ -138,9 +164,29 @@ export function createGitHubIntegration() {
             // GitHub hides private files behind a 404. Network and format
             // failures should never become requests for more permissions.
             if (!(error instanceof GitHubAccessError)) throw error;
-            return openAuthenticated(file, signal);
+            return withPrivateAccess(
+              (token, next) => openPrivate(file, token, next),
+              signal
+            );
           }
         },
+      };
+    },
+    follow(draft: PageDocument, href: string): DocumentLink | undefined {
+      const source = github.current(draft);
+      if (!source) return;
+      return {
+        url: source.url,
+        loading: formatMessage(integrationMessages.openingPage, { href }),
+        open: async ({ drafts, signal }) =>
+          draft.githubAccess === 'private'
+            ? withPrivateAccess(
+                (token, next) =>
+                  openLinkedPage(source, href, drafts, next, token),
+                signal,
+                githubCommitErrors.auth
+              )
+            : openLinkedPage(source, href, drafts, signal),
       };
     },
     async target(url: string, signal: AbortSignal) {

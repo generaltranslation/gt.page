@@ -199,3 +199,32 @@ test('file indicators preserve import formats across renaming and backup restore
     undefined
   );
 });
+
+test('a Markdown file is marked as MDX only while it contains JSX', async () => {
+  const format = async (source: string, githubName?: string) =>
+    documentFormat(await readFile(new File([source], 'draft.md')), githubName);
+  for (const source of [
+    'Hello',
+    '| a |\n|---|\n| b |',
+    '<details>\n\nMore\n\n</details>',
+    'Press <kbd>K</kbd>',
+  ])
+    assert.equal(await format(source), 'md', source);
+  for (const source of ['<Card title="A" />', '- <Card>\n  A\n  </Card>']) {
+    assert.equal(await format(source), 'mdx', source);
+    assert.equal(await format(source, 'README.md'), 'mdx', source);
+  }
+
+  // Inserting HTML through the JSX editor also creates a component node.
+  const draft = await readFile(new File([''], 'draft.md'));
+  const block = (name: string, open: string) => ({
+    ...draft,
+    content: {
+      type: 'doc',
+      content: [{ type: 'mdx_component', attrs: { name, open } }],
+    },
+  });
+  assert.equal(documentFormat(block('details', '<details>')), 'md');
+  assert.equal(documentFormat(block('div', '<div style={{}}>')), 'mdx');
+  assert.equal(documentFormat(block('', '<>')), 'mdx');
+});

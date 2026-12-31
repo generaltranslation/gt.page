@@ -20,12 +20,15 @@
 :root {
   --bg: #fff;
   --ink: #111214;
+  /* Dividers use --line. Controls use --edge, which has 3:1 contrast. */
   --line: #e5e6e8;
+  --edge: #8c8f96;
   --muted: #686b71;
   --subtle: #868990;
   --side: #fafafa;
   --hover: #f1f2f4;
   --blue: #265bd6;
+  --danger: #b32b1b;
   --active: #eaf1ff;
   --mono: 'Katagami Mono', ui-monospace, monospace;
   font:
@@ -44,8 +47,10 @@
   --subtle: #898e97;
   --side: #141517;
   --line: #303236;
+  --edge: #72757d;
   --hover: #282a2e;
   --blue: #90b4ff;
+  --danger: #ff9a8d;
   --active: #202d46;
 }
 * {
@@ -102,13 +107,27 @@ textarea:focus-visible {
 svg {
   flex-shrink: 0;
 }
-input:not([type='file'], [type='checkbox'], [type='range']),
+input:not([type='file'], [type='checkbox'], [type='radio'], [type='range']),
 select,
 textarea {
   background: var(--bg);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   max-width: 100%;
   padding: 8px 10px;
+}
+:is(
+  input:not([type='file'], [type='checkbox'], [type='radio'], [type='range']),
+  select,
+  textarea
+):focus-visible {
+  /* Join the ring to the edge instead of drawing two outlines. */
+  border-color: var(--blue);
+  outline-offset: -1px;
+}
+/* The repeated attribute keeps the color while the field has focus. */
+:is(input, select, textarea)[aria-invalid='true'][aria-invalid] {
+  border-color: var(--danger);
+  outline-color: var(--danger);
 }
 select {
   cursor: pointer;
@@ -199,13 +218,6 @@ select {
   border-radius: 5px;
   text-align: center;
 }
-.size-picker input:hover:enabled {
-  border-color: var(--subtle);
-}
-.size-picker input:focus {
-  outline: 2px solid var(--blue);
-  outline-offset: -1px;
-}
 .inline-error {
   position: absolute;
   z-index: 5;
@@ -221,7 +233,7 @@ select {
   border-radius: 9px;
   box-shadow: 0 6px 24px #0001;
   max-width: 96%;
-  color: #b95140;
+  color: var(--danger);
 }
 .linkbar {
   position: fixed;
@@ -244,7 +256,7 @@ select {
   align-items: center;
   gap: 3px;
 }
-.linkbar > :is(a, span) {
+.linkbar > :is(a, span, .open-link) {
   margin: 0 7px;
   max-width: 260px;
   overflow: hidden;
@@ -253,10 +265,23 @@ select {
   color: var(--blue);
   text-underline-offset: 3px;
 }
-.linkbar > button {
+.linkbar > a {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.linkbar > a svg {
+  flex: none;
+}
+.linkbar > .open-link {
+  display: block;
+  padding: 0;
+  text-decoration: underline;
+}
+.linkbar > button:not(.open-link) {
   color: var(--muted);
 }
-.linkbar > button:hover {
+.linkbar > button:not(.open-link):hover {
   color: var(--ink);
 }
 .linkbar form {
@@ -280,14 +305,20 @@ select {
   width: 100%;
 }
 .linkbar [role='alert'] {
-  color: #b95140;
+  color: var(--danger);
 }
 .link-actions {
   justify-content: flex-end;
   gap: 8px;
 }
-.link-actions button:has(svg) {
-  margin-right: auto;
+.link-field {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+.link-field input {
+  grid-column: 1 / -1;
 }
 .scroll-page {
   overflow: auto;
@@ -329,6 +360,28 @@ select {
 }
 .ProseMirror img[src='/landscape.svg'] {
   aspect-ratio: 1200/322;
+}
+.ProseMirror img[data-dragging] {
+  opacity: 0.35;
+  cursor: grabbing;
+}
+.image-ghost,
+.image-drop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+.image-ghost {
+  border-radius: 5px;
+  opacity: 0.75;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.22);
+}
+.image-drop {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--blue);
 }
 .ProseMirror strong {
   font-weight: 630;
@@ -408,7 +461,8 @@ select {
 .ProseMirror pre .code-token {
   color: var(--token);
 }
-.ProseMirror hr {
+/* A component's menu sits inside the document. */
+.ProseMirror hr:not(.menu hr) {
   height: 1px;
   background: var(--line);
   border: 0;
@@ -641,7 +695,7 @@ select {
   flex: 1;
 }
 .writing section {
-  padding: 21px 0 18px;
+  padding: 16px 0;
   margin: 0 var(--gutter);
   border-bottom: 1px solid var(--line);
 }
@@ -662,20 +716,6 @@ select {
   align-items: center;
   justify-content: space-between;
 }
-.writing .readability-header {
-  height: 42px;
-  padding-top: 9px;
-  border-bottom: 0;
-}
-.writing .readability-header h2 {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 450;
-  letter-spacing: normal;
-}
-.writing .metrics {
-  padding-top: 0;
-}
 .readout {
   align-items: baseline;
 }
@@ -688,6 +728,7 @@ select {
 .readout span {
   font-weight: 500;
   font-size: 13px;
+  color: var(--muted);
 }
 .gauge {
   display: flex;
@@ -767,7 +808,7 @@ select {
   grid-template-columns: repeat(3, 1fr);
   gap: 2px;
   padding: 2px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 8px;
 }
 .difficulty-presets button {
@@ -792,7 +833,7 @@ select {
   position: absolute;
   inset: 16px 0;
   border-radius: 4px;
-  background: var(--mark, var(--line));
+  background: var(--mark, var(--edge));
 }
 .difficulty-slider span.gt-difficulty\.hard {
   left: var(--start);
@@ -904,7 +945,7 @@ select {
   width: 27px;
   height: 16px;
   border-radius: 15px;
-  background: var(--line);
+  background: var(--edge);
   margin: 2px 0 0 auto;
   padding: 2px;
   cursor: pointer;

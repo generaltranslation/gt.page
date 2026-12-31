@@ -17,15 +17,19 @@ import {
 import { ExclamationTriangleIcon } from '@heroicons/react/16/solid';
 import { CodeBracketIcon, DocumentTextIcon } from '@heroicons/react/24/solid';
 import {
+  ArrowUpRight,
   Check,
   ClipboardCopy,
   Clock,
   ChevronDown,
+  FolderInput,
   History,
   Copy,
   Trash2,
   Upload,
   PenLine,
+  RotateCcw,
+  Undo2,
 } from 'lucide-react';
 import { localDocuments as store, type PageDocument } from '../library/storage';
 import { documentName } from '../library/documentName';
@@ -50,11 +54,22 @@ import { useRevisions } from '../remix/useRevisions';
 import { useDesktop } from '../remix/useDesktop';
 import { editor } from '../editor/messages.en-US';
 import { libraryErrors } from '../library/errors';
-import { formatMessage, UserError, userMessage } from '../editor/locale';
-import { workspace, dialogTitles, rulePreview } from './messages.en-US';
+import {
+  formatMessage,
+  locale,
+  UserError,
+  userMessage,
+} from '../editor/locale';
+import {
+  workspace,
+  dialogTitles,
+  folders as folderText,
+  rulePreview,
+} from './messages.en-US';
 import type { Mode } from './Dialog';
 import { Library, OpeningWorkspace, Topbar } from './WorkspaceShell';
 import { DocumentTree } from './DocumentTree';
+import { FolderDialog } from './FolderDialog';
 import { scheduleSaveStatus, type SaveStatus } from './saveStatus';
 import { Connections } from './Connections';
 import {
@@ -66,6 +81,7 @@ import {
 import { GoogleComments } from './GoogleComments';
 import { useGoogleDocs } from './useGoogleDocs';
 import { createIntegrations } from '../library/integrations';
+import { headingIndex } from '../editor/headings';
 import { useDocumentLinks } from './useDocumentLinks';
 import { DocumentLinkDialog } from './DocumentLinkDialog';
 import { GitHubMark } from './BrandMarks';
@@ -186,7 +202,10 @@ export function Workspace() {
     const timeout = setTimeout(() => setCopied(undefined), 2000);
     return () => clearTimeout(timeout);
   }, [copied]);
-  const [dialog, setDialog] = useState<{ mode: Mode | 'commit'; id: string }>();
+  const [dialog, setDialog] = useState<{
+    mode: Mode | 'commit' | 'move';
+    id: string;
+  }>();
   const [integrations] = useState(createIntegrations);
   const dialogDoc = dialog && docs.find((d) => d.id === dialog.id);
   const requestDocument = useCallback(
@@ -242,8 +261,11 @@ export function Workspace() {
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 1080px)');
     const tablet = window.matchMedia('(min-width: 900px)');
-    const libraryMode = () =>
-      setLeft(desktop.matches && preference('library', true));
+    const libraryMode = () => {
+      // Closing the library would close a dialog opened from it.
+      if (!document.querySelector('dialog:modal'))
+        setLeft(desktop.matches && preference('library', true));
+    };
     const writingMode = () =>
       setPanel(tablet.matches && preference('writing', true));
     desktop.addEventListener('change', libraryMode);
@@ -393,7 +415,12 @@ export function Workspace() {
     google.busy || previewing || !!dialog,
     open,
     add,
-    google.opened
+    google.opened,
+    (target, hash) => {
+      const titles = outline(target.content).map((heading) => heading.title);
+      const index = headingIndex(titles, hash);
+      if (index >= 0) setJump({ index });
+    }
   );
   const github = links.active?.provider === 'github' ? links.active : undefined;
   function update(
@@ -524,6 +551,7 @@ export function Workspace() {
       : update,
     linked: file && {
       source: file.merged ?? file.tab.content,
+      discards: google.discards,
       details: file.tab.details,
       highlight: google.highlight,
       busy: !!google.busy && !!google.editable,
@@ -638,6 +666,12 @@ export function Workspace() {
                 <PenLine />
                 {workspace.rename}
               </button>
+              {folders.length > 0 && (
+                <button onClick={() => setDialog({ mode: 'move', id: doc.id })}>
+                  <FolderInput />
+                  {folderText.move}
+                </button>
+              )}
               <button
                 onClick={() =>
                   add(
@@ -656,6 +690,7 @@ export function Workspace() {
                 <Copy />
                 {workspace.duplicate}
               </button>
+              <hr />
               <button onClick={() => upload.current?.click()}>
                 <Upload />
                 {workspace.importDocument}
@@ -668,6 +703,7 @@ export function Workspace() {
                 >
                   <GitHubMark />
                   {workspace.viewGithub}
+                  <ArrowUpRight />
                 </button>
               )}
               <button onClick={() => void copyAsMdx(doc)}>
@@ -694,6 +730,7 @@ export function Workspace() {
                 <DocumentTextIcon />
                 {workspace.downloadMarkdown}
               </button>
+              <hr />
               <button
                 onClick={() => setDialog({ mode: 'history', id: doc.id })}
               >
@@ -702,14 +739,17 @@ export function Workspace() {
               </button>
               {tools.undoAvailable && (
                 <button onClick={() => keep('undo')}>
+                  <Undo2 />
                   {workspace.undoEditor}
                 </button>
               )}
               {saved && (
                 <button onClick={() => keep('reset')}>
+                  <RotateCcw />
                   {workspace.restore}
                 </button>
               )}
+              <hr />
               <button
                 className='danger'
                 onClick={() => requestDocument('delete', doc.id)}
@@ -824,6 +864,7 @@ export function Workspace() {
               key={key}
               {...pageProps}
               onPasteUrl={file ? undefined : links.onPasteUrl}
+              onOpenLink={file ? undefined : links.onOpenLink}
               renderStats={(stats) =>
                 !previewing && statsSlot && createPortal(stats, statsSlot)
               }
@@ -870,22 +911,45 @@ export function Workspace() {
           />
         </Suspense>
       )}
-      {dialog && dialogDoc && dialog.mode !== 'commit' && (
-        <Suspense fallback={null}>
-          <Dialog
-            mode={dialog.mode}
-            doc={dialogDoc}
-            close={() => setDialog(undefined)}
-            remove={() => remove(dialogDoc.id)}
-            apply={(patch) => {
-              update(patch, dialogDoc);
-              // Renaming a file leaves the editor's selection and undo history intact.
-              if (patch.content) reset((n) => n + 1);
-              setDialog(undefined);
-            }}
-          />
-        </Suspense>
+      {dialogDoc && dialog.mode === 'move' && (
+        <FolderDialog
+          action={{
+            mode: 'move',
+            path:
+              folders.find(({ files }) => files.includes(dialogDoc.id))?.path ??
+              '',
+            file: { id: dialogDoc.id, title: documentName(dialogDoc) },
+          }}
+          folders={folders.toSorted((a, b) =>
+            a.path.localeCompare(b.path, locale, { numeric: true })
+          )}
+          close={() => setDialog(undefined)}
+          save={setFolders}
+          move={(id, path) => {
+            setFolders((prev) => moveToFolder(prev, id, path));
+            setDialog(undefined);
+          }}
+        />
       )}
+      {dialog &&
+        dialogDoc &&
+        dialog.mode !== 'commit' &&
+        dialog.mode !== 'move' && (
+          <Suspense fallback={null}>
+            <Dialog
+              mode={dialog.mode}
+              doc={dialogDoc}
+              close={() => setDialog(undefined)}
+              remove={() => remove(dialogDoc.id)}
+              apply={(patch) => {
+                update(patch, dialogDoc);
+                // Renaming a file leaves the editor's selection and undo history intact.
+                if (patch.content) reset((n) => n + 1);
+                setDialog(undefined);
+              }}
+            />
+          </Suspense>
+        )}
       {previewError && (
         <div className='warning' role='alert'>
           {previewError}{' '}

@@ -12,7 +12,7 @@ import { createRuleTools, type RuleState } from '../src/remix/ruleTools.ts';
 import { changeRules } from '../src/remix/rules.ts';
 import { createRuleEngine } from '../src/remix/ruleEngine.ts';
 
-const origin = 'http://127.0.0.1:3010';
+const origin = 'http://127.0.0.1:9463';
 
 function invitation(channel: string) {
   const launch = desktopLink(origin, 'Open & edit → {url}', channel);
@@ -238,7 +238,7 @@ test(
 
 test('localhost and 127.0.0.1 can pair independently without crossing browser origins', async () => {
   const bridge = createToolBridge();
-  const local = 'http://localhost:3010';
+  const local = 'http://localhost:9463';
   const pairing = { desktop: 'chatgpt' as const, channel: crypto.randomUUID() };
   const launch = desktopLink(local, '{url}', pairing.channel);
   assert.deepEqual(readPairing(new URL(launch.prompt)), pairing);

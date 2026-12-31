@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dragScroll, listPosition } from '../src/workspace/listDrag.ts';
+import { dragScroll } from '../src/editor/drag.ts';
+import { listPosition } from '../src/workspace/listDrag.ts';
 
 const viewport = { top: 20, bottom: 420, left: 0, right: 220 };
 const tree = { top: 80, bottom: 320, left: 12, right: 208 };

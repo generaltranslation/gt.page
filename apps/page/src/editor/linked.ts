@@ -4,7 +4,7 @@ import {
   TextSelection,
   type EditorState,
 } from 'prosemirror-state';
-import { undoNoScroll } from 'prosemirror-history';
+import { history, undoNoScroll } from 'prosemirror-history';
 import { Fragment, type Node } from 'prosemirror-model';
 import { Decoration, DecorationSet } from 'prosemirror-view';
 import { schema, type DocumentContent } from './schema.ts';
@@ -172,6 +172,18 @@ export function incomingHighlights() {
       };
     },
   });
+}
+
+export const undoHistory = history();
+
+// Discarded edits can't come back. Undoing a discarded deletion would insert
+// the text again beside the restored original. State fields only start over
+// when their plugin is removed and added again.
+export function clearHistory(state: EditorState) {
+  const { plugins } = state;
+  return state
+    .reconfigure({ plugins: plugins.filter((p) => p !== undoHistory) })
+    .reconfigure({ plugins });
 }
 
 // Joining adjacent text runs after removing marks keeps inline objects and

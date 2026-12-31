@@ -1,21 +1,32 @@
-import { useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react';
-import { Copy, Pencil, Unlink } from 'lucide-react';
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type SyntheticEvent,
+} from 'react';
+import { ArrowUpRight, Copy, Pencil, Unlink } from 'lucide-react';
 import type { EditorView } from 'prosemirror-view';
 import { Popover } from './Surfaces';
 import { shortcut } from './context';
 import {
   applyLink,
-  canOpenLink,
   linkAddress,
   linkText,
   removeLink,
   type LinkTarget,
+  type OpenFile,
 } from './links';
+import { OpenLink } from './OpenLink';
+import { safeUrl } from './schema.ts';
 import { editorErrors } from './errors.ts';
 import { editor, editMenu, toolbar } from './messages.en-US.ts';
 import { formatMessage } from './locale';
 
 export type LinkPanel = { target: LinkTarget; editing: boolean };
+
+// Two lines of text and the gap above them.
+const errorHeight = 53;
 
 export function LinkPopover({
   view,
@@ -24,6 +35,7 @@ export function LinkPopover({
   canCopy,
   onEdit,
   onDismiss,
+  onOpenLink,
 }: {
   view: EditorView;
   panel: LinkPanel;
@@ -31,11 +43,14 @@ export function LinkPopover({
   canCopy: boolean;
   onEdit: () => void;
   onDismiss: () => void;
+  onOpenLink?: OpenFile;
 }) {
   const popup = useRef<HTMLElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const { from, to, href } = target;
-  const [text, setText] = useState(() => linkText(view.state, target));
+  const id = useId();
+  const [original] = useState(() => linkText(view.state, target));
+  const [text, setText] = useState(original);
   const [address, setAddress] = useState(href ?? '');
   const [invalid, setInvalid] = useState(false);
   const [manualCopy, setManualCopy] = useState(false);
@@ -65,12 +80,18 @@ export function LinkPopover({
       }
       const gap = 8;
       const below = end.bottom + gap;
-      const above = start.top - gap - box.offsetHeight;
-      const flip =
-        below + box.offsetHeight > window.innerHeight - gap && above >= gap;
-      const maxTop = window.innerHeight - gap - box.offsetHeight;
-      box.style.top =
-        Math.max(gap, Math.min(flip ? above : below, maxTop)) + 'px';
+      // Always leave the same room for the form's error, so showing it never
+      // moves the field.
+      const error = box.querySelector<HTMLElement>("[role='alert']");
+      const form = box.offsetHeight - (error ? error.offsetHeight + 12 : 0);
+      const height = form + (editing ? errorHeight : 0);
+      const above = start.top - gap - height;
+      const flip = below + height > window.innerHeight - gap && above >= gap;
+      const maxTop = window.innerHeight - gap - height;
+      const top = Math.max(gap, Math.min(flip ? above : below, maxTop));
+      // Heights are rounded, so ignore a difference of one pixel.
+      if (!(Math.abs(top - parseFloat(box.style.top)) <= 1))
+        box.style.top = top + 'px';
       box.style.left =
         Math.max(
           gap,
@@ -142,16 +163,7 @@ export function LinkPopover({
     if (button.closest(':popover-open')) finish();
   }
 
-  const remove = (
-    <button
-      type='button'
-      aria-label={editor.removeLink}
-      title={editor.removeLink}
-      onClick={unlink}
-    >
-      <Unlink size={16} />
-    </button>
-  );
+  const changed = address.trim() !== (href ?? '') || text !== original;
   return (
     <Popover
       ref={popup}
@@ -187,10 +199,16 @@ export function LinkPopover({
               />
             </label>
           )}
-          <label>
-            {toolbar.link}
+          <div className='link-field'>
+            <label htmlFor={id}>{toolbar.link}</label>
+            {href && (
+              <button type='button' className='link-button' onClick={unlink}>
+                {editor.removeLink}
+              </button>
+            )}
             <input
               ref={field}
+              id={id}
               aria-label={toolbar.linkAddress}
               placeholder={toolbar.pasteUrl}
               value={address}
@@ -202,10 +220,9 @@ export function LinkPopover({
                 setAddress(e.target.value);
               }}
             />
-          </label>
+          </div>
           {invalid && <span role='alert'>{editorErrors.invalidUrl}</span>}
           <div className='link-actions'>
-            {href && remove}
             <button type='button' onClick={finish}>
               {editor.cancel}
             </button>
@@ -214,7 +231,7 @@ export function LinkPopover({
               type='submit'
               className='dark-button'
               aria-label={toolbar.applyLink}
-              disabled={!address.trim()}
+              disabled={!address.trim() || !changed}
               onClick={apply}
             >
               {toolbar.apply}
@@ -231,18 +248,18 @@ export function LinkPopover({
                 })}
                 <input ref={field} value={href} readOnly />
               </label>
-            ) : canOpenLink(href) ? (
-              <a
-                href={href}
-                title={href}
-                target='_blank'
-                rel='noopener noreferrer'
-                aria-label={editMenu.openLink}
-              >
-                {href}
-              </a>
             ) : (
-              <span title={href}>{href}</span>
+              <OpenLink
+                href={href}
+                view={view}
+                onOpenLink={onOpenLink}
+                onOpened={onDismiss}
+                label={editMenu.openLink}
+                fallback={<span title={href}>{href}</span>}
+              >
+                <span className='ellipsis'>{href}</span>
+                {safeUrl(href) && <ArrowUpRight size={14} aria-hidden='true' />}
+              </OpenLink>
             )}
             {canCopy && (
               <button
@@ -264,7 +281,14 @@ export function LinkPopover({
                 >
                   <Pencil size={16} />
                 </button>
-                {remove}
+                <button
+                  type='button'
+                  aria-label={editor.removeLink}
+                  title={editor.removeLink}
+                  onClick={unlink}
+                >
+                  <Unlink size={16} />
+                </button>
               </>
             )}
           </>

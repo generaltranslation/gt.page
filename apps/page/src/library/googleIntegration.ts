@@ -19,15 +19,16 @@ export function createGoogleIntegration(client = new GoogleClient()) {
         // A click retries loading the SDK and reports any failure.
       });
   }
-  function choose(
-    file: GoogleFile,
-    message: string = messages.chooseHelp
-  ): OpenPrompt {
+  function choose(file: GoogleFile, error?: string): OpenPrompt {
     return {
       kind: 'prompt',
       title: messages.allowGoogle,
-      message,
+      message: messages.chooseHelp,
+      error,
       label: messages.chooseGoogle,
+      pending: messages.connectingGoogle,
+      covered: true,
+      view: messages.viewGoogle,
       proceed: (signal) => openLink(file, signal, true),
     };
   }
@@ -37,6 +38,9 @@ export function createGoogleIntegration(client = new GoogleClient()) {
       title: messages.openGoogle,
       message: messages.connectHelp,
       label: messages.connectGoogle,
+      pending: messages.connectingGoogle,
+      covered: pick,
+      view: messages.viewGoogle,
       prepare,
       async proceed(signal) {
         await client.connect(signal);
@@ -55,7 +59,7 @@ export function createGoogleIntegration(client = new GoogleClient()) {
     // A URL identifies the document but doesn't grant drive.file access.
     // Only a selection matching the original link can complete this request.
     if (pick) {
-      const id = await client.pick(signal);
+      const id = await client.pick(signal, file.id);
       signal.throwIfAborted();
       if (id !== file.id)
         return choose(file, id ? integrationErrors.wrongGoogle : undefined);

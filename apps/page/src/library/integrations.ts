@@ -10,7 +10,15 @@ export type OpenPrompt = {
   kind: 'prompt';
   title: string;
   message: string;
+  // Why the last attempt failed, shown beside the unchanged instructions.
+  error?: string;
   label: string;
+  // Replaces the label while an attempt runs.
+  pending: string;
+  // The provider draws its own dialog in this page. A modal dialog would cover
+  // it, so ours closes for the attempt and returns if there is more to do.
+  covered?: boolean;
+  view: string;
   prepare?: () => void;
   proceed: (signal: AbortSignal) => Promise<OpenResult>;
 };
@@ -50,6 +58,8 @@ export interface DocumentSource {
   readonly connected: boolean;
   resolve(input: string): DocumentLink | undefined;
   current(draft: PageDocument): { provider: string; url: string } | undefined;
+  // Open a relative link from a draft that came from this source.
+  follow?(draft: PageDocument, href: string): DocumentLink | undefined;
 }
 
 // Local imports only implement DocumentSource. Connected providers own
@@ -97,6 +107,12 @@ export function createIntegrations() {
       for (const provider of providers) {
         const source = provider.current(draft);
         if (source) return source;
+      }
+    },
+    follow(draft: PageDocument, href: string) {
+      for (const provider of [github, markdownIntegration]) {
+        const link = provider.follow(draft, href);
+        if (link) return { ...link, provider: provider.id };
       }
     },
   };

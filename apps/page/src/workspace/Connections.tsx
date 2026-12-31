@@ -29,8 +29,10 @@ export function Connections({ google, desktop, safe }: Props) {
         >
           <GoogleDocsMark />
           {google?.busy && !google.saving
-            ? integrationMessages.openingGoogle
-            : integrationMessages.connectGoogle}
+            ? drive.opening
+            : google?.connected
+              ? drive.open
+              : integrationMessages.connectGoogle}
         </button>
         {google?.connected && (
           <button

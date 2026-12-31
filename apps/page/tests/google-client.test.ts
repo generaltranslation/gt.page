@@ -115,13 +115,19 @@ test('one picker action signs in, limits access to Google Docs and reuses the se
   const dispose = t.mock.fn();
   const controller = new AbortController();
   class DocsView {
+    filter = '';
     setMimeTypes(type: string) {
-      return type;
+      this.filter = type;
+      return this;
+    }
+    setFileIds(id: string) {
+      this.filter += ' ' + id;
+      return this;
     }
   }
   class PickerBuilder {
     callback?: (result: typeof selection) => void;
-    addView(filter: string) {
+    addView({ filter }: DocsView) {
       settings.push(filter);
       return this;
     }
@@ -169,7 +175,9 @@ test('one picker action signs in, limits access to Google Docs and reuses the se
   };
   await assert.rejects(client.pick(), new GoogleError('file'));
   selection = { action: Action.CANCEL, docs: [] };
-  assert.equal(await client.pick(), undefined);
+  settings.length = 0;
+  assert.equal(await client.pick(undefined, file), undefined);
+  assert.equal(settings[0], mime + ' ' + file);
   assert.equal(authorize.mock.callCount(), 1);
   assert.equal(dispose.mock.callCount(), 3);
   selection = { action: 'waiting', docs: [] };

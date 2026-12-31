@@ -70,14 +70,18 @@ export const libraryErrors = {
 export const integrationMessages = {
   openingMarkdown: 'Looking for Markdown on {host}…',
   openingGitHub: 'Opening {name} from GitHub…',
+  openingPage: 'Opening {href}…',
   openingGoogle: 'Opening Google Docs…',
   connectGoogle: 'Connect Google Docs',
-  openGoogle: 'Open Google Doc',
+  connectingGoogle: 'Connecting…',
+  openGoogle: 'Connect Google Docs to open this link',
   connectHelp:
     'Sign in with a Google account that has access. Edits save directly to Google Docs.',
-  allowGoogle: 'Allow access to this document',
+  viewGoogle: 'View in Google Docs',
+  allowGoogle: 'Give gt.page access to this Google Doc',
   chooseGoogle: 'Choose in Google Drive',
-  chooseHelp: 'Select the linked document in Google Drive to allow access.',
+  chooseHelp:
+    'Select the document in the window that opens. If it isn’t listed, disconnect Google in the sidebar, then connect an account that has access.',
 };
 
 export const integrationErrors = {
@@ -90,6 +94,11 @@ export const integrationErrors = {
       'gt.page couldn’t find a readable Markdown file at this address.',
     fix: 'Check the link or open a public .md, .mdx or .markdown file directly.',
     wayOut: 'You can also download the file and choose Import document.',
+  },
+  page: {
+    whatHappened: 'gt.page couldn’t find a Markdown page for this link.',
+    why: 'The site may generate this page or serve it from another repository.',
+    fix: 'Check the link’s path.',
   },
   timeout: {
     whatHappened: 'The site took too long to respond.',
@@ -223,6 +232,10 @@ export const githubAuthErrors = {
   failed: {
     whatHappened: 'GitHub sign-in didn’t finish.',
     fix: 'Sign in again and follow the prompts in the GitHub window.',
+  },
+  token: {
+    whatHappened: 'GitHub didn’t accept this token.',
+    fix: 'Check that you copied all of it and that it hasn’t expired.',
   },
 } as const satisfies ErrorCatalog;
 

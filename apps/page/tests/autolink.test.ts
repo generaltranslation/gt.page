@@ -36,7 +36,7 @@ test('whole web and email addresses get a destination without changing their spe
       'www.example.org/read.md?x=y#part',
       'https://www.example.org/read.md?x=y#part',
     ],
-    ['http://localhost:3010', 'http://localhost:3010'],
+    ['http://localhost:9463', 'http://localhost:9463'],
     ['HTTPS://Example.org/A%20B', 'HTTPS://Example.org/A%20B'],
     ['me+notes@example.org', 'mailto:me+notes@example.org'],
     ['mailto:name@example.org', 'mailto:name@example.org'],
