@@ -248,14 +248,31 @@ test('editor addresses keep both HTTPS slashes and preserve encoded filenames', 
   const direct = await loadRoute(canonical);
   assert.equal(direct._serverResult?.type, 'render');
   assert.equal(direct.state.location.publicHref, canonical);
-  for (const prefix of ['/https:/', '/']) {
-    const { _serverResult: result } = await loadRoute(prefix + file);
-    assert.equal(result?.type, 'redirect');
-    assert.equal(result.redirect.headers.get('location'), canonical);
-  }
+  const { _serverResult: result } = await loadRoute('/' + file);
+  assert.equal(result?.type, 'redirect');
+  assert.equal(result.redirect.headers.get('location'), canonical);
   const { _serverResult: removed } = await loadRoute('/gh/' + file);
   assert.equal(removed?.type, 'render');
   assert.equal(removed.status, 404);
+});
+
+test('a host that collapses HTTPS slashes cannot trigger a redirect loop', async () => {
+  for (const file of [
+    'github.com/owner/repo/blob/main/docs/Guide%20%23%201.md',
+    'docs.google.com/document/d/abc-123/edit?tab=t.1',
+    'example.org/guide.mdx',
+  ]) {
+    const bare = await loadRoute('/' + file);
+    const result = bare._serverResult;
+    assert.equal(result?.type, 'redirect');
+    const location = result.redirect.headers.get('location');
+    assert.equal(location, '/https://' + file);
+    const normalized = location.replace('://', ':/');
+    const router = await loadRoute(normalized);
+    assert.equal(router._serverResult?.type, 'render');
+    assert.equal(router._serverResult.status, 200);
+    assert.equal(router.state.location.publicHref, normalized);
+  }
 });
 
 test('Google Docs routes keep the requested tab through URL normalization', async () => {
@@ -266,7 +283,6 @@ test('Google Docs routes keep the requested tab through URL normalization', asyn
   assert.equal(direct.state.location.publicHref, canonical);
   for (const path of [
     '/' + file,
-    '/https:/' + file,
     '/' + encodeURIComponent('https://' + file + '&agent=chatgpt#heading=a'),
   ]) {
     const { _serverResult: result } = await loadRoute(path);

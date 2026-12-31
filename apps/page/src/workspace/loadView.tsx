@@ -13,14 +13,18 @@ export function loadView<Props extends object>(
   load: () => Promise<ComponentType<Props>>,
   fallback: (props: Props, failure?: Retry) => ReactNode
 ) {
+  // Reopening a loaded dialog should restore keyboard focus immediately.
+  let loaded: ComponentType<Props> | undefined;
   return function DeferredView(props: Props) {
-    const [View, setView] = useState<ComponentType<Props>>();
+    const [View, setView] = useState(() => loaded);
     const [attempt, setAttempt] = useState(1);
     const [failed, setFailed] = useState(0);
     useEffect(() => {
+      if (View) return;
       let current = true;
       void load().then(
         (component) => {
+          loaded = component;
           if (current) setView(() => component);
         },
         () => {
@@ -30,7 +34,7 @@ export function loadView<Props extends object>(
       return () => {
         current = false;
       };
-    }, [attempt]);
+    }, [attempt, View]);
     if (View) return <View {...props} />;
     return fallback(
       props,

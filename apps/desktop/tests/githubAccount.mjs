@@ -210,6 +210,10 @@ export async function checkGitHub(page) {
   await page.keyboard.press('Escape');
   assert.ok(await settings.evaluate((el) => el.matches(':focus')));
   await settings.press('Enter');
+  await button('Open from GitHub').waitFor();
+  assert.ok(
+    await button('Open from GitHub').evaluate((el) => el.matches(':focus'))
+  );
   await page.keyboard.press('Enter');
   await edit('README.mdx', 'Overview', ' Get started.');
   await settings.click();
