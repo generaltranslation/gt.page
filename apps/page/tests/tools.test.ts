@@ -7,7 +7,7 @@ import {
 } from '../src/remix/toolDefinitions.ts';
 import { createToolBridge } from '../src/remix/tools.server.ts';
 
-const host = '127.0.0.1:3010';
+const host = '127.0.0.1:9463';
 const origin = 'http://' + host;
 function post(
   path: string,

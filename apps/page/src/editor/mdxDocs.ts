@@ -1,4 +1,5 @@
 import type { Node } from 'prosemirror-model';
+import { markdownUrl, safeUrl } from './schema.ts';
 import { attribute, readProps, tagAttributes } from './mdxProps.ts';
 
 function text(value: unknown) {
@@ -27,6 +28,13 @@ function destination(raw: unknown, source?: string) {
   const url = URL.parse(value, source);
   if (url && url.protocol === 'https:' && !url.username && !url.password)
     return url.href;
+}
+
+// The editor opens relative links, so keep them as written.
+function cardLink(raw: unknown) {
+  const value = text(raw)?.trim();
+  if (value && !safeUrl(value) && markdownUrl(value)) return value;
+  return destination(value);
 }
 
 const groupItems = {
@@ -64,7 +72,7 @@ export function docsBlock(node: Node, source?: string) {
           kind,
           label: title,
           description: text(props.description),
-          href: destination(props.href, source),
+          href: cardLink(props.href),
         };
       return;
     case 'Folder':

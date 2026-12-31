@@ -70,14 +70,18 @@ export const libraryErrors = {
 export const integrationMessages = {
   openingMarkdown: 'Looking for Markdown on {host}…',
   openingGitHub: 'Opening {name} from GitHub…',
+  openingPage: 'Opening {href}…',
   openingGoogle: 'Opening Google Docs…',
   connectGoogle: 'Connect Google Docs',
-  openGoogle: 'Open Google Doc',
+  connectingGoogle: 'Connecting…',
+  openGoogle: 'Connect Google Docs to open this link',
   connectHelp:
     'Sign in with a Google account that has access. Edits save directly to Google Docs.',
-  allowGoogle: 'Allow access to this document',
+  viewGoogle: 'View in Google Docs',
+  allowGoogle: 'Give gt.page access to this Google Doc',
   chooseGoogle: 'Choose in Google Drive',
-  chooseHelp: 'Select the linked document in Google Drive to allow access.',
+  chooseHelp:
+    'Select the document in the window that opens. If it isn’t listed, disconnect Google in the sidebar, then connect an account that has access.',
 };
 
 export const integrationErrors = {
@@ -90,6 +94,11 @@ export const integrationErrors = {
       'gt.page couldn’t find a readable Markdown file at this address.',
     fix: 'Check the link or open a public .md, .mdx or .markdown file directly.',
     wayOut: 'You can also download the file and choose Import document.',
+  },
+  page: {
+    whatHappened: 'gt.page couldn’t find a Markdown page for this link.',
+    why: 'The site may generate this page or serve it from another repository.',
+    fix: 'Check the link’s path.',
   },
   timeout: {
     whatHappened: 'The site took too long to respond.',
@@ -190,12 +199,9 @@ export const githubErrors = {
   },
   missing: {
     whatHappened: 'GitHub couldn’t find a public file at this link.',
-    fix: 'Check the link or sign in if the repository is private.',
-  },
-  inaccessible: {
-    whatHappened: 'GitHub couldn’t open this file for @{login}.',
-    fix: 'Check the link and repository permissions.',
-    wayOut: 'You can also sign in with another account.',
+    fix: 'Check the link and that the repository is public.',
+    wayOut:
+      'To edit a private file, download it from GitHub and choose Import document.',
   },
   unavailable: {
     whatHappened: 'gt.page couldn’t download this file from GitHub.',
@@ -208,60 +214,5 @@ export const githubErrors = {
   timeout: {
     whatHappened: 'GitHub took too long to respond.',
     fix: 'Check your connection and retry the request.',
-  },
-} as const satisfies ErrorCatalog;
-
-export const githubAuth = {
-  return: 'Return to gt.page to continue. You can close this window.',
-} as const;
-
-export const githubAuthErrors = {
-  blocked: {
-    whatHappened: 'The GitHub sign-in window didn’t open.',
-    fix: 'Allow pop-ups for gt.page and sign in again.',
-  },
-  failed: {
-    whatHappened: 'GitHub sign-in didn’t finish.',
-    fix: 'Sign in again and follow the prompts in the GitHub window.',
-  },
-} as const satisfies ErrorCatalog;
-
-export const githubCommitErrors = {
-  auth: {
-    whatHappened: 'GitHub couldn’t verify your account.',
-    fix: 'Sign in to GitHub again.',
-  },
-  denied: {
-    whatHappened: 'GitHub denied access to this repository.',
-    fix: 'Check your write access, the organization’s app policy and whether the branch allows direct commits.',
-  },
-  missing: {
-    whatHappened: 'GitHub couldn’t find this file.',
-    fix: 'Check the branch, file path and repository access.',
-  },
-  branch: {
-    whatHappened: 'This link doesn’t identify a unique GitHub branch.',
-    why: 'Tags and commit links are read-only.',
-    fix: 'Open the file on a branch with a unique name.',
-  },
-  conflict: {
-    whatHappened: 'The file changed on GitHub.',
-    fix: 'Review the latest version before committing your edits.',
-  },
-  rejected: {
-    whatHappened: 'GitHub rejected the commit.',
-    fix: 'Check the repository rules and whether this branch requires a pull request.',
-  },
-  emptyCommitMessage: {
-    whatHappened: 'The commit message is empty.',
-    fix: 'Enter a short description of your changes.',
-  },
-  unavailable: {
-    whatHappened: 'gt.page couldn’t reach GitHub.',
-    fix: 'Check your connection and retry the request.',
-  },
-  unconfirmed: {
-    whatHappened: 'gt.page couldn’t confirm the commit.',
-    fix: 'Check the file on GitHub before trying again.',
   },
 } as const satisfies ErrorCatalog;

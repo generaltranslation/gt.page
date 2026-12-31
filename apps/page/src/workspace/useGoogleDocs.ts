@@ -31,6 +31,7 @@ export function useGoogleDocs(
   const state = useSyncExternalStore(session.subscribe, session.snapshot);
   const { file } = state;
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [discards, setDiscards] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [comments, showComments] = useState(false);
@@ -225,6 +226,7 @@ export function useGoogleDocs(
     setConfirmDiscard(false);
     setError('');
     session.discard();
+    setDiscards((n) => n + 1);
     void session.refresh(true);
   }
   function select(tab: string) {
@@ -301,6 +303,7 @@ export function useGoogleDocs(
     setError,
     confirmDiscard,
     setConfirmDiscard,
+    discards,
     discard,
     prepare: integration.prepare,
     opened,

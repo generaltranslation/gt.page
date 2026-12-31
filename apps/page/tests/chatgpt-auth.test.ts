@@ -14,7 +14,7 @@ const issuer = 'https://auth.openai.com';
 const clientId = 'oaiapp_example';
 const registration = {
   hostId: 'urn:uuid:' + crypto.randomUUID(),
-  redirectUri: 'http://127.0.0.1:3010/auth/callback',
+  redirectUri: 'http://127.0.0.1:9463/auth/callback',
 };
 const response = {
   token_type: 'Bearer',

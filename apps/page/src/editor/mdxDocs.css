@@ -105,18 +105,23 @@
   font-size: 15px;
 }
 .jsx-tile > strong,
-.ProseMirror .jsx-tile > a {
+.ProseMirror .jsx-tile > :is(a, .open-link) {
   color: var(--ink);
   font-weight: 580;
   text-decoration: none;
 }
-.ProseMirror .jsx-tile > a:hover {
+.ProseMirror .jsx-tile > :is(a, .open-link):hover {
   color: var(--blue);
 }
-.jsx-tile a svg {
+.jsx-tile > :is(a, .open-link) svg {
   vertical-align: middle;
 }
-.jsx-tile > :is(button, textarea) {
+.jsx-tile > .open-link {
+  padding: 0;
+  font-size: inherit;
+  text-align: left;
+}
+.jsx-tile > :is(button:not(.open-link), textarea) {
   width: 100%;
   text-align: left;
   font-weight: 400;

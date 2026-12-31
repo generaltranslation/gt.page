@@ -149,7 +149,6 @@ test('a bounded anonymous raw request opens an editable local document via Markd
   assert.ok(options?.signal instanceof AbortSignal);
   assert.equal(draft.title, 'Guide');
   assert.equal(draft.githubUrl, file.url);
-  assert.equal(draft.githubSource, '# Café 🌊\n\nHello **world**');
   assert.equal(draft.content.attrs?.format, 'mdx');
   assert.equal(draft.content.content?.[0]?.type, 'heading');
   assert.equal(draft.content.content?.[0]?.content?.[0]?.text, 'Café 🌊');
@@ -159,11 +158,10 @@ test('a bounded anonymous raw request opens an editable local document via Markd
   );
 });
 
-test('the saved commit base retains a BOM and CRLF without showing them in the editor', async (t) => {
+test('a byte order mark never reaches the document', async (t) => {
   const original = '\uFEFF# Guide\r\n\r\nFirst draft\r\n';
   t.mock.method(globalThis, 'fetch', async () => new Response(original));
   const draft = await readGitHubFile(file, signal);
-  assert.equal(draft.githubSource, original);
   assert.equal(draft.content.content?.[0]?.type, 'heading');
   assert.equal(draft.content.content?.[0]?.content?.[0]?.text, 'Guide');
 });

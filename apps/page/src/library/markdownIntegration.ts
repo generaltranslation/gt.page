@@ -73,6 +73,39 @@ async function download(file: Address, signal: AbortSignal) {
   return { ...doc, markdownUrl: file.url };
 }
 
+function resolve(input: string): DocumentLink | undefined {
+  const address = markdownAddress(input);
+  if (!address) return;
+  return {
+    url: address.url,
+    discover: !address.direct,
+    loading: formatMessage(integrationMessages.openingMarkdown, {
+      host: new URL(address.url).host,
+    }),
+    async open({ drafts, signal }) {
+      signal.throwIfAborted();
+      const files = candidates(address);
+      for (const file of files) {
+        const saved = drafts.find((doc) => doc.markdownUrl === file.url);
+        if (saved) return { kind: 'resume', id: saved.id };
+      }
+      const timeout = AbortSignal.timeout(address.direct ? 20_000 : 8_000);
+      const request = AbortSignal.any([signal, timeout]);
+      for (const file of files) {
+        try {
+          return { kind: 'draft', doc: await download(file, request) };
+        } catch (error) {
+          signal.throwIfAborted();
+          if (timeout.aborted) throw new UserError(integrationErrors.timeout);
+          if (error instanceof MarkdownSizeError) throw error;
+          if (address.direct && error instanceof UserError) throw error;
+        }
+      }
+      throw new UserError(integrationErrors.markdown);
+    },
+  };
+}
+
 export const markdownIntegration = {
   id: 'markdown',
   capabilities: { save: 'local', comments: false },
@@ -82,36 +115,10 @@ export const markdownIntegration = {
     const address = markdownAddress(draft.markdownUrl);
     if (address) return { provider: 'markdown' as const, url: address.url };
   },
-  resolve(input: string): DocumentLink | undefined {
-    const address = markdownAddress(input);
-    if (!address) return;
-    return {
-      url: address.url,
-      discover: !address.direct,
-      loading: formatMessage(integrationMessages.openingMarkdown, {
-        host: new URL(address.url).host,
-      }),
-      async open({ drafts, signal }) {
-        signal.throwIfAborted();
-        const files = candidates(address);
-        for (const file of files) {
-          const saved = drafts.find((doc) => doc.markdownUrl === file.url);
-          if (saved) return { kind: 'resume', id: saved.id };
-        }
-        const timeout = AbortSignal.timeout(address.direct ? 20_000 : 8_000);
-        const request = AbortSignal.any([signal, timeout]);
-        for (const file of files) {
-          try {
-            return { kind: 'draft', doc: await download(file, request) };
-          } catch (error) {
-            signal.throwIfAborted();
-            if (timeout.aborted) throw new UserError(integrationErrors.timeout);
-            if (error instanceof MarkdownSizeError) throw error;
-            if (address.direct && error instanceof UserError) throw error;
-          }
-        }
-        throw new UserError(integrationErrors.markdown);
-      },
-    };
+  resolve,
+  // The site serves the page's own address, so a relative URL is enough.
+  follow(draft: PageDocument, href: string) {
+    const url = URL.parse(href, markdownIntegration.current(draft)?.url);
+    return url ? resolve(url.href) : undefined;
   },
 } as const satisfies DocumentSource;

@@ -122,7 +122,6 @@
   width: 112px;
   padding: 4px 8px;
   margin-inline: 4px;
-  outline-offset: -1px;
 }
 .jsx-tabs > .jsx-controls > .jsx-add,
 .jsx-tabs > .jsx-controls .dropdown > button {
@@ -136,23 +135,12 @@
 }
 .jsx-tabs > .jsx-controls .menu button {
   min-width: 0;
-  min-height: 40px;
   text-align: start;
 }
 .jsx-tabs > .jsx-controls .menu button span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.jsx-tabs > .jsx-controls .jsx-menu-source:not(:first-child) {
-  position: relative;
-  margin-top: 9px;
-}
-.jsx-tabs > .jsx-controls .jsx-menu-source:not(:first-child)::before {
-  content: '';
-  position: absolute;
-  inset: -5px 6px auto;
-  border-top: 1px solid var(--line);
 }
 .jsx-tabs > .jsx-body:not(:empty) {
   padding: 0;
@@ -175,52 +163,18 @@
   border-radius: 0 0 7px 7px;
 }
 
-dialog:has(.jsx-source) {
-  padding: 0;
-  width: 680px;
-  max-width: 94vw;
-  max-height: 90dvh;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--ink);
-  box-shadow: 0 14px 50px #1112;
-}
-dialog:has(.jsx-source)::backdrop {
-  background: #10182842;
-}
-.jsx-source {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-  padding: 20px;
-}
-.jsx-source h2 {
-  font-size: 18px;
-  font-weight: 540;
-  letter-spacing: -0.025em;
-}
-.jsx-modes,
-.jsx-actions {
+.jsx-modes {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-.jsx-modes {
   font-size: 13px;
-}
-.jsx-actions {
-  justify-content: end;
 }
 .jsx-source textarea {
   width: 100%;
-  height: min(44dvh, 420px);
+  height: min(44dvh, calc(var(--rows) * 1.65em + 26px));
   resize: vertical;
   font: 13px/1.65 var(--mono);
   tab-size: 2;
   padding: 12px;
   background: var(--side);
-}
-.jsx-source [role='alert'] {
-  color: light-dark(#b32b1b, #ff9a8d);
 }

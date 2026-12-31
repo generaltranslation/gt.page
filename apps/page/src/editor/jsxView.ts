@@ -4,6 +4,7 @@ import type { EditorView, NodeViewConstructor } from 'prosemirror-view';
 import { loadMarkdown } from './clipboard.ts';
 import { editorErrors } from './errors.ts';
 import { externalChange } from './linked.ts';
+import type { OpenFile } from './links.ts';
 import { schema } from './schema.ts';
 
 export type SourceTarget = { node: Node; pos: number };
@@ -11,6 +12,7 @@ export type SourceRequest = { state: EditorState; target?: SourceTarget };
 
 export function jsxViews(
   edit: (request: SourceRequest) => void,
+  onOpenLink?: OpenFile,
   markdownUrl?: string
 ) {
   // Share one observer per editor. A page with no JSX creates none.
@@ -69,6 +71,7 @@ export function jsxViews(
                 tools,
                 docs,
                 markdownUrl,
+                onOpenLink,
               },
               node
             );
@@ -152,19 +155,6 @@ export function upgradeDraft(view: EditorView) {
     .catch(() => {
       /* The original source stays editable offline. */
     });
-}
-
-// A history, outline or writing-note jump can land in a hidden panel.
-export function revealJsx(target: globalThis.Node) {
-  let element = target instanceof Element ? target : target.parentElement;
-  while (element) {
-    const panel: Element | null = element.closest(
-      '[role="tabpanel"][hidden], [data-jsx-collapsed]'
-    );
-    if (!panel) break;
-    panel.dispatchEvent(new Event('jsx-reveal', { bubbles: true }));
-    element = panel.parentElement;
-  }
 }
 
 export function jsxKey(

@@ -23,7 +23,6 @@ export const workspace = {
   documents: 'Documents',
   page: 'gt.page document',
   googleDocs: 'Google Docs',
-  viewOriginal: 'View original',
   fileInfo: '{title} · {type}',
   documentActions: 'More actions for “{title}”',
   reorder: 'Drag to reorder or press Alt + ↑ or Alt + ↓',
@@ -39,8 +38,6 @@ export const workspace = {
   downloadMarkdown: 'Download Markdown',
   github: 'GitHub',
   viewGithub: 'View on GitHub',
-  commit: 'Commit',
-  commitGithub: 'Commit to GitHub',
   toggleTheme: 'Toggle theme',
   dark: 'Dark mode',
   light: 'Light mode',
@@ -50,54 +47,16 @@ export const workspace = {
 
 export const folders = {
   new: 'New folder',
+  newIn: 'New folder in “{title}”',
   create: 'Create',
   name: 'Folder name',
   rename: 'Rename folder',
-  delete: 'Delete folder',
+  full: 'Not empty',
   notEmpty: 'Move the contents out of this folder before deleting it.',
-  moveTo: 'Move to…',
-  moveTitle: 'Move “{title}”',
+  moveTitle: 'Move “{title}” to',
+  current: 'Current',
   destination: 'Destination folder',
   move: 'Move',
-} as const;
-
-export const git = {
-  signIn: 'Sign in with GitHub',
-  open: 'Open GitHub file',
-  openFile: 'Open file',
-  privateAccess:
-    'GitHub’s repo permission gives gt.page broad access to your public and private repositories, including writes. Use a token to limit access to {repo}.',
-  privateDraft: 'This browser keeps a local copy after you disconnect.',
-  readTokenHelp:
-    'Select only {repo}. Give Contents read access to open files, or read and write access to commit edits.',
-  token: 'Fine-grained personal access token',
-  useToken: 'Use a token',
-  createToken: 'Create a token',
-  tokenHelp:
-    'Select only {repo} and give Contents read and write access. Your token stays in this tab until you disconnect or reload.',
-  connectHelp:
-    'Sign in to commit to {repo} as yourself. GitHub grants write access across your public repositories. To limit access to one repository, use a token.',
-  review: 'Review changes',
-  connecting: 'Connecting to GitHub…',
-  checking: 'Checking the latest version on GitHub…',
-  disconnect: 'Disconnect',
-  account: 'Signed in as @{login}',
-  message: 'Commit message',
-  update: 'Update {name}',
-  submit: 'Commit changes',
-  submitting: 'Committing…',
-  done: 'Done',
-  success: 'Changes committed',
-  viewCommit: 'View commit',
-  noChanges: 'No changes to commit. Your draft matches the file on GitHub.',
-  previous:
-    'This draft has no saved original. I reviewed the changes against the current file on GitHub.',
-  changed:
-    'This file changed on GitHub. Open the latest version to continue. Your edits will stay in a separate local copy.',
-  latest: 'Open latest version',
-  retry: 'Check again',
-  diff: 'Changes to this file',
-  fullText: 'Full file after commit',
 } as const;
 
 export const dialogTitles = {
@@ -107,12 +66,13 @@ export const dialogTitles = {
 } as const;
 
 export const dialog = {
-  close: 'Close',
   name: 'Document name',
-  confirmDelete:
-    'Delete “{title}” and all its saved versions from this browser? This can’t be undone.',
+  deleteTitle: 'Delete “{title}”?',
+  deleteDetail: 'Its saved versions will be deleted too. You can’t undo this.',
   explainHistory:
-    'Save up to {limit} snapshots on this device. Restoring a version saves a copy of your current draft first.',
+    'Keeps your {limit} latest snapshots on this device. Restoring one saves your current draft first.',
+  noSnapshots: 'No snapshots yet.',
+  unchanged: 'No changes to save',
   snapshot: 'Save snapshot',
   restore: 'Restore',
 } as const;
@@ -121,17 +81,20 @@ export const drive = {
   highlight: 'Highlight incoming edits',
   reconnect: 'Reconnect Google',
   disconnect: 'Disconnect Google',
-  close: 'Close Google Doc',
+  close: 'Close',
+  open: 'Open Google Doc',
+  opening: 'Opening…',
   discard: 'Discard edits',
-  discardTitle: 'Discard unsaved edits?',
+  noEdits: 'No edits',
+  discardTitle: 'Discard unsaved edits to “{title}”?',
   discardDetail:
-    'Your edits to “{title}” will be lost. The original in Google Docs will stay as it is.',
+    'This tab will go back to the version in Google Docs. You can’t undo this.',
   saved: 'Saved to Google',
   paused: 'Updates paused',
   viewing: 'Google Docs · View only',
   changed: 'Unsaved edits',
   saving: 'Saving…',
-  refresh: 'Refresh from Google',
+  refresh: 'Refresh',
   localCopy: 'Make a local copy',
   copyHint:
     'Copy this tab with image descriptions and without comment threads.',
@@ -271,10 +234,6 @@ export const workspaceErrors = {
   address: {
     whatHappened: 'The address bar still shows the previous link.',
     fix: 'Open the original document to copy its link.',
-  },
-  githubFile: {
-    whatHappened: 'gt.page couldn’t prepare the file for review.',
-    fix: 'Check the Markdown or MDX and open the review again.',
   },
 } as const satisfies ErrorCatalog;
 

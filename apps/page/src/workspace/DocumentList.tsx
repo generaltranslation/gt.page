@@ -143,9 +143,10 @@ export function DocumentList({
                     onClick={() => requestMove({ id: item.id, title })}
                   >
                     <FolderInput />
-                    {folders.moveTo}
+                    {folders.move}
                   </button>
                 )}
+                <hr />
                 <button
                   type='button'
                   className='danger'

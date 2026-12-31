@@ -9,12 +9,6 @@ export const integrationErrors = /* @__PURE__ */ formatErrors(
 );
 export const googleErrors = /* @__PURE__ */ formatErrors(messages.googleErrors);
 export const githubErrors = /* @__PURE__ */ formatErrors(messages.githubErrors);
-export const githubAuthErrors = /* @__PURE__ */ formatErrors(
-  messages.githubAuthErrors
-);
-export const githubCommitErrors = /* @__PURE__ */ formatErrors(
-  messages.githubCommitErrors
-);
 
 export function googleErrorMessage(error: unknown) {
   return userMessage(error, googleErrors.unavailable);

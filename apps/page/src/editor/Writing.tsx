@@ -53,6 +53,9 @@ export function SentenceDifficulty({
     { key: 'hard', min: 1, max: veryHard - 1 },
     { key: 'veryHard', min: hard + 1, max: maxGrade },
   ] as const;
+  const selected = presets.findIndex(
+    (preset) => preset.hard === hard && preset.veryHard === veryHard
+  );
   return (
     <section className='sentence-difficulty' aria-labelledby={id}>
       <div className='aside-label' id={id}>
@@ -62,9 +65,13 @@ export function SentenceDifficulty({
         {presets.map(({ label, hard, veryHard }, index) => (
           <button
             key={label}
-            ref={focusFirst && index === 0 ? focusTarget : undefined}
+            ref={
+              focusFirst && index === Math.max(0, selected)
+                ? focusTarget
+                : undefined
+            }
             type='button'
-            aria-pressed={target.hard === hard && target.veryHard === veryHard}
+            aria-pressed={index === selected}
             onClick={() => onChange({ hard, veryHard })}
           >
             {label}
@@ -128,6 +135,7 @@ export function Writing({ report, settings, onSettings, select }: Props) {
   const id = useId();
   const popup = useRef<HTMLElement>(null);
   const [mode, setMode] = useState<'main' | 'rules'>('main');
+  const [returned, setReturned] = useState(false);
   const [expanded, setExpanded] = useState<IssueType>();
   const { target, disabled, rules } = settings;
   const score = report?.score ?? 0;
@@ -220,15 +228,19 @@ export function Writing({ report, settings, onSettings, select }: Props) {
         aria-label={writing.analysis}
         onDismiss={() => {
           setMode('main');
+          setReturned(false);
           setExpanded(undefined);
         }}
       >
-        <header className={mode === 'main' ? 'readability-header' : undefined}>
+        <header>
           {mode === 'rules' && (
             <button
               type='button'
               aria-label={writing.back}
-              onClick={() => setMode('main')}
+              onClick={() => {
+                setMode('main');
+                setReturned(true);
+              }}
             >
               <ArrowLeft size={16} />
             </button>
@@ -249,7 +261,7 @@ export function Writing({ report, settings, onSettings, select }: Props) {
               <section className='metrics'>
                 <div className='readout'>
                   <strong>{report && grade}</strong>
-                  <span style={{ color }}>{level}</span>
+                  <span>{level}</span>
                 </div>
                 <div className='gauge' aria-hidden='true'>
                   {Array.from({ length: maxGrade }, (_, i) => (
@@ -328,21 +340,23 @@ export function Writing({ report, settings, onSettings, select }: Props) {
                 })}
               </section>
               <section className='manage'>
-                <button type='button' onClick={() => setMode('rules')}>
+                <button
+                  ref={returned ? focusTarget : undefined}
+                  type='button'
+                  onClick={() => setMode('rules')}
+                >
                   <Settings2 size={16} /> {writing.manage}
                 </button>
               </section>
             </>
           ) : (
             <>
-              <section>
-                <div className='aside-label'>{writing.customRules}</div>
-                {rules?.length ? (
-                  rules.map(toggleRow)
-                ) : (
-                  <p className='rule-details'>{writing.customHint}</p>
-                )}
-              </section>
+              {!!rules?.length && (
+                <section>
+                  <div className='aside-label'>{writing.customRules}</div>
+                  {rules.map(toggleRow)}
+                </section>
+              )}
               <SentenceDifficulty
                 target={target}
                 onChange={(target) => set({ target })}

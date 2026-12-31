@@ -5,9 +5,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/vendor.mjs && vite dev --host localhost --port 3010 --strictPort",
+    "dev": "node scripts/vendor.mjs && vite dev --host localhost --port 9463 --strictPort",
     "build": "node scripts/vendor.mjs && vite build",
-    "preview": "vite preview --host localhost --port 3011 --strictPort",
+    "preview": "vite preview --host localhost --port 9464 --strictPort",
     "typecheck": "pnpm build && tsc --noEmit",
     "test": "pnpm build && pnpm test:built",
     "test:built": "node --test tests/*.test.ts",
@@ -18,7 +18,7 @@
     "format": "oxfmt --check .",
     "format:fix": "oxfmt .",
     "check": "pnpm lint && pnpm check:i18n && pnpm typecheck && pnpm test:built",
-    "check:structure": "node --test tests/structure.test.ts tests/pickers.test.ts tests/dialogs.test.ts",
+    "check:structure": "node --test tests/structure.test.ts tests/pickers.test.ts tests/dialogs.test.ts tests/fields.test.ts",
     "check:i18n": "gt translate --dry-run"
   },
   "dependencies": {
@@ -26,7 +26,6 @@
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@tanstack/react-router": "1.172.1",
     "@tanstack/react-start": "1.170.3",
-    "diff": "9.0.0",
     "gt-grader": "workspace:*",
     "jose": "6.3.1",
     "lucide-react": "0.577.0",

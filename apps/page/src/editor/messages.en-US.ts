@@ -6,7 +6,13 @@ export const editor = {
   startWriting: 'Start writing…',
   document: 'Document body',
   cancel: 'Cancel',
+  close: 'Close',
+  search: 'Search',
+  noMatches: 'No matches',
   delete: 'Delete',
+  discardChanges: 'Discard your changes?',
+  keepEditing: 'Keep editing',
+  discard: 'Discard',
   removeLink: 'Remove link',
   words: { one: '{count} word', other: '{count} words' },
 } as const;
@@ -55,7 +61,9 @@ export const toolbar = {
 
 export const mdx = {
   source: 'Edit JSX source',
+  editSource: 'Edit “{name}” source',
   document: 'Document source',
+  editDocument: 'Edit document source',
   insert: 'Insert JSX',
   insertTabs: 'Insert tabs',
   component: 'Component',
@@ -78,6 +86,11 @@ export const mdx = {
   code: 'MDX source',
   example: 'Write here.',
   location: 'Line {line}, column {column}',
+  loadFailed: 'The MDX editor didn’t load',
+  loadHelp:
+    'Check your connection and try again. If that doesn’t work, reload the page.',
+  retry: 'Try again',
+  loading: 'Loading…',
 } as const;
 
 export const editMenu = {
@@ -117,7 +130,6 @@ export const writing = {
   match: '“{text}”',
   manage: 'Manage rules',
   customRules: 'Custom rules',
-  customHint: 'Custom rules appear here.',
   sentenceDifficulty: 'Sentence difficulty',
   accessible: 'Accessible',
   normal: 'Normal',

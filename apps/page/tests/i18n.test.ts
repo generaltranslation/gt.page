@@ -35,7 +35,7 @@ test('interpolated document titles stay literal even when they look like templat
     title + ' (copy)'
   );
   assert.ok(
-    formatMessage(dialog.confirmDelete, { title }).includes('“' + title + '”')
+    formatMessage(dialog.deleteTitle, { title }).includes('“' + title + '”')
   );
   assert.equal(
     formatMessage('{amount} – {amount}', { amount: 1234 }),

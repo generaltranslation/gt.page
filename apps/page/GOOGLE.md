@@ -1,12 +1,12 @@
 # Connect Google Docs to gt.page
 
-In the Library, choose **Connect Google Docs**. Sign in with Google, approve access to the documents you choose and select a file in Google Drive. While the connection is active, the same button opens the picker directly. Local documents work offline.
+In the Library, choose **Connect Google Docs**. Sign in with Google, approve access to the documents you choose and select a file in Google Drive. Once connected, the button changes to **Open Google Doc** and opens the picker directly. Local documents work offline.
 
 ## Open a link
 
 Prefix a Google Docs URL with the editor origin, as in `gt.page/https://docs.google.com/document/d/DOCUMENT_ID/edit?tab=t.1`. On a self-hosted installation use your own origin. You can also paste a Google Docs link by itself into the built-in editor while working on a local draft. A link pasted inside a live Google Doc stays in the document.
 
-Choose **Connect Google Docs** if prompted. The editor tries to open the requested document and tab directly. If Google has not granted this app access to the file, choose **Choose in Google Drive** and select that same file. **View original** opens the link in Google Docs so you can check the file name. Choosing another file or a link to a deleted tab will never open a different document or tab for editing.
+Choose **Connect Google Docs** if prompted. The editor tries to open the requested document and tab directly. If Google has not granted this app access to the file, choose **Choose in Google Drive** and select that same file. The picker lists only that file. If the list is empty, disconnect Google in the Library and connect an account that has access. **View in Google Docs** opens the link so you can check the file name. Choosing another file or a link to a deleted tab will never open a different document or tab for editing.
 
 The address follows the selected tab. It includes the document ID and tab ID, so these can appear in browser history and the editor host’s request logs. The link grants no access by itself. Closing the Google Doc restores the previous draft and its address.
 
@@ -21,15 +21,15 @@ Register gt.page once per deployment. Everyone using that deployment signs in wi
 
 | Use           | Authorized JavaScript origin | API key website             |
 | ------------- | ---------------------------- | --------------------------- |
-| Development   | `http://localhost:3010`      | `http://localhost:3010/*`   |
-| Preview       | `http://localhost:3011`      | `http://localhost:3011/*`   |
+| Development   | `http://localhost:9463`      | `http://localhost:9463/*`   |
+| Preview       | `http://localhost:9464`      | `http://localhost:9464/*`   |
 | Google Picker | —                            | `https://docs.google.com/*` |
 
 ### Configure the build
 
 Set the three variables in [.env.example](.env.example) in the deployment's build environment. For local development use `.env.local` and restart `pnpm dev`. Vite embeds these public settings in browser code. Keep OAuth client secrets, access tokens and service account keys out of this file. For production preview, rebuild with `pnpm build` before running `pnpm preview`.
 
-Open [localhost](http://localhost:3010/), connect Google from the Library, allow the sign-in popup and choose a Google Doc in the picker. Each origin has its own local documents and sign-in session. If Google reports an origin mismatch, check the exact browser address, including the port. If the picker rejects the key, confirm the project number, client and key belong to the same project and the website restrictions include the iframe origin.
+Open [gt.page locally](http://localhost:9463/), connect Google from the Library, allow the sign-in popup and choose a Google Doc in the picker. Each origin has its own local documents and sign-in session. If Google reports an origin mismatch, check the exact browser address, including the port. If the picker rejects the key, confirm the project number, client and key belong to the same project and the website restrictions include the iframe origin.
 
 ## Read and edit
 

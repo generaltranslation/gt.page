@@ -1,9 +1,12 @@
 import { useState, type CSSProperties } from 'react';
 import { DocumentTextIcon } from '@heroicons/react/16/solid';
 import {
+  ArrowUpRight,
+  Check,
   ChevronDown,
   Copy,
   Highlighter,
+  LogIn,
   LogOut,
   MessageSquare,
   MessageSquarePlus,
@@ -13,9 +16,10 @@ import {
 } from 'lucide-react';
 import { Dropdown, Modal } from '../editor/Surfaces';
 import { formatMessage } from '../editor/locale';
-import { editor } from '../editor/messages.en-US';
+import { googleUrl } from '../library/googleUrl';
+import { integrationMessages } from '../library/messages.en-US';
 import { GoogleDocsMark } from './BrandMarks';
-import { dialog, drive, workspace } from './messages.en-US';
+import { drive, workspace } from './messages.en-US';
 import type { GoogleControls } from './useGoogleDocs';
 
 type Props = { google: GoogleControls };
@@ -30,24 +34,14 @@ export function GoogleDiscardDialog({
   submit: () => void;
 }) {
   return (
-    <Modal label={drive.discardTitle} onClose={close} onSubmit={submit}>
-      <div className='dialog-content'>
-        <div className='row-between'>
-          <h2>{drive.discardTitle}</h2>
-          <button type='button' onClick={close} aria-label={dialog.close}>
-            <X size={16} />
-          </button>
-        </div>
-        <p>{formatMessage(drive.discardDetail, { title })}</p>
-        <div className='dialog-actions'>
-          <button type='button' onClick={close}>
-            {editor.cancel}
-          </button>
-          <button type='submit' className='destroy'>
-            {drive.discard}
-          </button>
-        </div>
-      </div>
+    <Modal
+      title={formatMessage(drive.discardTitle, { title })}
+      command={drive.discard}
+      destructive
+      onClose={close}
+      onSubmit={submit}
+    >
+      <p>{drive.discardDetail}</p>
     </Modal>
   );
 }
@@ -137,14 +131,14 @@ export function GoogleMenu({ google: g }: Props) {
         className='file-menu google-menu'
         trigger={
           <>
-            <DocumentTextIcon className='inline-icon' />
+            <GoogleDocsMark />
             <span className='ellipsis'>{file.doc.title}</span>
             <ChevronDown size={14} />
           </>
         }
       >
         <button
-          disabled={g.busy || g.saving}
+          disabled={g.busy || g.saving || !g.connected}
           onClick={() => void g.session.refresh(true)}
         >
           <RefreshCw />
@@ -156,6 +150,21 @@ export function GoogleMenu({ google: g }: Props) {
         >
           <Highlighter />
           {drive.highlight}
+          {g.highlight && <Check />}
+        </button>
+        <hr />
+        <button
+          onClick={() =>
+            window.open(
+              googleUrl(file.doc.id, file.tab.id),
+              '_blank',
+              'noopener,noreferrer'
+            )
+          }
+        >
+          <GoogleDocsMark />
+          {integrationMessages.viewGoogle}
+          <ArrowUpRight />
         </button>
         {file.metadata.canCopy && (
           <button
@@ -167,22 +176,36 @@ export function GoogleMenu({ google: g }: Props) {
             {drive.localCopy}
           </button>
         )}
-        {file.draft && (
-          <button
-            disabled={g.busy || g.saving}
-            onClick={() => g.setConfirmDiscard(true)}
-          >
-            <Undo2 />
-            {drive.discard}
-          </button>
-        )}
+        <hr />
         <button disabled={g.busy} onClick={g.close}>
           <X />
           {drive.close}
         </button>
-        <button disabled={g.busy} onClick={g.disconnect}>
-          <LogOut />
-          {drive.disconnect}
+        {g.connected ? (
+          <button disabled={g.busy} onClick={g.disconnect}>
+            <LogOut />
+            {drive.disconnect}
+          </button>
+        ) : (
+          <button disabled={g.busy} onClick={g.reconnect}>
+            <LogIn />
+            {drive.reconnect}
+          </button>
+        )}
+        <hr />
+        {/* Keep the row when saving finishes, so the menu doesn't resize. */}
+        <button
+          className='danger'
+          disabled={!file.draft || g.busy || g.saving}
+          onClick={() => g.setConfirmDiscard(true)}
+        >
+          <Undo2 />
+          {drive.discard}
+          {g.saving ? (
+            <small>{drive.saving}</small>
+          ) : (
+            !file.draft && <small>{drive.noEdits}</small>
+          )}
         </button>
       </Dropdown>
       <output

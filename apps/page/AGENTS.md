@@ -1,6 +1,6 @@
 # Working on gt.page
 
-Read [the local setup](README.md) before building. For icons, theme controls, dropdowns, pickers, sidebars or panel motion, use the [gt-page-ui skill](.agents/skills/gt-page-ui/SKILL.md).
+Read [the local setup](README.md) before building. For icons, theme controls, dropdowns, pickers, sidebars or panel motion, use the [gt-page-ui skill](.agents/skills/gt-page-ui/SKILL.md). For dialogs and other pop-ups, also use the [gt-page-dialogs skill](.agents/skills/gt-page-dialogs/SKILL.md).
 
 ## Module ownership
 
@@ -12,9 +12,11 @@ Read [the local setup](README.md) before building. For icons, theme controls, dr
 
 ## Keyboard access
 
-Use `Modal` from `editor/Surfaces` for dialogs. Put the primary command in `onSubmit` and give its button `type="submit"`. Set `type="button"` on secondary actions. Enter must run the primary command on open, including Delete, and respect any control the user tabs to. Escape dismisses the dialog and restores focus. Cover each new document dialog in `tests/dialogs.test.ts`.
+Use `Modal` from `editor/Surfaces` for every dialog. It owns the heading, error, buttons, sizes, focus and dismissal. Pass content and behavior as props, with the primary command in `onSubmit`. Set `type="button"` on any control you add. Enter must run the primary command on open and respect any control the user tabs to. Mark commands that are hard to undo `destructive`, so focus starts on Cancel and Enter can't confirm them. Pass `invalid` when `error` is about the field. Pass `dirty` when closing would lose substantial input and `busy` while an operation can't be dismissed. Escape otherwise dismisses the dialog and restores focus. No pop-up may shift its layout while open: pass `loading` until its content is ready and `labels` when the command's text changes, and put an error between the content and the buttons, where it may only push the buttons down. Never open a dropdown or picker inside a dialog. List the choices with `ChoiceList`, and keep the command `disabled` until it would change something. Resizing the window must not close a dialog. A failed step stays in its dialog, with an `error` and a way to retry. Cover each new document dialog in `tests/dialogs.test.ts`.
 
-Use `Dropdown`, `ContextMenu` or `Picker` for menus and choices. Check arrow navigation, Enter and Escape with the keyboard alone. Test editor pop-ups in Customize Preview too.
+Text fields, selects and menu rows get their border and focus ring from shared rules in `editor/page.css` and `editor/surfaces.css`. Don't override them in a feature stylesheet. Outline controls with `--edge`, and keep `--line` for dividers.
+
+Use `Dropdown`, `ContextMenu` or `Picker` for menus and choices outside dialogs. Check arrow navigation, Enter and Escape with the keyboard alone. Test editor pop-ups in Customize Preview too.
 
 ## Verification
 

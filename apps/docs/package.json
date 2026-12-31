@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite dev --host 127.0.0.1 --port 3012 --strictPort",
+    "dev": "vite dev --host localhost --port 3012 --strictPort",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 3013 --strictPort",
+    "preview": "vite preview --host localhost --port 3013 --strictPort",
     "typecheck": "pnpm build && tsc --noEmit",
     "test": "pnpm build && pnpm test:built",
     "test:built": "node --test tests/*.test.ts",

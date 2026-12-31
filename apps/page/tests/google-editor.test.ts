@@ -3,6 +3,7 @@ import test from 'node:test';
 import { EditorState, TextSelection } from 'prosemirror-state';
 import { history, redo, undo } from 'prosemirror-history';
 import {
+  clearHistory,
   commentHighlights,
   commentQuotes,
   commentSelection,
@@ -11,6 +12,7 @@ import {
   externalUpdate,
   incomingHighlights,
   isCommentShortcut,
+  undoHistory,
 } from '../src/editor/linked.ts';
 import { schema } from '../src/editor/schema.ts';
 
@@ -440,4 +442,25 @@ test('the caret remains at the end of local typing when remote text follows imme
     })
   );
   assert.equal(state.doc.textContent, 'First author wrZ');
+});
+
+test('discarding edits clears undo and redo, then new edits can be undone', () => {
+  const original = doc('Keep these words');
+  let state = EditorState.create({ doc: original, plugins: [undoHistory] });
+  state = state.apply(state.tr.insertText('New ', 1));
+  assert.ok(undo(state, (tr) => (state = state.apply(tr))));
+  assert.ok(redo(state));
+  state = state.apply(state.tr.delete(5, 11));
+  assert.ok(undo(state));
+
+  state = clearHistory(state);
+  assert.ok(!undo(state));
+  assert.ok(!redo(state));
+  state = state.apply(externalUpdate(state, original)!);
+  assert.ok(state.doc.eq(original));
+  assert.ok(!undo(state));
+
+  state = state.apply(state.tr.insertText('Later ', 1));
+  assert.ok(undo(state, (tr) => (state = state.apply(tr))));
+  assert.ok(state.doc.eq(original));
 });

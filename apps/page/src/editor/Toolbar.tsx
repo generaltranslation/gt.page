@@ -35,6 +35,7 @@ import { shortcut } from './context';
 import { linkSelection } from './links';
 import { editorErrors } from './errors.ts';
 import { toolbar } from './messages.en-US.ts';
+import type { OpenFile } from './links';
 import { textStylePicker } from './textStyle';
 import { changeFontSize, selectedFontSize } from './fontSize';
 import { formatMessage } from './locale';
@@ -66,6 +67,7 @@ export function Toolbar({
   onLink,
   canCopy,
   onPasteUrl,
+  onOpenLink,
   onMdx,
   linked,
 }: {
@@ -74,6 +76,7 @@ export function Toolbar({
   onLink: () => void;
   canCopy: boolean;
   onPasteUrl?: PasteUrl;
+  onOpenLink?: OpenFile;
   onMdx: () => void;
   linked?: boolean;
 }) {
@@ -146,6 +149,7 @@ export function Toolbar({
         view={view}
         linked={linked}
         onPasteUrl={onPasteUrl}
+        onOpenLink={onOpenLink}
         onIssue={onIssue}
         onLink={open}
         canCopy={canCopy}

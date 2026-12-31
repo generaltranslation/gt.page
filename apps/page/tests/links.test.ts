@@ -178,6 +178,7 @@ test('link destinations accept web addresses, email and Markdown paths and rejec
     'ftp://example.org',
     '//example.org',
     'https://',
+    'https://exa mple',
     'not a URL',
     'mailto:',
   ]) {

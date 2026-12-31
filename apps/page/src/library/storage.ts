@@ -2,6 +2,7 @@ import { UserError } from '../editor/locale.ts';
 import { libraryErrors } from './errors.ts';
 import type { DocumentContent } from '../editor/schema';
 import { type documentVersion, readDocument } from './documents.ts';
+import { sameDraft } from './versions.ts';
 
 export type StoredDocument = {
   formatVersion?: number;
@@ -10,12 +11,9 @@ export type StoredDocument = {
   importFormat?: 'md' | 'mdx' | 'txt';
   markdownUrl?: string;
   githubUrl?: string;
-  // A draft read through the authenticated API needs private access again
-  // when reconnecting to commit. Never persist the credential.
+  // Set on drafts from when gt.page could open private files. Keep their text
+  // out of customized editors.
   githubAccess?: 'private';
-  // Exact source at import or last commit. The editor's JSON can normalize
-  // whitespace and Markdown syntax, so it isn't a safe conflict check.
-  githubSource?: string;
   content: DocumentContent;
   createdAt: number;
   updatedAt: number;
@@ -30,7 +28,8 @@ export type DocumentStore = {
   save(doc: PageDocument): Promise<void>;
   remove(id: string): Promise<void>;
   history(id: string): Promise<PageDocument[]>;
-  checkpoint(doc: PageDocument): Promise<void>;
+  // Resolves to false when the latest version already matches the draft.
+  checkpoint(doc: PageDocument): Promise<boolean>;
 };
 
 export const historyLimit = 25;
@@ -114,18 +113,30 @@ export const localDocuments: DocumentStore = {
     return versions.reverse().map(readDocument);
   },
   async checkpoint(doc) {
+    let saved = false;
     // Allocate timestamps and prune in one transaction, even across browser tabs.
     await run(['versions'], 'readwrite', (tx) => {
       const versions = tx.objectStore('versions');
       const keys = versions.getAllKeys(versionsFor(doc.id));
       keys.onsuccess = () => {
         const previous = keys.result.at(-1) as [string, number] | undefined;
-        const updatedAt = Math.max(Date.now(), (previous?.[1] ?? 0) + 1);
-        versions.add({ ...doc, updatedAt });
-        const overflow = Math.max(0, keys.result.length + 1 - historyLimit);
-        for (const key of keys.result.slice(0, overflow)) versions.delete(key);
+        function add() {
+          saved = true;
+          const updatedAt = Math.max(Date.now(), (previous?.[1] ?? 0) + 1);
+          versions.add({ ...doc, updatedAt });
+          const overflow = Math.max(0, keys.result.length + 1 - historyLimit);
+          for (const key of keys.result.slice(0, overflow))
+            versions.delete(key);
+        }
+        if (!previous) return add();
+        // A repeat would push an older, different version out of the limit.
+        const latest: IDBRequest<StoredDocument> = versions.get(previous);
+        latest.onsuccess = () => {
+          if (!sameDraft(latest.result, doc)) add();
+        };
       };
       return keys;
     });
+    return saved;
   },
 };

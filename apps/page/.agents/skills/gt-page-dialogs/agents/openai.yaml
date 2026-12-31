@@ -1,0 +1,4 @@
+interface:
+  display_name: "gt.page dialogs"
+  short_description: "Keep gt.page pop-ups compact and consistent"
+  default_prompt: "Use $gt-page-dialogs to build or review a gt.page dialog with compact sizing, consistent actions and aligned edges."

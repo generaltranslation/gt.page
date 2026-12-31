@@ -12,7 +12,6 @@ type TopbarProps = {
   onRefresh?: () => void;
   onLibrary?: () => void;
   onHistory?: () => void;
-  onCommit?: () => void;
   onWriting?: () => void;
   writing?: boolean;
   previewing?: boolean;
@@ -25,7 +24,6 @@ export function Topbar({
   onRefresh,
   onLibrary,
   onHistory,
-  onCommit,
   onWriting,
   writing,
   previewing,
@@ -56,18 +54,6 @@ export function Topbar({
       {children}
       <div className='actions'>
         <div className='stats-slot' ref={statsRef} />
-        {onCommit && (
-          <button
-            type='button'
-            className='dark-button'
-            onClick={onCommit}
-            title={workspace.commitGithub}
-            aria-label={workspace.commitGithub}
-          >
-            <GitHubMark />
-            <span>{workspace.commit}</span>
-          </button>
-        )}
         {actions ?? (
           <button
             type='button'

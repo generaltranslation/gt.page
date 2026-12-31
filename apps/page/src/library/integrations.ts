@@ -10,16 +10,16 @@ export type OpenPrompt = {
   kind: 'prompt';
   title: string;
   message: string;
+  // Why the last attempt failed, shown beside the unchanged instructions.
+  error?: string;
   label: string;
+  // Replaces the label while an attempt runs.
+  pending: string;
+  // The provider draws its own dialog in this page. A modal dialog would cover
+  // it, so ours closes for the attempt and returns if there is more to do.
+  covered?: boolean;
+  view: string;
   prepare?: () => void;
-  proceed: (signal: AbortSignal) => Promise<OpenResult>;
-};
-
-// The workspace can also use a provider's existing sign-in dialog. This
-// resumes the same request after the provider has verified the account.
-export type OpenAuthorization = {
-  kind: 'authorize';
-  message: string;
   proceed: (signal: AbortSignal) => Promise<OpenResult>;
 };
 
@@ -27,7 +27,6 @@ export type OpenResult =
   | { kind: 'resume'; id: string }
   | { kind: 'draft'; doc: PageDocument }
   | { kind: 'live' }
-  | OpenAuthorization
   | OpenPrompt;
 
 export type DocumentLink = {
@@ -44,16 +43,18 @@ export type DocumentLink = {
 export interface DocumentSource {
   readonly id: string;
   readonly capabilities: {
-    save: 'local' | 'commit' | 'autosave';
+    save: 'local' | 'autosave';
     comments: boolean;
   };
   readonly connected: boolean;
   resolve(input: string): DocumentLink | undefined;
   current(draft: PageDocument): { provider: string; url: string } | undefined;
+  // Open a relative link from a draft that came from this source.
+  follow?(draft: PageDocument, href: string): DocumentLink | undefined;
 }
 
-// Local imports only implement DocumentSource. Connected providers own
-// their respective writes, e.g. reviewed commits and live session flushes.
+// Local imports only implement DocumentSource. Connected providers also own
+// their writes, e.g. live session flushes.
 export interface DocumentIntegration<
   Auth,
   Change,
@@ -71,7 +72,6 @@ export function createIntegrations() {
   // A live document takes precedence over the last selected local draft.
   const providers = [googleDocs, github, markdownIntegration] as const;
   return {
-    github,
     googleDocs,
     providers,
     resolve(input: string, origin?: string) {
@@ -97,6 +97,12 @@ export function createIntegrations() {
       for (const provider of providers) {
         const source = provider.current(draft);
         if (source) return source;
+      }
+    },
+    follow(draft: PageDocument, href: string) {
+      for (const provider of [github, markdownIntegration]) {
+        const link = provider.follow(draft, href);
+        if (link) return { ...link, provider: provider.id };
       }
     },
   };

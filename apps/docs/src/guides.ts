@@ -22,5 +22,5 @@ export const guides = paths.map((item) => {
 export type Guide = (typeof guides)[number];
 export const byPath = new Map(guides.map((guide) => [guide.path, guide]));
 export const editorUrl = import.meta.env.DEV
-  ? 'http://localhost:3010/'
+  ? 'http://localhost:9463/'
   : 'https://gt.page/';

@@ -144,10 +144,6 @@ body {
 .actions .header-line {
   margin-left: 6px;
 }
-.danger,
-.menu .danger svg {
-  color: #d9503d;
-}
 .body {
   display: flex;
   flex: 1;
@@ -522,68 +518,28 @@ body {
   background: none;
   text-decoration: underline;
 }
-dialog {
-  padding: 0;
-  max-width: min(92vw, 440px);
-  width: 440px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--ink);
-  box-shadow: 0 14px 50px #1112;
-  max-height: min(80dvh, 680px);
+.external-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  justify-self: start;
 }
-dialog::backdrop {
-  background: #10182842;
-}
-.dialog-content {
-  padding: 21px;
-}
-.dialog-content .row-between {
-  margin-bottom: 14px;
-}
-.dialog-content h2 {
-  font-size: 18px;
-  letter-spacing: -0.025em;
-  font-weight: 540;
-}
-.dialog-content input {
-  width: 100%;
-  margin-bottom: 14px;
-}
-.dialog-content p {
-  color: var(--muted);
-  margin: 0 0 18px;
-  overflow-wrap: anywhere;
-}
-.folder-dialog h2 {
-  overflow-wrap: anywhere;
-}
-.folder-dialog .gt-picker {
-  margin-bottom: 14px;
-}
-.folder-dialog .danger {
-  color: #d9503d;
-}
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.destroy,
-.destroy:hover {
-  background: #cf3928;
-  padding: 7px 13px;
-  color: white;
+.versions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
 .version {
   display: flex;
   align-items: center;
   justify-content: space-between;
   border-top: 1px solid var(--line);
-  margin-top: 12px;
   padding-top: 12px;
   gap: 12px;
+  min-height: 51px;
+}
+p.version {
+  color: var(--muted);
 }
 .version div {
   min-width: 0;
@@ -592,7 +548,6 @@ dialog::backdrop {
 .version strong {
   font-weight: 500;
 }
-.version small,
 .version span {
   display: block;
   color: var(--muted);
@@ -600,6 +555,8 @@ dialog::backdrop {
 }
 .version button {
   color: var(--blue);
+  /* Align the label, not its padding, with the dialog edge. */
+  margin-right: -7px;
 }
 .scrim {
   display: none;
@@ -695,9 +652,6 @@ dialog::backdrop {
 .google-open {
   display: flex;
   align-items: center;
-}
-.google-menu > button .inline-icon {
-  color: var(--blue);
 }
 .google-open button + button {
   width: auto;
@@ -965,107 +919,4 @@ dialog::backdrop {
   color: var(--muted);
   font-size: 13px;
   margin-top: 24px;
-}
-
-dialog:has(.github-diff) {
-  width: min(92vw, 640px);
-  max-width: 92vw;
-  max-height: 92dvh;
-}
-.github-dialog {
-  overflow-wrap: anywhere;
-}
-.github-dialog :is(h2, .dialog-actions, .github-account, .github-target span) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.github-dialog .dialog-actions {
-  flex-wrap: wrap;
-}
-.link-dialog a {
-  white-space: nowrap;
-}
-.link-dialog a,
-.github-dialog a {
-  color: var(--blue);
-  text-underline-offset: 2px;
-}
-.github-dialog .danger {
-  color: #d9503d;
-}
-.github-dialog label {
-  display: block;
-  font-weight: 500;
-}
-.github-dialog label input {
-  margin-top: 5px;
-  font-weight: 400;
-}
-.github-dialog .github-confirm {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 14px;
-  font-weight: 400;
-}
-.github-confirm input {
-  width: auto;
-  flex-shrink: 0;
-}
-.github-account,
-.github-target,
-.github-dialog details {
-  margin-bottom: 14px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.github-account {
-  justify-content: space-between;
-  margin-top: -10px;
-}
-.github-target {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px 12px;
-  color: var(--ink);
-}
-.github-target span {
-  background: var(--hover);
-  border-radius: 5px;
-  padding: 2px 6px;
-}
-.github-target div {
-  flex-basis: 100%;
-  font-family: var(--mono);
-}
-.github-dialog pre {
-  font: 12.5px/1.6 var(--mono);
-  color: var(--ink);
-  background: var(--side);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  margin: 8px 0;
-  padding: 8px;
-  max-height: 32dvh;
-  overflow: auto;
-  white-space: pre-wrap;
-}
-.github-dialog summary {
-  cursor: pointer;
-}
-.github-dialog .github-diff {
-  padding-inline: 0;
-}
-.github-diff span {
-  display: block;
-  padding: 1px 10px 1px 4ch;
-  text-indent: -2ch;
-}
-.github-diff [data-line='added'] {
-  background: color-mix(in srgb, #26ae5b 15%, var(--bg));
-}
-.github-diff [data-line='removed'] {
-  background: color-mix(in srgb, #e95151 14%, var(--bg));
 }

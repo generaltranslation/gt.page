@@ -1,9 +1,8 @@
 import { WritingNotes } from './WritingNotes';
 import {
+  type ComponentProps,
   type CSSProperties,
   type ReactNode,
-  lazy,
-  Suspense,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -38,7 +37,7 @@ import {
   liftListItem,
   splitListItem,
 } from 'prosemirror-schema-list';
-import { history, undo, redo } from 'prosemirror-history';
+import { undo, redo } from 'prosemirror-history';
 import type { Report, RuleRunner, Settings } from '../grading/document.ts';
 import {
   createGradingPlugin,
@@ -46,16 +45,13 @@ import {
   issueForMark,
 } from '../grading/index.ts';
 import { Toolbar } from './Toolbar';
-import {
-  jsxKey,
-  jsxViews,
-  revealJsx,
-  upgradeDraft,
-  type SourceRequest,
-} from './jsxView';
+import { jsxKey, jsxViews, upgradeDraft, type SourceRequest } from './jsxView';
+import { revealJsx } from './reveal';
 import { autoLink } from './autolink';
+import { imageDrag } from './imageDrag';
 import { linkAt, selectedLink } from './context';
-import { linkShortcut, linkTarget, openLink } from './links';
+import { linkAction, linkShortcut, linkTarget, type OpenFile } from './links';
+import { jumpToHeading } from './headings';
 import { LinkPopover, type LinkPanel } from './LinkPopover';
 import { changeFontSize, keepFontSizeOnEnter } from './fontSize';
 import { Writing } from './Writing';
@@ -70,36 +66,56 @@ import {
   commentQuotes,
   commentSelection,
   externalChange,
+  clearHistory,
   externalUpdate,
   incomingHighlights,
   isCommentShortcut,
   type CommentQuote,
   type CommentSelection,
+  undoHistory,
 } from './linked';
-import { editor } from './messages.en-US.ts';
-import { editorErrors } from './errors.ts';
+import { editor, mdx as mdxText } from './messages.en-US.ts';
 import { Modal } from './Surfaces';
 import { codeHighlight } from './codeHighlight.ts';
 import type { HighlightCode } from './codeBlocks.ts';
 
-const MdxSource = lazy(async () => {
-  try {
-    const [module] = await Promise.all([
-      import('./MdxSource'),
-      import('./mdx.css'),
-    ]);
-    return { default: module.MdxSource };
-  } catch {
-    return {
-      default: ({ close }: { close: () => void }) => (
-        <Modal label={editorErrors.mdxLoad} onClose={close} onSubmit={close}>
-          <p>{editorErrors.mdxLoad}</p>
-          <button type='submit'>{editor.cancel}</button>
-        </Modal>
-      ),
+type SourceEditor = (typeof import('./MdxSource'))['MdxSource'];
+
+// React.lazy remembers a failed import, so load it here and allow a retry.
+function MdxSource(props: ComponentProps<SourceEditor>) {
+  const [Editor, setEditor] = useState<SourceEditor>();
+  const [attempt, setAttempt] = useState(1);
+  const [failed, setFailed] = useState(0);
+  useEffect(() => {
+    let current = true;
+    void Promise.all([import('./MdxSource'), import('./mdx.css')]).then(
+      ([module]) => {
+        if (current) setEditor(() => module.MdxSource);
+      },
+      () => {
+        if (current) setFailed(attempt);
+      }
+    );
+    return () => {
+      current = false;
     };
-  }
-});
+  }, [attempt]);
+  if (Editor) return <Editor {...props} />;
+  if (!failed) return null;
+  const loading = failed !== attempt;
+  return (
+    <Modal
+      title={mdxText.loadFailed}
+      command={loading ? mdxText.loading : mdxText.retry}
+      labels={[mdxText.retry, mdxText.loading]}
+      disabled={loading}
+      onClose={props.close}
+      onSubmit={() => setAttempt(attempt + 1)}
+    >
+      <p>{mdxText.loadHelp}</p>
+    </Modal>
+  );
+}
 
 export type PageProps = {
   // The host can place controls in its header. Isolated frames keep them
@@ -116,6 +132,8 @@ export type PageProps = {
   panel: boolean;
   onPanel: (show: boolean) => void;
   onPasteUrl?: PasteUrl;
+  // Set when the document's source can resolve relative links.
+  onOpenLink?: OpenFile;
   onChange: (update: { title?: string; content?: DocumentContent }) => void;
   settings: Settings;
   runRules?: RuleRunner;
@@ -124,6 +142,8 @@ export type PageProps = {
   jump?: { index: number };
   linked?: {
     source: DocumentContent;
+    // Counts discards. Each one clears the undo history.
+    discards: number;
     details?: PageDetail[];
     highlight: boolean;
     busy: boolean;
@@ -186,12 +206,13 @@ export default function Page(props: PageProps) {
     const action = linkShortcut(event);
     if (!action) return false;
     const target = link?.target ?? linkTarget(view.state.selection);
-    if (!target || (action === 'edit' ? !view.editable : !target.href))
-      return false;
+    const open =
+      target?.href && linkAction(target.href, view, props.onOpenLink);
+    if (!target || (action === 'edit' ? !view.editable : !open)) return false;
     event.preventDefault();
     if (!event.repeat) {
       if (action === 'edit') setLink({ target, editing: true });
-      else if (target.href) openLink(target.href);
+      else if (open) open();
     }
     return true;
   });
@@ -205,11 +226,15 @@ export default function Page(props: PageProps) {
       event.preventDefault();
       return true;
     }
+    // Component controls outlive this render, so look up the latest handler.
+    const openFile =
+      live.current.onOpenLink &&
+      ((href: string) => live.current.onOpenLink?.(href));
     const v = new EditorView(mount, {
       editable: () => !live.current.linked?.readOnly,
       nodeViews: linked
         ? { google_image: googleImageView }
-        : jsxViews(setMdx, doc.markdownUrl),
+        : jsxViews(setMdx, openFile, doc.markdownUrl),
       decorations: selectedImages,
       state: EditorState.create({
         schema,
@@ -217,8 +242,9 @@ export default function Page(props: PageProps) {
         plugins: [
           keys,
           keymap(baseKeymap),
-          history(),
+          undoHistory,
           autoLink(),
+          imageDrag(),
           ...(highlightCode ? [codeHighlight(highlightCode)] : []),
           ...(linked ? [incomingHighlights(), commentHighlights()] : []),
           createGradingPlugin(settings, setReport, live.current.runRules),
@@ -267,7 +293,8 @@ export default function Page(props: PageProps) {
             const start = view.posAtDOM(anchor, 0);
             const target = linkAt(view.state.doc.resolve(start));
             if (target) {
-              if (e.metaKey || e.ctrlKey) openLink(target.href);
+              if (e.metaKey || e.ctrlKey)
+                linkAction(target.href, view, live.current.onOpenLink)?.();
               else if (document.getSelection()?.isCollapsed) {
                 setIssue(undefined);
                 setLink({ target, editing: false });
@@ -375,15 +402,22 @@ export default function Page(props: PageProps) {
     };
   }, [doc.id]);
   const source = props.linked?.source;
+  const discards = props.linked?.discards;
+  const cleared = useRef(discards);
   useLayoutEffect(() => {
     if (!source || !view || view.isDestroyed) return;
+    if (cleared.current !== discards) {
+      cleared.current = discards;
+      view.updateState(clearHistory(view.state));
+      redraw((n) => n + 1);
+    }
     const change = externalUpdate(
       view.state,
       schema.nodeFromJSON(source),
       live.current.linked?.highlight
     );
     if (change) view.dispatch(change);
-  }, [view, source]);
+  }, [view, source, discards]);
   useLayoutEffect(() => {
     if (view && !view.isDestroyed)
       view.setProps({ editable: () => !live.current.linked?.readOnly });
@@ -409,11 +443,7 @@ export default function Page(props: PageProps) {
     }
   }, [settings, view]);
   useEffect(() => {
-    if (jump && view) {
-      const target = view.dom.querySelectorAll('h1,h2,h3,h4,h5,h6')[jump.index];
-      if (target) revealJsx(target);
-      target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    }
+    if (jump && view) jumpToHeading(view, jump.index);
   }, [jump, view]);
   // Only clear the selection created by the card, never a manual selection.
   const clearEmphasis = useEffectEvent(() => {
@@ -523,6 +553,7 @@ export default function Page(props: PageProps) {
                 if (target) setLink({ target, editing: true });
               }}
               onPasteUrl={props.onPasteUrl}
+              onOpenLink={props.onOpenLink}
               onMdx={() => setMdx({ state: view.state })}
               onIssue={select}
             />
@@ -576,13 +607,11 @@ export default function Page(props: PageProps) {
           </div>
         </div>
         {mdx && view && !view.isDestroyed && !props.linked && (
-          <Suspense fallback={null}>
-            <MdxSource
-              request={mdx}
-              view={view}
-              close={() => setMdx(undefined)}
-            />
-          </Suspense>
+          <MdxSource
+            request={mdx}
+            view={view}
+            close={() => setMdx(undefined)}
+          />
         )}
         {link && view && !view.isDestroyed && !props.linked?.busy && (
           <LinkPopover
@@ -593,6 +622,7 @@ export default function Page(props: PageProps) {
             canCopy={props.linked?.canCopy !== false}
             onEdit={() => setLink({ ...link, editing: true })}
             onDismiss={() => setLink(undefined)}
+            onOpenLink={props.onOpenLink}
           />
         )}
       </main>

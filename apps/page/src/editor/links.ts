@@ -5,8 +5,10 @@ import {
   type EditorState,
   type Selection,
 } from 'prosemirror-state';
+import type { EditorView } from 'prosemirror-view';
 import { autoLinkHref } from './autolink.ts';
 import { linkAt, selectedLink } from './context.ts';
+import { findHeading, scrollToHeading } from './headings.ts';
 import { markdownUrl, safeUrl, schema } from './schema.ts';
 import { textChanges } from './textChanges.ts';
 
@@ -47,7 +49,7 @@ export function linkAddress(
 ) {
   const value = address.trim();
   if (!value) return;
-  // Keep relative repository links in the source, never open them locally.
+  // Keep relative repository links as written.
   if (
     markdown &&
     !safeUrl(value) &&
@@ -72,15 +74,37 @@ export function linkAddress(
     return;
   const url = safeUrl(value) ? value : 'https://' + value;
   const parsed = URL.parse(url);
-  if (parsed && !parsed.username && !parsed.password) return url;
+  // Chrome escapes a space in the host instead of rejecting it.
+  if (
+    parsed &&
+    !parsed.username &&
+    !parsed.password &&
+    !parsed.hostname.includes('%')
+  )
+    return url;
 }
 
 export function canOpenLink(href: string) {
   return safeUrl(href) && URL.canParse(href) && window.top === window;
 }
 
-export function openLink(href: string) {
-  if (canOpenLink(href)) window.open(href, '_blank', 'noopener,noreferrer');
+// The host opens files beside the document. The editor can't resolve them.
+export type OpenFile = (href: string) => void;
+
+// What opening a link does, or nothing if it has no reachable destination.
+export function linkAction(
+  href: string,
+  view: EditorView,
+  openFile?: OpenFile
+): (() => void) | undefined {
+  if (canOpenLink(href))
+    return () => window.open(href, '_blank', 'noopener,noreferrer');
+  if (href.startsWith('#')) {
+    const heading = findHeading(view, href);
+    return heading && (() => scrollToHeading(heading));
+  }
+  if (openFile && !safeUrl(href) && markdownUrl(href))
+    return () => openFile(href);
 }
 
 export function linkShortcut(event: KeyboardEvent) {
