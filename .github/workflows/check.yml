@@ -25,6 +25,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - name: Benchmark the production web editor in headless Chrome
+        run: node apps/desktop/bench/run.mjs --target web --runs 3 --check
       - run: pnpm check:package
 
   desktop:
@@ -75,10 +77,9 @@ jobs:
             apps/desktop/dist/downloads/latest*.yml
           if-no-files-found: error
           compression-level: 0
-      - name: Install from the DMG, test the editor and compare desktop and web performance
+      - name: Install from the DMG, test the editor and benchmark the desktop app
         if: runner.os == 'macOS'
         run: |
-          pnpm --filter gt-page build
           install_dir="$(mktemp -d "$RUNNER_TEMP/gt-page.XXXXXX")"
           trap 'rm -rf "$install_dir"' EXIT
           (
@@ -96,4 +97,4 @@ jobs:
           node apps/desktop/tests/smoke.mjs "$binary"
           node apps/desktop/tests/google.mjs
           node apps/desktop/tests/pangram.mjs "$binary"
-          node apps/desktop/bench/run.mjs --executable "$binary" --target both --runs 3 --check
+          node apps/desktop/bench/run.mjs --executable "$binary" --target desktop --runs 3 --check

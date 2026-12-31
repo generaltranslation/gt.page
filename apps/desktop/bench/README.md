@@ -34,3 +34,5 @@ The runner types 36 characters with a 20 ms delay per key. It checks live result
 Startup includes Playwright launch and connection overhead. Each desktop process renders in a hidden window with background throttling disabled. The runner checks that the window stays hidden and unfocused. Startup measures editor readiness and excludes the OS window animation. The web test launches a headless browser against a running production preview on a temporary loopback port. Build time and server setup are excluded. Operating system file caches remain intact. Compare results on the same machine and display with the same browser version.
 
 The report includes median, nearest-rank p95, sample count and a budget for each metric. `--check` returns a nonzero exit code for exceeded budgets. Missing samples, unexpected connection controls, an inactive worker and incorrect grading or persistence fail every run.
+
+CI measures web performance in headless Chrome on Ubuntu and desktop performance in the installed macOS app. Both use three trials and the same budgets. To compare the two targets directly, run `--target both` on one machine.
