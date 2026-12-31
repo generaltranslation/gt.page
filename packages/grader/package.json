@@ -1,7 +1,7 @@
 {
   "name": "gt-grader",
   "license": "MIT",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "Readability scoring and configurable writing checks for TypeScript and JavaScript.",
   "homepage": "https://www.npmjs.com/package/gt-grader",
   "bugs": {
@@ -35,11 +35,11 @@
     }
   },
   "scripts": {
-    "build": "pnpm --filter @gt-grader/core --filter @gt-grader/en build && tsc --noEmit && tsdown",
+    "build": "pnpm --filter @gt-grader/core --filter @gt-grader/en --filter @gt-grader/en-us build && tsc --noEmit && tsdown",
     "typecheck": "pnpm build && tsc -p test",
     "lint": "pnpm check:errors && cd .. && oxlint . && oxfmt --check .",
     "lint:fix": "(cd .. && oxlint . --fix && oxfmt .) && pnpm check:errors",
-    "check:errors": "node ../../scripts/check-errors.mts src ../en/src ../core/src",
+    "check:errors": "node ../../scripts/check-errors.mts src ../en/src ../en-us/src ../core/src",
     "format": "cd .. && oxfmt --check .",
     "format:fix": "cd .. && oxfmt .",
     "test": "pnpm build && pnpm test:built",
@@ -47,13 +47,14 @@
     "eval": "pnpm build && node benchmark/run.ts",
     "size": "pnpm build && node benchmark/size.ts",
     "qualify": "pnpm build && node benchmark/run.ts --qualify",
-    "test:built": "node --test test/*.test.ts ../en/test/*.test.ts ../core/test/*.test.ts",
+    "test:built": "node --test test/*.test.ts ../en/test/*.test.ts ../en-us/test/*.test.ts ../core/test/*.test.ts",
     "check": "pnpm lint && pnpm typecheck && pnpm test:built && node benchmark/size.ts && node benchmark/run.ts",
     "check:package": "node scripts/check-package.mjs"
   },
   "devDependencies": {
     "@gt-grader/core": "workspace:*",
     "@gt-grader/en": "workspace:*",
+    "@gt-grader/en-us": "workspace:*",
     "@types/node": "26.6.12",
     "oxfmt": "0.47.0",
     "oxlint": "1.74.0",

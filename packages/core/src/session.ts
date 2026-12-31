@@ -6,6 +6,7 @@ import type {
   GradingSession,
   SessionOptions,
   SessionSnapshot,
+  TextRange,
 } from './contract.js';
 import {
   blockPositions,
@@ -16,6 +17,16 @@ import {
 } from './blocks.js';
 import { ownText } from './contexts.js';
 import { errorMessage, failureMessage } from './errors.js';
+import {
+  checkOpaque,
+  editRanges,
+  noRanges,
+  outsideOpaque,
+  readOptions,
+  sameRanges,
+  shiftRanges,
+  type SourceText,
+} from './opaque.js';
 import {
   compareIssues,
   type LocalPlugin,
@@ -30,7 +41,7 @@ import {
 
 type SessionPlan = {
   analyze(
-    text: string,
+    source: SourceText,
     spans?: GradedSentence[]
   ): { analysis: Analysis; total: number };
   local: readonly LocalPlugin[];
@@ -98,6 +109,7 @@ export function createGradingSession(
   let scoringFailure: string | undefined;
   let total = 0;
   const markedBlocks = new Set<Block>();
+  const opaqueBlocks = new Set<Block>();
   const counts: Counts = { letters: 0, words: 0, sentences: 0 };
 
   function assertOpen() {
@@ -107,13 +119,21 @@ export function createGradingSession(
   function snapshot(): Snapshot {
     const pending = cache.pending();
     const errors = cache.failures();
-    const ranked: RankedIssue[] = [];
+    let ranked: RankedIssue[] = [];
     for (const block of markedBlocks) {
       const base = positions.start(block);
       for (const issue of block.findings) ranked.push(moveIssue(issue, base));
     }
     cache.append(ranked, positions.start);
     ranked.sort((a, b) => compareIssues(a, b) || a.index - b.index);
+    if (opaqueBlocks.size) {
+      const ranges: TextRange[] = [];
+      for (const block of opaqueBlocks)
+        for (const range of shiftRanges(block.opaque, positions.start(block)))
+          ranges.push(range);
+      ranges.sort((a, b) => a.start - b.start);
+      ranked = outsideOpaque(ranked, ranges);
+    }
     const issues = ranked.map(({ index: _index, ...issue }) => issue);
     if (
       scoringFailure === undefined &&
@@ -172,16 +192,17 @@ export function createGradingSession(
   }
 
   function prepare(
-    { text, spans, separator }: BlockInput,
+    { text, opaque, spans, separator }: BlockInput,
     start: number
   ): Block {
-    const { analysis, total } = plan.analyze(text, spans);
+    const { analysis, total } = plan.analyze({ text, opaque }, spans);
     const findings: RankedIssue[] = [];
     for (const [index, plugin] of plan.local.entries()) {
       for (const issue of plugin(analysis)) findings.push({ ...issue, index });
     }
     return {
       text,
+      opaque,
       separator,
       offset: start,
       total,
@@ -197,8 +218,13 @@ export function createGradingSession(
     counts.sentences += sign * block.counts.sentences;
     counts.letters += sign * block.counts.letters;
     total += sign * block.total;
-    if (sign === -1) markedBlocks.delete(block);
-    else if (block.findings.length) markedBlocks.add(block);
+    if (sign === -1) {
+      markedBlocks.delete(block);
+      opaqueBlocks.delete(block);
+      return;
+    }
+    if (block.findings.length) markedBlocks.add(block);
+    if (block.opaque.length) opaqueBlocks.add(block);
   }
 
   const alwaysRun = plan.scoped.some(({ plugin }) => plugin.cache === false);
@@ -208,18 +234,20 @@ export function createGradingSession(
     return publish();
   }
 
-  function replace(begin: number, end: number, text: string): Snapshot {
+  function replace(begin: number, end: number, source: SourceText): Snapshot {
     const refresh = cache.prepareRefresh();
     if (
       !refresh &&
       !alwaysRun &&
       end === begin + 1 &&
-      blocks[begin]!.text === text
+      blocks[begin]!.text === source.text &&
+      blocks[begin]!.opaque.length === source.opaque.length &&
+      sameRanges(source.opaque, 0, blocks[begin]!.opaque, 0)
     )
       return finishEdit();
     const { first, after, parts } = plan.edit
-      ? plan.edit(blocks, begin, end, text)
-      : { first: begin, after: end, parts: [{ text, separator: '' }] };
+      ? plan.edit(blocks, begin, end, source)
+      : { first: begin, after: end, parts: [{ ...source, separator: '' }] };
     let start = blocks[first] ? positions.start(blocks[first]) : 0;
     const added: Block[] = [];
     try {
@@ -260,22 +288,36 @@ export function createGradingSession(
   }
 
   return {
-    update(text) {
+    update(text, options) {
       assertOpen();
-      if (blocks.length < 2) return replace(0, blocks.length, text);
+      const opaque = readOptions(text, options);
+      if (blocks.length < 2) return replace(0, blocks.length, { text, opaque });
       // A snapshot has no edit range. Compare complete blocks from both
       // sides, including their separators, without rebuilding the old text.
       let first = 0;
       let last = blocks.length - 1;
+      let firstRange = 0;
+      let afterRange = opaque.length;
       while (first < last) {
         const block = blocks[first]!;
         const next = blocks[first + 1]!;
         const delimiter = positions.start(next) - 1;
+        const start = positions.start(block);
         if (
           text[delimiter] !== next.separator ||
-          text.slice(positions.start(block), delimiter) !== block.text
+          text.slice(start, delimiter) !== block.text
         )
           break;
+        const nextRange = firstRange + block.opaque.length;
+        // Another range can start in this block or cover the separator.
+        if (
+          nextRange > firstRange &&
+          !sameRanges(opaque, firstRange, block.opaque, start)
+        )
+          break;
+        if (nextRange < opaque.length && opaque[nextRange]!.start <= delimiter)
+          break;
+        firstRange = nextRange;
         first++;
       }
       const start = positions.start(blocks[first]!);
@@ -283,18 +325,27 @@ export function createGradingSession(
       while (last > first) {
         const block = blocks[last]!;
         const delimiter = end - block.text.length - 1;
+        const range = afterRange - block.opaque.length;
         if (
           delimiter < start ||
           text[delimiter] !== block.separator ||
-          text.slice(delimiter + 1, end) !== block.text
+          text.slice(delimiter + 1, end) !== block.text ||
+          range < firstRange ||
+          (range < afterRange &&
+            !sameRanges(opaque, range, block.opaque, delimiter + 1)) ||
+          (range > firstRange && opaque[range - 1]!.end > delimiter)
         )
           break;
+        afterRange = range;
         end = delimiter;
         last--;
       }
-      return replace(first, last + 1, text.slice(start, end));
+      return replace(first, last + 1, {
+        text: text.slice(start, end),
+        opaque: shiftRanges(opaque.slice(firstRange, afterRange), -start),
+      });
     },
-    apply({ from, to, insert }) {
+    apply({ from, to, insert, opaque }) {
       assertOpen();
       const last = blocks.at(-1);
       const length = last ? positions.start(last) + last.text.length : 0;
@@ -307,7 +358,10 @@ export function createGradingSession(
         typeof insert !== 'string'
       )
         throw new RangeError(errorMessage('invalidEdit'));
-      if (!last) return replace(0, 0, insert);
+      const inserted =
+        opaque === undefined ? undefined : checkOpaque(insert, opaque);
+      if (!last)
+        return replace(0, 0, { text: insert, opaque: inserted ?? noRanges });
       const first = positions.locate(blocks, from);
       const end = positions.locate(blocks, to);
       const left = blocks[first]!,
@@ -319,11 +373,10 @@ export function createGradingSession(
         (right.text.codePointAt(b - 1) ?? 0) > 0xffff
       )
         throw new RangeError(errorMessage('invalidEdit'));
-      return replace(
-        first,
-        end + 1,
-        left.text.slice(0, a) + insert + right.text.slice(b)
-      );
+      return replace(first, end + 1, {
+        text: left.text.slice(0, a) + insert + right.text.slice(b),
+        opaque: editRanges(left, a, right, b, insert, inserted),
+      });
     },
     subscribe(listener) {
       assertOpen();
@@ -340,7 +393,7 @@ export function createGradingSession(
     },
     async flush() {
       assertOpen();
-      if (!revision) replace(0, 0, '');
+      if (!revision) replace(0, 0, { text: '', opaque: noRanges });
       cache.start(true);
       if (!cache.pending().length) return snapshot();
       return new Promise<Snapshot>((resolve, reject) =>

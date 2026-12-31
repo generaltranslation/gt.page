@@ -1,17 +1,5 @@
-import type { Difficulty, SyncPlugin } from './contract.js';
+import type { Difficulty, DifficultyOptions, SyncPlugin } from './contract.js';
 import { errorMessage } from './errors.js';
-
-export interface DifficultyOptions {
-  readonly hard?: number;
-  readonly veryHard?: number;
-  readonly minWords?: number;
-}
-
-export const defaultDifficulty = Object.freeze({
-  hard: 10,
-  veryHard: 14,
-  minWords: 12,
-});
 
 type DifficultyPlugin = SyncPlugin<
   Record<Difficulty, null>,
@@ -22,19 +10,19 @@ type DifficultyPlugin = SyncPlugin<
 export function classifyDifficulty(
   score: number,
   words: number,
-  { hard, veryHard, minWords }: Required<DifficultyOptions>
+  { hard, veryHard, minWords }: DifficultyOptions
 ): Difficulty | undefined {
   const rounded = Math.round(score);
   if (words < minWords || rounded < hard) return;
   return rounded >= veryHard ? 'veryHard' : 'hard';
 }
 
-/** Classify each sentence at most once using its rounded score. */
-export function sentenceDifficulty({
-  hard = defaultDifficulty.hard,
-  veryHard = defaultDifficulty.veryHard,
-  minWords = defaultDifficulty.minWords,
-}: DifficultyOptions = {}): DifficultyPlugin {
+/** Reject unusable thresholds before grading starts. */
+export function validateDifficulty({
+  hard,
+  veryHard,
+  minWords,
+}: DifficultyOptions): DifficultyOptions {
   if (
     !Number.isInteger(hard) ||
     !Number.isInteger(veryHard) ||
@@ -45,7 +33,14 @@ export function sentenceDifficulty({
     throw new RangeError(errorMessage('invalidThresholds'));
   if (!Number.isSafeInteger(minWords) || minWords < 1)
     throw new RangeError(errorMessage('invalidMinWords'));
-  const options = { hard, veryHard, minWords };
+  return { hard, veryHard, minWords };
+}
+
+/** Classify each sentence at most once using its rounded score. */
+export function sentenceDifficulty(
+  difficulty: DifficultyOptions
+): DifficultyPlugin {
+  const options = validateDifficulty(difficulty);
   return Object.freeze<DifficultyPlugin>({
     name: 'difficulty',
     scope: 'sentence',

@@ -39,7 +39,7 @@ export function analyze({ snapshot, settings }: Request): Report {
   return mapReport(
     snapshot,
     settings,
-    createGrader(settings).grade(snapshot.text)
+    createGrader(settings).grade(snapshot.text, { opaque: snapshot.opaque })
   );
 }
 
@@ -62,10 +62,13 @@ export function createAnalyzer(
         session!.apply(request.edit);
         return;
       }
-      dispose();
-      session = open(request.settings);
-      session.subscribe(({ result }) => send({ id, result }));
-      session.update(request.text);
+      const { text, opaque } = request;
+      if ('settings' in request) {
+        dispose();
+        session = open(request.settings);
+        session.subscribe(({ result }) => send({ id, result }));
+      }
+      session!.update(text, { opaque });
     },
     dispose,
   };

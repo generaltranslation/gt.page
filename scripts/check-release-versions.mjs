@@ -13,7 +13,12 @@ export function releasePackages() {
   ]).map(read);
   for (const pkg of manifests) assert.equal(pkg.license, 'MIT', pkg.name);
   const packages = manifests.filter((pkg) => !pkg.private);
-  const names = ['@gt-grader/core', '@gt-grader/en', 'gt-grader'];
+  const names = [
+    '@gt-grader/core',
+    '@gt-grader/en',
+    '@gt-grader/en-us',
+    'gt-grader',
+  ];
   assert.deepEqual(packages.map((pkg) => pkg.name).sort(), names);
   const config = read('.changeset/config.json');
   assert.equal(config.fixed.length, 1);
@@ -35,8 +40,9 @@ const published = ({ version, metadata }) =>
   Boolean(metadata.versions?.[version]);
 
 export function validateVersions(packages, tags) {
-  // Changesets runs on ordinary pushes too. An existing release can be an
-  // ancestor, but a partial release must finish from the exact same commit.
+  // Changesets runs on ordinary pushes too. A complete release leaves nothing to
+  // publish, so it needs no tags (0.0.0 was published by hand without them).
+  // A partial release must finish from the exact same commit.
   const complete = packages.every(published);
   for (const pkg of packages) {
     const tag = tagOf(pkg);
@@ -51,7 +57,7 @@ export function validateVersions(packages, tags) {
     if (!published(pkg)) {
       if (tags.all.has(tag))
         throw new Error(tag + ' is tagged but absent from npm');
-    } else if (!tags.merged.has(tag)) {
+    } else if (!complete && !tags.merged.has(tag)) {
       throw new Error(
         tag + ' already exists on npm without a matching release tag'
       );
@@ -59,6 +65,20 @@ export function validateVersions(packages, tags) {
       throw new Error('Retry the partial release at ' + tag);
     }
   }
+}
+
+// A trusted publisher can only be attached to a package that exists. Stop
+// before publishing, or the other packages would release without this one.
+export function requireRegistered(packages) {
+  const missing = packages
+    .filter(({ metadata }) => !Object.keys(metadata.versions ?? {}).length)
+    .map(({ name }) => name);
+  if (missing.length)
+    throw new Error(
+      'Not on npm yet: ' +
+        missing.join(', ') +
+        '. Follow "Add a package" in .changeset/README.md first.'
+    );
 }
 
 function gitTags(...args) {
@@ -86,6 +106,7 @@ async function onRegistry({ name, version }) {
 
 if (import.meta.main) {
   const packages = await Promise.all(releasePackages().map(onRegistry));
+  requireRegistered(packages);
   validateVersions(packages, {
     all: gitTags(),
     merged: gitTags('--merged', 'HEAD'),

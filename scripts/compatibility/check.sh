@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Pass the directory containing the three grader archives.
+# Pass the directory containing the four grader archives.
 set -euo pipefail
 consumer=$(mktemp -d)
 trap 'rm -rf "$consumer"' EXIT
-cp "$1"/gt-grader{,-core,-en}.tgz "$(dirname "$0")"/{consumer.mts,browsers.mjs} "$consumer/"
+cp "$1"/gt-grader{,-core,-en,-en-us}.tgz "$(dirname "$0")"/{consumer.mts,browsers.mjs} "$consumer/"
 cd "$consumer"
 printf '{"private":true,"type":"module"}\n' > package.json
 npm install --ignore-scripts --no-package-lock --no-audit --no-fund --save-exact \
-  ./gt-grader{,-core,-en}.tgz "typescript@${2:-7.1.2}"
+  ./gt-grader{,-core,-en,-en-us}.tgz "typescript@${2:-7.1.2}"
 
 node --version
 node_modules/.bin/tsc --version

@@ -30,6 +30,7 @@ function track(context: IncrementalContext = 'line') {
   return { inputs, segmenter };
 }
 
+const scoring = { sentence: () => 1 };
 const mark: Rule = (_text, sentence) => sentence.words;
 
 test('line segmentation keeps offsets, normalizes tokens and uses only the changed line', () => {
@@ -37,8 +38,9 @@ test('line segmentation keeps offsets, normalizes tokens and uses only the chang
   const language = defineLanguage({
     locale: 'qaa',
     segmenter,
+    scoring,
     rules: { mark },
-    blockLocal: [mark],
+    blockLocal: [mark, scoring.sentence],
     ruleNamespace: () => 'example',
   });
   const grader = new Grader({ languages: [language] });
@@ -65,7 +67,9 @@ test('a segmenter override must declare its own guarantees', () => {
     return split(text);
   };
   const session = new Grader({
-    languages: [{ locale: 'qaa', segmenter }],
+    languages: [
+      { locale: 'qaa', segmenter, scoring, blockLocal: [scoring.sentence] },
+    ],
     segmenter: override,
   }).createSession();
   session.update('one\ntwo\nthree');
@@ -80,8 +84,9 @@ test('document-aware callbacks fall back to full analysis after replacing local 
   const language = {
     locale: 'qaa',
     segmenter,
+    scoring,
     rules: { mark },
-    blockLocal: [mark],
+    blockLocal: [mark, scoring.sentence],
   };
   const needsDocument: Rule = (text, sentence) =>
     text.startsWith('a') ? sentence.words : [];
@@ -106,7 +111,11 @@ test('custom lookahead bounds determine when a long line can be partitioned', ()
     { words: 0, codeUnits: 5000 },
   ]) {
     const { segmenter, inputs } = track(context);
-    const grader = new Grader({ locale: 'qaa', segmenter });
+    const grader = new Grader({
+      languages: [
+        { locale: 'qaa', segmenter, scoring, blockLocal: [scoring.sentence] },
+      ],
+    });
     const session = grader.createSession();
     session.update(text);
     inputs.length = 0;
@@ -129,7 +138,9 @@ test('custom passages rejoin after edits with fresh offsets and duplicate inputs
   const { segmenter, inputs } = track();
   const calls: string[] = [];
   const grader = new Grader({
-    languages: [{ locale: 'qaa', segmenter }],
+    languages: [
+      { locale: 'qaa', segmenter, scoring, blockLocal: [scoring.sentence] },
+    ],
     plugins: [
       {
         name: 'review',
@@ -176,6 +187,7 @@ test('reject invalid restart guarantees and namespace declarations', () => {
     assert.throws(
       () =>
         new Grader({
+          scoring,
           segmenter: Object.assign((text: string) => split(text), {
             incremental: context,
           }),
@@ -194,6 +206,7 @@ test('reject invalid restart guarantees and namespace declarations', () => {
         languages: [
           {
             locale: 'qaa',
+            scoring,
             rules: { mark },
             ruleNamespace: () => 'bad.namespace',
           },
@@ -201,4 +214,20 @@ test('reject invalid restart guarantees and namespace declarations', () => {
       }),
     /namespace/
   );
+});
+
+test('a sentence scorer sees the whole document until it opts into fragments', () => {
+  const { segmenter, inputs } = track();
+  // This grade depends on the start of the document, far from the sentence.
+  const sentence = (_sentence: unknown, text: string) =>
+    text.startsWith('a') ? 2 : 4;
+  const grader = new Grader({
+    languages: [{ locale: 'qaa', segmenter, scoring: { sentence } }],
+  });
+  const session = grader.createSession();
+  assert.equal(session.update('a\nb\nc').result.score, 2);
+  const changed = session.apply({ from: 0, to: 1, insert: 'x' });
+  assert.deepEqual(inputs, ['a\nb\nc', 'x\nb\nc']);
+  assert.equal(changed.result.score, 4);
+  session.dispose();
 });

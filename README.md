@@ -3,119 +3,51 @@
     <img src="apps/page/public/gt-logo.svg" alt="General Translation" width="64" height="64">
   </a>
   <h1>gt.page</h1>
-  <p>A browser word processor with live readability feedback and writing rules you can customize.</p>
+  <p>Open-source, AI-native writing tools by <a href="https://generaltranslation.com">General Translation</a></p>
   <a href="apps/docs/content/page/index.md"><img alt="Editor guide" src="https://img.shields.io/badge/Editor%20guide-000000.svg?style=for-the-badge"></a>
   <a href="apps/docs/content/grader/api.md"><img alt="gt-grader API" src="https://img.shields.io/badge/gt--grader%20API-265BD6.svg?style=for-the-badge&amp;logo=typescript&amp;logoColor=white&amp;labelColor=000000"></a>
-  <a href="#contributing"><img alt="Contribute" src="https://img.shields.io/badge/Contribute-750014.svg?style=for-the-badge&amp;logo=github&amp;labelColor=000000"></a>
+  <a href="LICENSE.md"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-750014.svg?style=for-the-badge&amp;labelColor=000000"></a>
 </div>
 
-## Quick Start
+<br/>
 
-Use Node.js 26.15.1 and pnpm 12.29.0. Run these commands from the repository root.
+[gt.page](https://gt.page/) is General Translation's set of customizable, composable writing tools. We built it to help humans and agents write better.
 
-```sh
-pnpm install --frozen-lockfile
-pnpm dev
-```
+## gt-grader: Readability engine in code
 
-Open [gt.page locally](http://localhost:9463/) and choose **New document**. Your browser saves your draft and checks your writing as you type. No account or API key is required.
-
-Type “The letter **was written** by Sam.” Click the blue highlight to see the passive voice suggestion. Change the sentence to “Sam wrote the letter.” The highlight disappears and the reading grade drops from 4 to 3.
-
-## Documentation
-
-- [Save a snapshot](apps/docs/content/page/documents.md) before a big rewrite so you can restore the original.
-- [Set up Google Docs](apps/page/GOOGLE.md), then [open a file from Drive](apps/docs/content/page/google-docs.md) to edit the original or make a local copy.
-- [Set grade ranges for sentence highlights](apps/docs/content/page/writing.md) and turn individual suggestions on or off under **Manage rules**.
-- Use ChatGPT to [customize the editor](apps/page/README.md#change-the-editor-through-chat) or [write a rule](apps/page/README.md#write-a-rule-with-chatgpt). Try “Highlight repeated words like ‘the the’ in purple.”
-
-## gt-grader
-
-The editor’s [readability engine](packages/grader) also runs in JavaScript and TypeScript projects without network calls or runtime dependencies. [Install the package](apps/docs/content/grader/index.md) to try the same rewrite in code.
+`gt-grader` scores how hard a text is to read according to the US-standard [automated readability index](https://en.wikipedia.org/wiki/Automated_readability_index) and flags phrases to improve. It runs in Node.js and the browser with no network calls or runtime dependencies. `@gt-grader/core` is fully configurable, down to the language, tokenizer, and scoring algorithm: use the built-in checks or [write your own plugin](apps/docs/content/grader/checks.md).
 
 ```ts
-import { grade } from "gt-grader";
+import { grade } from 'gt-grader';
 
-const text = "The letter was written by Sam.";
-const { score, counts, issues } = grade(text);
-console.log(score); // 4
-console.log(counts); // { letters: 24, words: 6, sentences: 1 }
-console.log(issues);
-// [{ type: 'english.passive', range: { start: 11, end: 22 } }]
+const text = 'The report was quickly reviewed by the committee.';
+const { score, issues } = grade(text);
 
-console.log(grade("Sam wrote the letter.").issues);
-// []
+console.log(score); // 6
+
+for (const { type, range } of issues) {
+  console.log(type, text.slice(range.start, range.end));
+}
+// english.passive was quickly reviewed
+// english.adverb quickly
 ```
 
-Use each issue’s `range` to highlight the exact words with `text.slice(range.start, range.end)`. You can [choose plugins or write your own](apps/docs/content/grader/checks.md) and [use their findings to score a document](packages/grader/README.md#scoring-a-document-from-its-issues).
+## gt.page: Open-source, AI-native word processor
+
+[gt.page](https://gt.page/) runs `gt-grader` as you type and highlights phrases to improve. Start a new draft, edit a Google Doc, or open Markdown from GitHub. You can also [ask ChatGPT](apps/page/README.md#change-the-editor-through-chat) to change the editor itself.
+
+<img src=".github/assets/gt-page.png" alt="A gt.page document with highlighted phrases, writing suggestions beside the text and a reading grade of 8">
 
 ## Apps and Packages
 
-| Project                      | Description                                                    |
-| ---------------------------- | -------------------------------------------------------------- |
-| [gt.page](apps/page)         | Document editor, library, Google Docs integration and previews |
-| [gt-grader](packages/grader) | Readability scoring and configurable writing checks            |
-| [@gt-grader/core](packages/core) | Language-independent grading, incremental sessions and plugin APIs |
-| [@gt-grader/en](packages/en) | English segmentation, scoring rules and writing checks         |
-| [gt.page Docs](apps/docs)    | TanStack Start site for the editor and grader guides           |
-
-## Contributing
-
-Run both [CI checks](.github/workflows/check.yml) from the repository root before opening a pull request.
-
-```sh
-pnpm check
-pnpm check:package
-```
-
-`pnpm check` runs lint, formatting, type checks, tests, [readability evaluations](packages/grader/evals/README.md) and production builds. `pnpm check:package` tests offline installs of the three libraries, separately and together, including their JavaScript and TypeScript declarations.
-
-<details>
-<summary><strong>Write error messages</strong></summary>
-
-gt.page and gt-grader share [GT’s five-part checklist](https://github.com/generaltranslation/gt/pull/1412). Say `whatHappened` and give a concrete `fix`, a `wayOut` or both. Include `why` when the cause is known and `reassurance` when you can confirm what is safe. Write each field as a complete sentence.
-
-- For gt.page, follow the [editor catalog example](apps/page/README.md#writing-error-messages).
-- For gt-grader, add an entry to [the validation catalog](packages/core/src/errors.ts) and use its key, for example `throw new RangeError(errorMessage('invalidScore'))`. Preserve the exception type and any underlying cause. Let exceptions from caller-provided functions propagate unchanged.
-
-Run `pnpm check:errors` at the root to check both projects. Each project also runs the [shared check](scripts/check-errors.mts) during lint. It flags missing recovery steps, common vague phrases and inline error text. Verify that the suggested action works for the actual failure.
-
-</details>
-
-<details>
-<summary><strong>Develop the editor</strong></summary>
-
-`pnpm dev` builds all three libraries before starting Vite. Restart it after editing a library. The editor, customization preview and grading worker use the public `gt-grader` and `gt-grader/plugins` exports. Customize the grader in [grading/analyze.ts](apps/page/src/grading/analyze.ts).
-
-Put [Google Docs settings](apps/page/GOOGLE.md) in `apps/page/.env.local`. Run `pnpm build` and `pnpm preview` to [preview the editor](http://localhost:9464/).
-
-</details>
-
-<details>
-<summary><strong>Run and edit the docs</strong></summary>
-
-Run `pnpm dev:docs`, then open the [gt.page guides](http://localhost:3012/page) or the [gt-grader guides](http://localhost:3012/grader). Keep `pnpm dev` running in another terminal to follow links to the editor.
-
-Edit Markdown in [apps/docs/content](apps/docs/content). Start each guide with a title and a short paragraph, then use second-level headings for the table of contents. Add the guide’s slug and last update date to [the navigation](apps/docs/src/navigation.ts).
-
-**Copy page** copies the guide’s Markdown source. Append `.md` to a guide URL to read the same text. Both products share [the guide index](http://localhost:3012/llms.txt) and [the full Markdown export](http://localhost:3012/llms-full.txt).
-
-Run `pnpm build:docs` and `pnpm preview:docs` to [preview the docs](http://localhost:3013/). The docs site expects its own origin with `/page` and `/grader` at the root.
-
-</details>
-
-<details>
-<summary><strong>Check and release gt-grader</strong></summary>
-
-Run `pnpm --filter gt-grader check` to check the grader alone. The evaluation report goes to `packages/grader/reports/dev.json`.
-
-The [grader](packages/grader/package.json), [core](packages/core/package.json) and [English package](packages/en/package.json) are independently installable and released together. See the [Changesets release guide](.changeset/README.md) for the version policy, local checks and the initial release procedure.
-
-Run `pnpm bench:grader` to measure median elapsed time and peak process memory on long documents. The [compatibility workflow](.github/workflows/compatibility.yml) exercises packed consumers in Node.js and browser bundles.
-
-The grader bundles US English and includes individual checks in `gt-grader/plugins`. Import `Grader` from `@gt-grader/core` to configure your own languages. The `@gt-grader/en` package exports `enUS` and `issueLabels`. Use `enUS.rules` for sentence checks, `enUS.scoring.adjustments` for scoring, and `@gt-grader/en/segmenter` for segmentation alone.
-
-</details>
+<pre>
+<a href="apps/page">gt.page</a>                Document editor
+<a href="packages/grader">gt-grader</a>              Readability engine
+├── <a href="packages/core">@gt-grader/core</a>    Language-independent grading
+├── <a href="packages/en">@gt-grader/en</a>      Rules shared by English dialects
+└── <a href="packages/en-us">@gt-grader/en-us</a>   US English rules
+<a href="apps/docs">docs</a>                   Guides for gt.page and gt-grader
+</pre>
 
 ## License
 

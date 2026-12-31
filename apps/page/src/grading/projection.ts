@@ -22,8 +22,27 @@ export function mapFindings(
     while (cursor + 1 < runs.length && runs[cursor + 1]!.start <= start)
       cursor++;
     const run = runs[cursor]!;
-    const from = run.pos + start - run.start;
-    return { type, from, to: from + end - start, text: text.slice(start, end) };
+    // A finding can continue past a skipped tag. Map its last character.
+    let last = cursor;
+    while (last + 1 < runs.length && runs[last + 1]!.start < end) last++;
+    const tail = runs[last]!;
+    return {
+      type,
+      from: run.pos + start - run.start,
+      to: tail.pos + end - tail.start,
+      text: text.slice(start, end),
+    };
+  });
+}
+
+// Custom rules read the whole text. Like the grader, drop their matches that
+// lie entirely inside inline code. Both lists are in order.
+function outsideCode(matches: RuleMatch[], opaque: Snapshot['opaque']) {
+  let next = 0;
+  return matches.filter(({ start, end }) => {
+    while (next < opaque.length && opaque[next]!.end <= start) next++;
+    const range = opaque[next];
+    return !range || start < range.start || end > range.end;
   });
 }
 
@@ -46,7 +65,7 @@ export function mapReport(
   const report: Report = {
     score,
     counts,
-    issues: mapFindings(snapshot, visible),
+    issues: mapFindings(snapshot, outsideCode(visible, snapshot.opaque)),
   };
   if (custom) report.ruleErrors = custom.ruleErrors;
   return report;
@@ -86,14 +105,60 @@ export function textEdit(before: string, after: string) {
   return { from, to, insert: after.slice(from, end) };
 }
 
+// Raw HTML keeps its source, either as marked text or as a whole block.
+function isHtml(node: Node, parent: Node) {
+  return (
+    (parent.type.name === 'mdx_block' && parent.attrs.html) ||
+    node.marks.some(
+      ({ type, attrs }) => type.name === 'mdx_inline' && attrs.html
+    )
+  );
+}
+
+// Comments, scripts, styles, declarations and tags. Quoted attributes can
+// contain a closing bracket. Unclosed comments run to the end of the block.
+const markup =
+  /<!--[\s\S]*?(?:-->|$)|<(script|style)(?![-\w])[\s\S]*?(?:<\/\1\s*>|$)|<[!?][^<>]*>|<\/?([a-z][^\s<>/]*)(?=[\s/>])(?:"[^"]*"|'[^']*'|[^<>"'])*>/gi;
+
+// Like the hard breaks and blocks they stand for, these tags end a line. Any
+// other tag can sit within a sentence or even a word.
+const lineTags = new Set(
+  `address article aside blockquote br center dd details dialog div dl dt
+   fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main
+   menu nav ol option p pre search section summary table tbody td tfoot th
+   thead tr ul`.split(/\s+/)
+);
+
+// A comment in MDX is an expression with nothing else in it.
+const mdxComment = /^\{\s*\/\*(?:(?!\*\/)[\s\S])*\*\/\s*\}$/;
+
+function isMdxComment(node: Node, parent: Node) {
+  return (
+    (parent.type.name === 'mdx_block' ||
+      node.marks.some(({ type }) => type.name === 'mdx_inline')) &&
+    mdxComment.test(node.text!)
+  );
+}
+
+// MDX expressions such as {props.name} are code too. Task markers share their
+// mark but do not stand in for a word.
+function isCode(node: Node) {
+  return node.marks.some(
+    ({ type }) =>
+      type.name === 'code' ||
+      (type.name === 'mdx_inline' && node.text!.startsWith('{'))
+  );
+}
+
 // Ordinary typing changes a single text block. ProseMirror's diff skips
 // unchanged subtrees by identity. Reproject fully for structural changes,
-// empty blocks, inline atoms or structured data with disjoint text runs.
+// empty blocks, inline atoms, inline code, raw HTML or structured data with disjoint
+// text runs.
 export function projectEdit(
   previous: { doc: Node; snapshot: Snapshot },
   doc: Node
 ) {
-  const { text, runs } = previous.snapshot;
+  const { text, opaque, runs } = previous.snapshot;
   const start = previous.doc.content.findDiffStart(doc.content);
   if (start === null)
     return {
@@ -110,6 +175,12 @@ export function projectEdit(
     !before.parent.firstChild?.isText ||
     after.parent.childCount !== 1 ||
     !after.parent.firstChild?.isText ||
+    isCode(before.parent.firstChild) ||
+    isCode(after.parent.firstChild) ||
+    isHtml(before.parent.firstChild, before.parent) ||
+    isHtml(after.parent.firstChild, after.parent) ||
+    isMdxComment(before.parent.firstChild, before.parent) ||
+    isMdxComment(after.parent.firstChild, after.parent) ||
     blockFormat(before.parent) ||
     blockFormat(after.parent)
   )
@@ -137,6 +208,12 @@ export function projectEdit(
     edit: { from, to, insert },
     snapshot: {
       text: text.slice(0, from) + insert + text.slice(to),
+      // The edited block has no inline code, so no range contains the edit.
+      opaque: delta
+        ? opaque.map((r) =>
+            r.start < to ? r : { start: r.start + delta, end: r.end + delta }
+          )
+        : opaque,
       runs: delta
         ? runs.map((r) =>
             r.start <= run.start
@@ -165,25 +242,60 @@ export function projectWith(
   read: (block: DataBlock, node: Node) => ValueRange[] | undefined
 ): Snapshot {
   const runs: Snapshot['runs'] = [];
+  const opaque: { start: number; end: number }[] = [];
   let text = '';
   let end = -1;
+  // Where text resumes on the same line after a skipped tag or comment.
+  let resume = -1;
   let remaining = maxDocumentSize;
   let blocks = 0;
 
   // Marks can split a word without using document positions. Any gap means
-  // a block, atom or skipped syntax. Keep values on separate lines.
+  // a block, atom or skipped syntax. Keep values on separate lines, except
+  // around inline HTML.
   function append(value: string, pos: number) {
     if (pos !== end) {
-      if (text.length) text += '\n';
+      if (text.length && pos !== resume) text += '\n';
       runs.push({ start: text.length, pos });
     }
     text += value;
     end = pos + value.length;
   }
 
-  doc.descendants((node, pos) => {
+  function skip(from: number, to: number) {
+    if (from === end || from === resume) resume = to;
+  }
+
+  function appendHtml(source: string, pos: number) {
+    let from = 0;
+    for (const match of source.matchAll(markup)) {
+      const { 0: tag, 2: name, index } = match;
+      if (index > from) append(source.slice(from, index), pos + from);
+      from = index + tag.length;
+      if (!name || !lineTags.has(name.toLowerCase()))
+        skip(pos + index, pos + from);
+    }
+    if (from < source.length) append(source.slice(from), pos + from);
+  }
+
+  doc.descendants((node, pos, parent) => {
     if (node.isText) {
+      if (isHtml(node, parent!)) {
+        appendHtml(node.text!, pos);
+        return;
+      }
+      if (isMdxComment(node, parent!)) {
+        skip(pos, pos + node.nodeSize);
+        return;
+      }
       append(node.text!, pos);
+      if (isCode(node)) {
+        const start = text.length - node.text!.length;
+        const last = opaque.at(-1);
+        // Other marks, such as bold, can divide one piece of code.
+        if (last?.end === start) last.end = text.length;
+        else opaque.push({ start, end: text.length });
+      }
       return;
     }
     const format = blockFormat(node);
@@ -210,7 +322,7 @@ export function projectWith(
       append(source.slice(range.start, range.end), pos + 1 + range.start);
     return false;
   });
-  return { text, runs };
+  return { text, opaque, runs };
 }
 
 // Only new blocks travel to the worker. Ordinary edits need one synchronous

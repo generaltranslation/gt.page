@@ -206,9 +206,9 @@ importers:
 
   apps/docs:
     dependencies:
-      '@gt-grader/en':
+      '@gt-grader/en-us':
         specifier: workspace:*
-        version: link:../../packages/en
+        version: link:../../packages/en-us
       '@heroicons/react':
         specifier: 2.2.0
         version: 2.2.0(react@19.3.1)
@@ -422,6 +422,18 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/en-us:
+    devDependencies:
+      '@gt-grader/en':
+        specifier: workspace:*
+        version: link:../en
+      tsdown:
+        specifier: 0.23.8
+        version: 0.23.8(typescript@5.9.3)
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   packages/grader:
     devDependencies:
       '@gt-grader/core':
@@ -430,6 +442,9 @@ importers:
       '@gt-grader/en':
         specifier: workspace:*
         version: link:../en
+      '@gt-grader/en-us':
+        specifier: workspace:*
+        version: link:../en-us
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12

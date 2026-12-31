@@ -53,6 +53,7 @@ test('all built-ins have local labels and a disabled check never changes the sco
   assert.deepEqual([...checkTypes].sort(), Object.keys(checkMessages).sort());
   const snapshot = {
     text: 'We were quickly informed. Generally speaking, they probably ran very slowly.',
+    opaque: [],
     runs: [{ start: 0, pos: 1 }],
   };
   const run = (disabled: Settings['disabled']) =>

@@ -268,3 +268,48 @@ test('a failed batch entry cannot duplicate an earlier success on retry', async 
   );
   session.dispose();
 });
+
+test('a new cache version also discards results kept for undo', () => {
+  let version = '1';
+  const seen: string[] = [];
+  const session = new Grader({
+    plugins: [
+      {
+        name: 'versioned',
+        mode: 'sync',
+        scope: 'sentence',
+        get cacheVersion() {
+          return version;
+        },
+        run({ text }) {
+          seen.push(text);
+          return [];
+        },
+      },
+    ],
+  }).createSession();
+  session.update('One.');
+  session.update('Two.');
+  session.update('One.');
+  assert.deepEqual(seen, ['One.', 'Two.']);
+  version = '2';
+  session.update('One.');
+  assert.deepEqual(seen, ['One.', 'Two.', 'One.']);
+  session.update('Two.');
+  assert.deepEqual(seen, ['One.', 'Two.', 'One.', 'Two.']);
+});
+
+test('invalid subscribers and cache versions are rejected', () => {
+  const session = new Grader().createSession();
+  // @ts-expect-error A listener must be a function.
+  assert.throws(() => session.subscribe('listen'), TypeError);
+  const plugin = {
+    name: 'bad',
+    mode: 'sync' as const,
+    scope: 'sentence' as const,
+    cacheVersion: 1,
+    run: () => [],
+  };
+  // @ts-expect-error A cache version must be a string.
+  assert.throws(() => new Grader({ plugins: [plugin] }), TypeError);
+});

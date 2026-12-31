@@ -1,5 +1,6 @@
 import type { Node } from 'prosemirror-model';
 import type {
+  GradeOptions,
   GradingSession,
   ReadabilityResult,
   SessionSnapshot,
@@ -40,14 +41,18 @@ export type Report = Omit<ReadabilityResult, 'issues'> & {
 
 export type Snapshot = {
   text: string;
+  /** Inline code and MDX expressions. The grader reads each as one word. */
+  opaque: GradeOptions['opaque'];
   runs: { start: number; pos: number }[];
 };
 export type Request = { snapshot: Snapshot; settings: Settings };
 
 // A worker owns one session. Keep document positions on the editor side and
 // send only the projected text or a replacement within its previous version.
+// A request without settings keeps the session and its cached results.
 export type GradeRequest = { id: number } & (
-  | { settings: Settings; text: string }
+  | { settings: Settings; text: string; opaque: Snapshot['opaque'] }
+  | { text: string; opaque: Snapshot['opaque'] }
   | { edit: Parameters<GradingSession['apply']>[0] }
 );
 export type GradeResponse = { id: number; result: SessionSnapshot['result'] };

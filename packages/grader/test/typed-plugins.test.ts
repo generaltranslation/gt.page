@@ -112,6 +112,7 @@ test('cache identity includes the normalized word and the sentence score', () =>
     },
   });
   const result = new CoreGrader({
+    scoring: { sentence: () => 1 },
     segmenter: () => [
       { start: 0, end: 3, words: [{ start: 0, end: 2, form: 'A' }] },
       { start: 4, end: 7, words: [{ start: 4, end: 6, form: 'B' }] },
