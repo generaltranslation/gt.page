@@ -1,6 +1,3 @@
-@import './footer.css';
-@import './header.css';
-
 /* The editor owns the viewport. Legal documents use normal page scrolling. */
 body:has(.legal-root) {
   overflow: visible;
@@ -8,6 +5,9 @@ body:has(.legal-root) {
 
 /* Match the rails, type and section dividers on generaltranslation.com/legal. */
 .legal-root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
   --tc-paper: #fff;
   --tc-ink: #070707;
   --tc-ink-2: rgb(7 7 7 / 63%);
@@ -38,7 +38,30 @@ body:has(.legal-root) {
   outline: 2px solid var(--blue);
   outline-offset: 3px;
 }
+.legal-root .topbar {
+  position: sticky;
+  top: 0;
+  justify-content: space-between;
+  color: var(--ink);
+}
+.legal-root .download-page {
+  margin: 0;
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 460px) {
+  .legal-root .identity {
+    font-size: 18px;
+    gap: 5px;
+  }
+  .legal-root .download-page {
+    padding-inline: 9px;
+    column-gap: 7px;
+    font-size: 13px;
+  }
+}
 .legal-root .tc-rail {
+  flex: 1;
   position: relative;
   width: min(1104px, 100%);
   margin-inline: auto;
@@ -60,15 +83,11 @@ body:has(.legal-root) {
 .tc-back-link:hover {
   color: var(--tc-ink);
 }
-.legal-footer {
-  border-top: 1px solid var(--tc-hair);
-}
 .legal-index-list {
   position: relative;
   border-top: 1px solid var(--tc-hair);
 }
-.legal-index-list::before,
-.legal-footer .tc-rail::before {
+.legal-index-list::before {
   content: '';
   position: absolute;
   top: -5px;
@@ -349,8 +368,14 @@ body:has(.legal-root) {
   }
 }
 @media print {
-  .legal-header,
-  .legal-footer,
+  .legal-root,
+  [data-theme='dark'] .legal-root {
+    --tc-paper: white;
+    --tc-ink: black;
+    --tc-ink-2: black;
+    --tc-ink-3: #444;
+  }
+  .legal-root .topbar,
   .legal-toc,
   .tc-back-link {
     display: none;

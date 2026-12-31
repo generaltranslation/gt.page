@@ -76,7 +76,8 @@ import {
   useUnloadGuard,
   type SaveStatus,
 } from './saveStatus';
-import { Connections, DownloadPage } from './Connections';
+import { Connections } from './Connections';
+import { DownloadPage } from './DownloadPage';
 import { useChatGPT, useChatGPTFixes } from './useChatGPT';
 import { usePangram } from './usePangram';
 import { pangram as pangramText } from '../library/messages.en-US';
@@ -651,7 +652,7 @@ export function Workspace({
             {login ? gitAccount.open : gitAccount.connect}
           </button>
         ) : (
-          <DownloadPage inline />
+          <DownloadPage variant='inline' />
         ))}
       <button type='button' onClick={links.dismiss}>
         {workspace.dismiss}

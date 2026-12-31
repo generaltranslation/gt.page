@@ -292,7 +292,7 @@ test('the first HTML names the platform the server detected', async () => {
   } = await runnerImport<{
     createElement: typeof createElement;
     renderToStaticMarkup: typeof renderToStaticMarkup;
-    DownloadPage: typeof import('../src/workspace/Connections.tsx').DownloadPage;
+    DownloadPage: typeof import('../src/workspace/DownloadPage.tsx').DownloadPage;
     RequestedDownload: typeof import('../src/workspace/useDownload.ts').RequestedDownload;
   }>('virtual:download', {
     configFile: false,
@@ -304,7 +304,7 @@ test('the first HTML names the platform the server detected', async () => {
           id === '\0virtual:download'
             ? `export { createElement } from 'react';
                export { renderToStaticMarkup } from 'react-dom/server';
-               export { DownloadPage } from '/src/workspace/Connections.tsx';
+               export { DownloadPage } from '/src/workspace/DownloadPage.tsx';
                export { RequestedDownload } from '/src/workspace/useDownload.ts';`
             : undefined,
       },
@@ -316,10 +316,18 @@ test('the first HTML names the platform the server detected', async () => {
     ['windows', '/download?platform=windows', 'Download for Windows'],
     ['linux-x64', '/download?platform=linux-x64', 'Download for Linux'],
   ] as const) {
-    const html = render(
-      element(module.RequestedDownload, { value }, element(module.DownloadPage))
-    );
-    assert.ok(html.includes(`href="${href}"`));
-    assert.ok(html.includes(`<span>${label}</span>`));
+    for (const variant of ['library', 'header'] as const) {
+      const html = render(
+        element(
+          module.RequestedDownload,
+          { value },
+          element(module.DownloadPage, { variant })
+        )
+      );
+      assert.ok(html.includes(`href="${href}"`));
+      assert.ok(html.includes(`<span>${label}</span>`));
+      if (variant === 'header') assert.doesNotMatch(html, /Connect|<small/);
+      else assert.match(html, /<small[^>]*>Connect/);
+    }
   }
 });

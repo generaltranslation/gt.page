@@ -2,39 +2,9 @@ export const pageLabels = {
   contents: 'Contents',
   contact: 'Contact Information',
   updated: 'Last updated: {date}',
-  description: 'Policies, terms, and data processing information for GT Page.',
+  description:
+    'Policies, terms, and data processing information for the GT Page web and desktop apps.',
   count: '{count} published documents',
-  search: 'Search',
-  sections: 'Search legal sections',
-  open: 'Open',
-  menu: 'Menu',
-  editor: 'Open editor',
-  docs: 'Docs',
-  viewResources: 'View legal resources',
-  viewTerms: 'Read terms',
-  viewPrivacy: 'Read privacy policy',
-  viewDocs: 'Open docs',
-} as const;
-
-export const footer = {
-  home: 'GT Page home',
-  tagline: 'An open-source word processor by General Translation.',
-  product: 'GT Page',
-  editor: 'Web editor',
-  downloads: 'Downloads',
-  guides: 'Guides',
-  quickstart: 'Quickstart',
-  drafts: 'Managing drafts',
-  google: 'Google Docs',
-  writing: 'Writing suggestions',
-  resources: 'Resources',
-  github: 'GitHub',
-  issues: 'Report an issue',
-  license: 'MIT License',
-  company: 'Company',
-  careers: 'Careers',
-  contact: 'Contact',
-  copyright: '© {year} General Translation, Inc. All rights reserved.',
 } as const;
 
 type Section = {
@@ -53,8 +23,7 @@ type Policy = {
 
 export const terms: Policy = {
   updated: '2026-12-30',
-  description:
-    'Terms governing use of the GT Page website, web editor and desktop app.',
+  description: 'Terms governing use of GT Page on the web and desktop.',
   introduction: [
     'These Terms of Service (“Terms”) are an agreement between you and General Translation, Inc., a Delaware corporation (“General Translation,” “we,” “our” or “us”). They govern your use of the gt.page website, the web editor, the desktop app and the related services we operate (together, “GT Page”).',
     'By using GT Page, you agree to these Terms. If you use GT Page on behalf of an organization, you represent that you have authority to accept these Terms for that organization. In that case, “you” includes the organization.',
@@ -87,7 +56,7 @@ export const terms: Policy = {
       paragraphs: [
         'You decide whether to connect Google Docs, GitHub, ChatGPT or Pangram. Connecting a service lets GT Page act on your behalf within your permissions and settings. Each provider has its own terms, privacy practices and usage limits. You are responsible for charges on your accounts.',
         'Google Docs edits save automatically to the original file. A scheduled GitHub push can publish changes to a repository where others can see them. Check the destination and its sharing settings before you start. Confirm that your edits have reached the provider before closing GT Page.',
-        'On desktop, the ChatGPT and Pangram setup windows start with automatic processing selected. Turn it off before closing setup if you do not want the provider to receive text automatically. Review the privacy details before opening confidential material.',
+        'When you connect ChatGPT or Pangram on desktop, automatic checks are on by default. Once you sign in and close setup, GT Page can send text from the document you have open to that provider without asking each time. You can turn off the switch before closing setup. Review the privacy details before opening confidential material.',
       ],
       links: [
         {
@@ -190,7 +159,7 @@ export const privacy: Policy = {
   introduction: [
     'This Privacy Policy explains how General Translation, Inc. (“General Translation,” “we,” “our” or “us”) handles personal data when you use the gt.page website, the web editor and the GT Page desktop app. Personal data means information that identifies you or can be linked to you.',
     'You can write without an account. GT Page saves local drafts and checks readability on your device. Our servers do not receive your drafts for storage, syncing or readability checks. If you use Google Docs, your device opens and saves files directly with Google.',
-    'Optional desktop features can send text from your drafts, Google Docs and GitHub files directly to OpenAI or Pangram. When you connect either service, check the automatic settings described below before closing the setup window.',
+    'If you connect ChatGPT or Pangram on desktop, GT Page can send text from the document you have open directly to that provider. Each service starts with automatic checks on. You can turn them off before closing setup. Connecting Google Docs alone does not enable either service.',
   ],
   email: 'privacy@generaltranslation.com',
   sections: {
@@ -281,19 +250,19 @@ export const privacy: Policy = {
       ],
     },
     desktop: {
-      title: 'Connected Desktop Services',
+      title: 'ChatGPT, Pangram and GitHub',
       paragraphs: [
         {
           label: 'Automatic checks.',
-          text: 'ChatGPT and Pangram are optional. Each setup window starts with its automatic feature switched on. Closing the window keeps that choice, even if sign-in finishes later. Once connected, GT Page can send text directly to that provider without asking again for each check.',
+          text: 'ChatGPT and Pangram are optional desktop features. Each setup window opens with automatic checks on. Checks can start once you have signed in and closed the window, in either order. GT Page then sends text directly to the connected provider without asking again for each check. This can include text from local drafts, private GitHub files and Google Docs.',
         },
         {
           label: 'ChatGPT.',
-          text: '“Suggest fixes automatically” sends flagged passages, writing advice and up to 160 characters on each side to OpenAI. GT Page also sends proposed edits for automated review. This can include text from editable Google Docs and private GitHub files. GT Page skips read-only and copy-restricted Google Docs for this feature.',
+          text: '“Suggest fixes automatically” sends flagged passages, writing advice and up to 160 characters on each side to OpenAI, even when the suggestions panel is hidden. In long documents or those with many comments, GT Page waits for you to choose “Suggest fix” on a comment. It also sends proposed edits for review. This feature skips read-only and copy-restricted Google Docs.',
         },
         {
           label: 'Pangram.',
-          text: 'A manual check sends the current document’s prose to Pangram for AI detection. For a Google Doc, this covers the open tab when copying is allowed. “Check documents automatically” also scans eligible drafts across your local Library, even ones you have not opened, and rechecks the open document as you edit.',
+          text: '“Check documents automatically” sends prose from the current document and each eligible document you open to Pangram for AI detection. For Google Docs, this covers only the open tab and requires permission to copy. Rechecks can send the paragraphs around your edits or the entire document. Documents you have not opened are not sent.',
         },
         {
           label: 'GitHub.',

@@ -129,8 +129,9 @@ export function useChatGPT(safe: boolean): ChatGPTAccount | undefined {
 export function useChatGPTFixes(account?: ChatGPTAccount) {
   const status = account?.status;
   const refresh = account?.refresh;
-  // Send nothing while the setup window still offers a way to cancel.
-  const settingUp = !!account?.setup.open;
+  // Send nothing while the setup window still offers a way to cancel, or while
+  // a cancellation is on its way.
+  const settingUp = !!account && (account.setup.open || account.busy);
   // A new identity or model invalidates suggestions already in the editor.
   return useMemo(() => {
     if (

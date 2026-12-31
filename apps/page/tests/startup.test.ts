@@ -94,12 +94,28 @@ test('the initial workspace renders controls before storage or an editor exists'
   }
 });
 
-test('the public legal index lists both policies without opening the editor', async () => {
-  const router = await loadRoute('/legal');
+async function renderLegalPage(path: string) {
+  const router = await loadRoute(path);
   const result = router._serverResult;
   assert.equal(result?.type, 'render');
   assert.equal(result.status, 200);
   const html = renderToStaticMarkup(createElement(RouterProvider, { router }));
+  assert.doesNotMatch(html, /<footer\b|class="workspace|aria-busy="true"/);
+  const header = html.match(/<header\b[^>]*>(.*?)<\/header>/s)?.[1];
+  assert.ok(header);
+  const links = [...header.matchAll(/<a\b[^>]*href="([^"]+)"/g)];
+  assert.deepEqual(
+    links.map((link) => link[1]),
+    ['/', '/downloads']
+  );
+  assert.match(header, /class="identity"[^>]*>gt\.page<\/a>/);
+  assert.match(header, /Download GT Page/);
+  assert.doesNotMatch(header, /<button\b|<small\b|Connect/);
+  return html;
+}
+
+test('the public legal index lists both policies without opening the editor', async () => {
+  const html = await renderLegalPage('/legal');
   assert.match(html, /<h1>Legal Resources<\/h1>/);
   assert.match(html, /2 published documents/);
   const rows = [...html.matchAll(/class="legal-ledger-row" href="([^"]+)"/g)];
@@ -107,7 +123,6 @@ test('the public legal index lists both policies without opening the editor', as
     rows.map((row) => row[1]),
     ['/legal/privacy', '/legal/terms']
   );
-  assert.doesNotMatch(html, /class="workspace|aria-busy="true"/);
 });
 
 test('both legal pages are public and readable without starting the editor', async () => {
@@ -116,20 +131,10 @@ test('both legal pages are public and readable without starting the editor', asy
     privacy: 'Privacy Policy',
   };
   for (const [name, title] of Object.entries(pages)) {
-    const router = await loadRoute('/legal/' + name);
-    const result = router._serverResult;
-    assert.equal(result?.type, 'render');
-    assert.equal(result.status, 200);
-    const html = renderToStaticMarkup(
-      createElement(RouterProvider, { router })
-    );
+    const html = await renderLegalPage('/legal/' + name);
     assert.ok(html.includes('<h1>' + title + '</h1>'));
     assert.match(html, /href="\/legal"/);
     assert.match(html, /General Translation, Inc\./);
-    assert.doesNotMatch(html, /class="workspace|aria-busy="true"/);
-    for (const page of Object.keys(pages)) {
-      assert.ok(html.includes('href="/legal/' + page + '"'));
-    }
     for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) {
       assert.ok(
         html.includes('id="' + target + '"'),
