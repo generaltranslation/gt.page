@@ -1,7 +1,11 @@
 import { UserError } from '../editor/locale.ts';
-import { githubCommitErrors } from './errors.ts';
-import { GitHubAccessError, githubFile, type GitHubFile } from './github.ts';
-import { encodePath, githubApi } from './githubCommit.ts';
+import { githubErrors } from './errors.ts';
+import {
+  githubApi,
+  GitHubAccessError,
+  githubFile,
+  type GitHubFile,
+} from './github.ts';
 import { findPage, repositoryPages, type RepositoryPage } from './pageLinks.ts';
 
 type Tree = {
@@ -15,7 +19,6 @@ const lifetime = 5 * 60_000;
 
 async function readTree(
   source: GitHubFile,
-  token: string | undefined,
   signal: AbortSignal
 ): Promise<Tree> {
   const { origin, pathname } = new URL(source.rawUrl);
@@ -28,12 +31,10 @@ async function readTree(
     try {
       const data = await githubApi(
         `/repos/${owner}/${repo}/git/trees/${ref.join('%2F')}?recursive=1`,
-        token,
         signal
       );
       const { tree } = data as { tree?: { path?: unknown; type?: unknown }[] };
-      if (!Array.isArray(tree))
-        throw new UserError(githubCommitErrors.unavailable);
+      if (!Array.isArray(tree)) throw new UserError(githubErrors.unavailable);
       const paths = tree.flatMap(({ path, type }) =>
         type === 'blob' && typeof path === 'string' ? [path] : []
       );
@@ -48,7 +49,7 @@ async function readTree(
       if (!missing || end === parts.length - 1) throw error;
     }
   }
-  throw new UserError(githubCommitErrors.missing);
+  throw new UserError(githubErrors.missing);
 }
 
 // One request lists every page on a branch, so following more links from the
@@ -59,13 +60,12 @@ export function createGitHubPages() {
     async find(
       source: GitHubFile,
       href: string,
-      token: string | undefined,
       signal: AbortSignal
     ): Promise<GitHubFile | undefined> {
       trees = trees.filter((tree) => tree.expires > Date.now());
       let tree = trees.find(({ root }) => source.rawUrl.startsWith(root));
       if (!tree) {
-        tree = await readTree(source, token, signal);
+        tree = await readTree(source, signal);
         trees.push(tree);
       }
       const { root, pages } = tree;
@@ -73,10 +73,7 @@ export function createGitHubPages() {
       const path = findPage(pages, from, href);
       return path === undefined
         ? undefined
-        : githubFile(root + encodePath(path));
-    },
-    clear() {
-      trees = [];
+        : githubFile(root + path.split('/').map(encodeURIComponent).join('/'));
     },
   };
 }

@@ -30,11 +30,13 @@ The file must be public, encoded as UTF-8 and no larger than 2 MB. gt.page leave
 
 ## Edit Markdown from GitHub
 
-Put `gt.page/` before a public or private GitHub file URL in your address bar. For example, [gt.page/https://github.com/facebook/react/blob/main/README.md](https://gt.page/https://github.com/facebook/react/blob/main/README.md) opens React’s README.
+Put `gt.page/` before a public GitHub file URL in your address bar. For example, [gt.page/https://github.com/facebook/react/blob/main/README.md](https://gt.page/https://github.com/facebook/react/blob/main/README.md) opens React’s README.
 
 You can also paste the GitHub URL by itself into the editor. Both the file page and the raw file link work for `.md`, `.markdown` and `.mdx` files up to 2 MB.
 
-gt.page opens a separate local draft and leaves your current draft intact. Opening the same link again in this browser returns to your edits. Sharing the address leaves repository permissions unchanged. Your changes stay in your browser. Choose **View on GitHub** in the document menu to see the original.
+gt.page opens a separate local draft and leaves your current draft intact. Opening the same link again in this browser returns to your edits. Your changes stay in your browser. Choose **View on GitHub** in the document menu to see the original.
+
+To put your edits on GitHub, choose **Copy as MDX**, **Download MDX** or **Download Markdown** in the document menu, then update the file there. For a file in a private repository, download it from GitHub and choose **Import document**.
 
 To insert the URL as plain text, choose **Paste without formatting**. You can also paste raw Markdown directly into a draft. When gt.page recognizes a Markdown heading, list or formatted link, **MDX** appears beside the document name. Undo reverses both the paste and the format change.
 
@@ -62,23 +64,6 @@ Choose **MDX** in the formatting toolbar to insert a component or a set of tabs.
 - Choose **Edit JSX source** on a block or click an inline component’s name to edit its tags and contents. Choose **MDX → Document source** to edit the whole draft. Apply changes with ⌘ + Enter or Ctrl + Enter. You can undo the change in one step.
 
 gt.page doesn’t run imported code. If a label depends on a JavaScript expression, edit it in source.
-
-## Open a private repository file
-
-Choose **Sign in with GitHub** when prompted. If you already signed in for public repositories, approve private access to continue. GitHub’s `repo` permission covers all public and private repositories you can access, including writes where allowed. To limit access to one repository, choose **Use a token instead**. A fine-grained token with read access to **Contents** is enough to open a file.
-
-Private drafts use the built-in editor. The browser keeps the original text and your edits after you disconnect. Anyone who uses the same browser profile can reopen the draft. Delete it from the Library to remove the local draft and its saved versions. The address includes the repository name and file path, so share it carefully.
-
-## Commit changes to GitHub
-
-1. Open a file from a GitHub branch you can write to. Edit the draft and choose **Commit** in the top bar.
-2. If prompted, choose **Sign in with GitHub** to commit as yourself. Public files only request access to public repositories. For access to a single repository, choose **Use a token instead** and then **Create a token on GitHub**. Select the repository, give **Contents** read and write access, and paste the fine-grained token in the password field. Some sites offer only the token option.
-3. Check the account, repository, branch and file path. Review the highlighted lines or expand **Full file after commit**. Markdown files stay Markdown and MDX files stay MDX.
-4. Edit the commit message, choose **Commit changes**, then use **View commit on GitHub** to see the result.
-
-If someone changed the file on GitHub, **Open latest version** saves your edits in a separate local copy before loading the current file. You can then bring your edits across and review them again. Choose **Disconnect** in the commit dialog or reload the page to clear your GitHub sign-in from this tab.
-
-Tag and commit links are read-only. If a branch requires a pull request, or you opened a local file, use **Copy as MDX**, **Download MDX** or **Download Markdown** in the document menu.
 
 ## Save and restore a version
 

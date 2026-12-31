@@ -5,7 +5,6 @@ export const maxMarkdownBytes = 2 * 1024 * 1024;
 
 export class MarkdownSizeError extends UserError {}
 
-// Keep the BOM and line endings for GitHub's exact commit base.
 export async function readUtf8(response: Response, signal: AbortSignal) {
   if (!response.body) throw new UserError(integrationErrors.invalid);
   const reader = response.body.getReader();
@@ -16,7 +15,7 @@ export async function readUtf8(response: Response, signal: AbortSignal) {
       throw new MarkdownSizeError(integrationErrors.tooLarge);
     // Content-Length may be missing or describe the compressed response.
     let remaining = maxMarkdownBytes;
-    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+    const decoder = new TextDecoder('utf-8', { fatal: true });
     let text = '';
     for (;;) {
       signal.throwIfAborted();
@@ -64,7 +63,7 @@ export async function readMarkdownSource(
   }
 
   // Some sites send their HTML shell with status 200 even on a missing path.
-  const text = (await readUtf8(response, signal)).replace(/^\uFEFF/, '');
+  const text = await readUtf8(response, signal);
   if (
     !text.trim() ||
     text.includes('\0') ||

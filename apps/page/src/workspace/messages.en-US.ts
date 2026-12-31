@@ -38,8 +38,6 @@ export const workspace = {
   downloadMarkdown: 'Download Markdown',
   github: 'GitHub',
   viewGithub: 'View on GitHub',
-  commit: 'Commit',
-  commitGithub: 'Commit to GitHub',
   toggleTheme: 'Toggle theme',
   dark: 'Dark mode',
   light: 'Light mode',
@@ -59,51 +57,6 @@ export const folders = {
   current: 'Current',
   destination: 'Destination folder',
   move: 'Move',
-} as const;
-
-export const git = {
-  signIn: 'Sign in with GitHub',
-  connectOpen: 'Connect GitHub to open this file',
-  connectCommit: 'Connect GitHub to commit your changes',
-  commitTitle: 'Commit “{name}” to GitHub',
-  openFile: 'Open file',
-  privateAccess:
-    'GitHub’s repo permission gives gt.page broad access to your public and private repositories, including writes. Use a token to limit access to {repo}.',
-  privateDraft: 'This browser keeps a local copy after you disconnect.',
-  readTokenHelp:
-    'Create a token for {repo} only. Give Contents read access to open files, or read and write access to commit edits.',
-  token: 'Fine-grained personal access token',
-  useToken: 'Use a token instead',
-  useSignIn: 'Sign in with GitHub instead',
-  createToken: 'Create a token on GitHub',
-  tokenHelp:
-    'Create a token for {repo} only and give Contents read and write access. Your token stays in this tab until you disconnect or reload.',
-  connectHelp:
-    'Sign in to commit to {repo} as yourself. GitHub grants write access across your public repositories. To limit access to one repository, use a token.',
-  review: 'Review changes',
-  connecting: 'Connecting…',
-  checking: 'Checking the latest version on GitHub…',
-  disconnect: 'Disconnect',
-  account: 'Signed in as @{login}',
-  message: 'Commit message',
-  update: 'Update {name}',
-  submit: 'Commit changes',
-  submitting: 'Committing…',
-  done: 'Done',
-  success: 'Changes committed',
-  committed: '“{name}” is up to date on the {branch} branch of {repo}.',
-  viewCommit: 'View commit on GitHub',
-  currentTitle: 'No changes to commit',
-  noChanges: 'Your draft of “{name}” matches the file on GitHub.',
-  previous:
-    'This draft has no saved original. I reviewed the changes against the current file on GitHub.',
-  changedTitle: '“{name}” changed on GitHub',
-  changed:
-    'Open the latest version to continue. Your edits will stay in a separate local copy.',
-  latest: 'Open latest version',
-  retry: 'Check again',
-  diff: 'Changes to this file',
-  fullText: 'Full file after commit',
 } as const;
 
 export const dialogTitles = {
@@ -281,10 +234,6 @@ export const workspaceErrors = {
   address: {
     whatHappened: 'The address bar still shows the previous link.',
     fix: 'Open the original document to copy its link.',
-  },
-  githubFile: {
-    whatHappened: 'gt.page couldn’t prepare the file for review.',
-    fix: 'Check the Markdown or MDX and open the review again.',
   },
 } as const satisfies ErrorCatalog;
 

@@ -4,10 +4,8 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { runnerImport } from 'vite';
-import { createIntegrations } from '../src/library/integrations.ts';
 import { makeDocument } from '../src/library/documents.ts';
 import type { Mode } from '../src/workspace/Dialog.tsx';
-import type { GitHubReview } from '../src/library/githubReview.ts';
 
 const doc = makeDocument('First draft');
 
@@ -243,61 +241,6 @@ test('folder actions have Enter commands and exclude invalid destinations', asyn
   }
 });
 
-test('GitHub review submits only a verified change and escapes source text', async () => {
-  const {
-    module: { CommitForm },
-  } = await runnerImport<typeof import('../src/workspace/GitHubDialog.tsx')>(
-    './src/workspace/GitHubDialog.tsx',
-    { configFile: false }
-  );
-  const target = {
-    repo: 'owner/project',
-    path: 'docs/page.mdx',
-    branch: 'docs/update',
-    sha: 'a'.repeat(40),
-    text: 'Original',
-  };
-  const review: GitHubReview = {
-    kind: 'changes',
-    target,
-    text: '<Note />',
-    lines: [{ kind: 'added', text: '<Note />' }],
-    unverified: false,
-  } as const;
-  const props = {
-    name: 'page.mdx',
-    login: 'writer',
-    busy: false,
-    error: '',
-    close() {},
-    disconnect() {},
-    submit() {},
-  };
-  function form(data: GitHubReview, overrides = {}) {
-    return renderToStaticMarkup(
-      createElement(CommitForm, { ...props, ...overrides, review: data })
-    );
-  }
-  const html = form(review);
-  assert.match(html, /<dialog\b[^>]*><form\b/);
-  assert.match(html, /owner\/project/);
-  assert.match(html, /docs\/update/);
-  assert.match(html, /docs\/page.mdx/);
-  assert.match(html, /&lt;Note \/&gt;/);
-  assert.match(html, /value="Update page.mdx"/);
-  assert.match(html, /type="submit" class="dark-button">Commit changes/);
-  assert.match(form(review, { busy: true }), /type="submit"[^>]*disabled/);
-  const legacy = form({ ...review, unverified: true });
-  assert.match(legacy, /type="checkbox" required/);
-  assert.match(legacy, /type="submit"[^>]*disabled/);
-  for (const page of [
-    form({ kind: 'current', target }),
-    form({ kind: 'conflict', target }),
-    form(review, { error: 'Review again' }),
-  ])
-    assert.doesNotMatch(page, /Commit changes/);
-});
-
 test('document links put the requested access step on Enter and keep Cancel separate', async () => {
   const {
     module: { DocumentLinkDialog },
@@ -335,38 +278,6 @@ test('document links put the requested access step on Enter and keep Cancel sepa
     assert.match(html, /Open this document\..*role="alert">It failed\./);
     assert.ok(html.includes('href="' + prompt.url + '"'));
   }
-});
-
-test('private GitHub access explains scope and local retention before sign-in', async () => {
-  const {
-    module: { GitHubConnect },
-  } = await runnerImport<typeof import('../src/workspace/GitHubDialog.tsx')>(
-    './src/workspace/GitHubDialog.tsx',
-    { configFile: false }
-  );
-  const url = 'https://github.com/acme/notes/blob/main/todo.md';
-  const html = renderToStaticMarkup(
-    createElement(GitHubConnect, {
-      url,
-      access: 'private',
-      integration: createIntegrations().github,
-      opening: 'This file may be private.',
-      onConnected() {},
-      close() {},
-    })
-  );
-  assert.match(html, /<dialog\b[^>]*><form\b/);
-  assert.match(html, /<h2[^>]*>Connect GitHub to open this file</);
-  assert.match(html, /class="external-link"[^>]*>View on GitHub</);
-  assert.match(html, /public and private repositories/);
-  assert.match(html, /acme\/notes/);
-  assert.match(html, /local copy/);
-  assert.match(html, /<button type="button"[^>]*>Cancel<\/button>/);
-  assert.match(
-    html,
-    /<button type="submit"[^>]*><span class="stable-label"><span>.*?Sign in with GitHub<\/span>/s
-  );
-  assert.doesNotMatch(html, /Commit changes/);
 });
 
 test('JSX source has a primary insert or apply command and escapes raw tags', async () => {

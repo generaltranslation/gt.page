@@ -7,11 +7,7 @@ import {
   createIntegrations,
   type IntegrationId,
 } from '../src/library/integrations.ts';
-import {
-  githubCommitErrors,
-  githubErrors,
-  integrationErrors,
-} from '../src/library/errors.ts';
+import { githubErrors, integrationErrors } from '../src/library/errors.ts';
 import { integrationMessages } from '../src/library/messages.en-US.ts';
 
 const githubUrl = 'https://github.com/example/docs/blob/main/README.md';
@@ -34,10 +30,6 @@ test('registry identifies supported files and capabilities without connecting', 
     assert.equal(link?.url, files[provider.id]);
     assert.equal(provider.connected, false);
   }
-  assert.deepEqual(registry.github.capabilities, {
-    save: 'commit',
-    comments: false,
-  });
   assert.deepEqual(registry.googleDocs.capabilities, {
     save: 'autosave',
     comments: true,
@@ -64,7 +56,6 @@ test('raw GitHub links open once, then resume the existing edited draft without 
   assert.equal(link.url, githubUrl);
   const result = await link.open(context);
   assert.equal(result.kind, 'draft');
-  assert.equal(result.doc.githubSource, '# Original');
   const edited = { ...result.doc, content: makeDocument().content };
   const page = registry.resolve(githubUrl + '#L1');
   assert.ok(page);
@@ -79,53 +70,6 @@ test('raw GitHub links open once, then resume the existing edited draft without 
   );
   assert.equal(get.mock.callCount(), 1);
   assert.equal(get.mock.calls[0]?.arguments[0], raw);
-});
-
-test('GitHub credentials authorize only the workspace that connected', async (t) => {
-  const first = createIntegrations();
-  const second = createIntegrations();
-  const token = 'memory-only-test-token';
-  const sha = 'a'.repeat(40);
-  const change = {
-    target: {
-      repo: 'example/docs',
-      branch: 'main',
-      path: 'README.md',
-      sha,
-      text: 'Original',
-    },
-    text: 'Edited',
-    message: 'Edit README',
-    signal,
-  };
-  const request = t.mock.method(globalThis, 'fetch', async () =>
-    Response.json({ login: 'writer', commit: { sha } })
-  );
-  await first.github.connect({ token, signal });
-  assert.equal(first.github.login, 'writer');
-  assert.equal(second.github.connected, false);
-  assert.notEqual(first.googleDocs.client, second.googleDocs.client);
-  assert.notEqual(first.googleDocs.session, second.googleDocs.session);
-  assert.ok(!JSON.stringify(first.github).includes(token));
-  await assert.rejects(second.github.save(change), {
-    message: githubCommitErrors.auth,
-  });
-  assert.equal(
-    await first.github.save(change),
-    'https://github.com/example/docs/commit/' + sha
-  );
-  const init = request.mock.calls[1]?.arguments[1];
-  assert.equal(init?.method, 'PUT');
-  assert.equal(
-    new Headers(init?.headers).get('Authorization'),
-    'Bearer ' + token
-  );
-  first.github.disconnect();
-  assert.equal(first.github.login, undefined);
-  await assert.rejects(first.github.save(change), {
-    message: githubCommitErrors.auth,
-  });
-  assert.equal(request.mock.callCount(), 2);
 });
 
 function docs(t: TestContext, connected = true) {
@@ -271,105 +215,13 @@ test('the live Docs tab takes precedence over the previous GitHub draft only whi
   assert.equal(registry.current(draft)?.url, githubUrl);
 });
 
-test('a private link waits for authorization, reuses the connection and resumes the local draft after disconnect', async (t) => {
-  const { github } = createIntegrations();
-  const link = github.resolve(raw + '?token=never-forward#L1');
-  assert.ok(link);
-  const token = 'github_pat_local';
-  const source = '# Private draft\r\n';
-  const requests = t.mock.method(
-    globalThis,
-    'fetch',
-    async (url: string, init: RequestInit) => {
-      const auth = new Headers(init.headers).get('Authorization');
-      if (url === raw) {
-        assert.equal(auth, null);
-        return new Response(null, { status: 404 });
-      }
-      assert.equal(auth, 'Bearer ' + token);
-      const address = new URL(url);
-      assert.equal(address.origin, 'https://api.github.com');
-      assert.equal(init.method, 'GET');
-      if (address.pathname === '/user')
-        return Response.json({ login: 'writer' });
-      if (address.pathname.endsWith('/heads/main'))
-        return Response.json([{ ref: 'refs/heads/main' }]);
-      if (address.pathname.endsWith('/tags/main')) return Response.json([]);
-      assert.equal(
-        address.pathname + address.search,
-        '/repos/example/docs/contents/README.md?ref=main'
-      );
-      return Response.json({
-        type: 'file',
-        path: 'README.md',
-        sha: 'a'.repeat(40),
-        size: Buffer.byteLength(source),
-        encoding: 'base64',
-        content: Buffer.from(source).toString('base64'),
-      });
-    }
-  );
-  const step = await link.open(context);
-  assert.equal(step.kind, 'authorize');
-  assert.equal(requests.mock.callCount(), 1);
-  await assert.rejects(step.proceed(AbortSignal.abort()), {
-    name: 'AbortError',
-  });
-  assert.equal(requests.mock.callCount(), 1);
-  await github.connect({ signal, token, access: 'private' });
-  const result = await step.proceed(signal);
-  assert.equal(result.kind, 'draft');
-  assert.equal(result.doc.githubUrl, githubUrl);
-  assert.equal(result.doc.githubAccess, 'private');
-  assert.equal(result.doc.githubSource, source);
-  assert.equal(github.loginFor(result.doc.githubAccess), 'writer');
-  assert.ok(!JSON.stringify(result.doc).includes(token));
-  assert.equal((await link.open(context)).kind, 'draft');
-  github.disconnect();
-  assert.equal(github.loginFor('private'), undefined);
-  const count = requests.mock.callCount();
-  assert.deepEqual(await link.open({ drafts: [result.doc], signal }), {
-    kind: 'resume',
-    id: result.doc.id,
-  });
-  assert.equal(requests.mock.callCount(), count);
-});
-
-test('denied private reads can switch accounts, and rate limits never prompt for broader access', async (t) => {
-  const { github } = createIntegrations();
-  const link = github.resolve(githubUrl);
-  assert.ok(link);
-  const requests = t.mock.method(
+test('a private file is an error that explains what to do, never a request to sign in', async (t) => {
+  const request = t.mock.method(
     globalThis,
     'fetch',
     async () => new Response(null, { status: 404 })
   );
-  requests.mock.mockImplementationOnce(async () =>
-    Response.json({ login: 'reader' })
-  );
-  await github.connect({ signal, token: 'github_pat_read' });
-  const denied = await link.open(context);
-  assert.equal(denied.kind, 'authorize');
-  assert.match(denied.message, /@reader/);
-  requests.mock.mockImplementationOnce(
-    async () => new Response(null, { status: 401 })
-  );
-  const expired = await denied.proceed(signal);
-  assert.equal(expired.kind, 'authorize');
-  assert.equal(expired.message, githubCommitErrors.auth);
-  assert.equal(github.connected, false);
-  requests.mock.mockImplementationOnce(
-    async () =>
-      new Response(null, {
-        status: 403,
-        headers: { 'x-ratelimit-remaining': '0' },
-      })
-  );
-  await assert.rejects(link.open(context), { message: githubErrors.limit });
-  requests.mock.mockImplementationOnce(
-    async () => new Response(null, { status: 503 })
-  );
-  await assert.rejects(link.open(context), {
-    message: githubErrors.unavailable,
-  });
+  const link = createIntegrations().resolve(githubUrl);
+  await assert.rejects(link!.open(context), { message: githubErrors.missing });
+  assert.equal(request.mock.callCount(), 1);
 });

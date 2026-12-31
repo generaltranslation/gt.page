@@ -4,8 +4,6 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import type {
   DocumentLink,
   Integrations,
-  IntegrationId,
-  OpenAuthorization,
   OpenPrompt,
   OpenResult,
 } from '../library/integrations';
@@ -25,15 +23,6 @@ type Request = {
   fallback?: () => void;
   hash?: string;
 };
-type Step =
-  | ({ kind: 'prompt' } & LinkPrompt)
-  | {
-      kind: 'authorize';
-      provider: IntegrationId;
-      message: string;
-      url: string;
-      proceed: () => void;
-    };
 
 export function useDocumentLinks(
   integrations: Integrations,
@@ -51,7 +40,7 @@ export function useDocumentLinks(
     const url = sourceUrl(location.pathname, location.search);
     return url ? { link: integrations.resolve(url) } : undefined;
   });
-  const [prompt, setPrompt] = useState<Step>();
+  const [prompt, setPrompt] = useState<LinkPrompt>();
   const [error, setError] = useState('');
   const active = doc && integrations.current(doc);
   const ready = !!doc;
@@ -60,23 +49,21 @@ export function useDocumentLinks(
   const start = useEffectEvent((link: DocumentLink, signal: AbortSignal) =>
     link.open({ drafts, signal })
   );
-  const finish = useEffectEvent(
-    (result: Exclude<OpenResult, OpenPrompt | OpenAuthorization>) => {
-      if (!interrupted) {
-        if (result.kind === 'resume') open(result.id);
-        else if (result.kind === 'draft') add(result.doc);
-        else openedLive();
-        const target =
-          result.kind === 'resume'
-            ? drafts.find((draft) => draft.id === result.id)
-            : result.kind === 'draft'
-              ? result.doc
-              : undefined;
-        if (target && request?.hash) showHeading(target, request.hash);
-      }
-      setRequest(undefined);
+  const finish = useEffectEvent((result: Exclude<OpenResult, OpenPrompt>) => {
+    if (!interrupted) {
+      if (result.kind === 'resume') open(result.id);
+      else if (result.kind === 'draft') add(result.doc);
+      else openedLive();
+      const target =
+        result.kind === 'resume'
+          ? drafts.find((draft) => draft.id === result.id)
+          : result.kind === 'draft'
+            ? result.doc
+            : undefined;
+      if (target && request?.hash) showHeading(target, request.hash);
     }
-  );
+    setRequest(undefined);
+  });
 
   function cancel() {
     setPrompt(undefined);
@@ -96,23 +83,9 @@ export function useDocumentLinks(
       try {
         const result = await action();
         if (signal.aborted) return;
-        if (result.kind !== 'prompt' && result.kind !== 'authorize') {
+        if (result.kind !== 'prompt') {
           setPrompt(undefined);
           finish(result);
-          return;
-        }
-        if (result.kind === 'authorize') {
-          const proceed = () => {
-            if (signal.aborted) return;
-            setPrompt(undefined);
-            void run(() => result.proceed(signal));
-          };
-          setPrompt({
-            ...result,
-            provider: link.provider,
-            url: link.url,
-            proceed,
-          });
           return;
         }
         const step: LinkPrompt = {
@@ -123,17 +96,17 @@ export function useDocumentLinks(
             setPrompt(
               result.covered
                 ? undefined
-                : { ...step, kind: 'prompt', busy: true, error: undefined }
+                : { ...step, busy: true, error: undefined }
             );
             void run(() => result.proceed(signal), step);
           },
         };
-        setPrompt({ ...step, kind: 'prompt' });
+        setPrompt(step);
       } catch (reason) {
         if (signal.aborted) return;
         if (from) {
           const message = userMessage(reason, workspaceErrors.link);
-          setPrompt({ ...from, kind: 'prompt', error: message });
+          setPrompt({ ...from, error: message });
           return;
         }
         setRequest(undefined);

@@ -199,12 +199,9 @@ export const githubErrors = {
   },
   missing: {
     whatHappened: 'GitHub couldn’t find a public file at this link.',
-    fix: 'Check the link or sign in if the repository is private.',
-  },
-  inaccessible: {
-    whatHappened: 'GitHub couldn’t open this file for @{login}.',
-    fix: 'Check the link and repository permissions.',
-    wayOut: 'You can also sign in with another account.',
+    fix: 'Check the link and that the repository is public.',
+    wayOut:
+      'To edit a private file, download it from GitHub and choose Import document.',
   },
   unavailable: {
     whatHappened: 'gt.page couldn’t download this file from GitHub.',
@@ -217,64 +214,5 @@ export const githubErrors = {
   timeout: {
     whatHappened: 'GitHub took too long to respond.',
     fix: 'Check your connection and retry the request.',
-  },
-} as const satisfies ErrorCatalog;
-
-export const githubAuth = {
-  return: 'Return to gt.page to continue. You can close this window.',
-} as const;
-
-export const githubAuthErrors = {
-  blocked: {
-    whatHappened: 'The GitHub sign-in window didn’t open.',
-    fix: 'Allow pop-ups for gt.page and sign in again.',
-  },
-  failed: {
-    whatHappened: 'GitHub sign-in didn’t finish.',
-    fix: 'Sign in again and follow the prompts in the GitHub window.',
-  },
-  token: {
-    whatHappened: 'GitHub didn’t accept this token.',
-    fix: 'Check that you copied all of it and that it hasn’t expired.',
-  },
-} as const satisfies ErrorCatalog;
-
-export const githubCommitErrors = {
-  auth: {
-    whatHappened: 'GitHub couldn’t verify your account.',
-    fix: 'Sign in to GitHub again.',
-  },
-  denied: {
-    whatHappened: 'GitHub denied access to this repository.',
-    fix: 'Check your write access, the organization’s app policy and whether the branch allows direct commits.',
-  },
-  missing: {
-    whatHappened: 'GitHub couldn’t find this file.',
-    fix: 'Check the branch, file path and repository access.',
-  },
-  branch: {
-    whatHappened: 'This link doesn’t identify a unique GitHub branch.',
-    why: 'Tags and commit links are read-only.',
-    fix: 'Open the file on a branch with a unique name.',
-  },
-  conflict: {
-    whatHappened: 'The file changed on GitHub.',
-    fix: 'Review the latest version before committing your edits.',
-  },
-  rejected: {
-    whatHappened: 'GitHub rejected the commit.',
-    fix: 'Check the repository rules and whether this branch requires a pull request.',
-  },
-  emptyCommitMessage: {
-    whatHappened: 'The commit message is empty.',
-    fix: 'Enter a short description of your changes.',
-  },
-  unavailable: {
-    whatHappened: 'gt.page couldn’t reach GitHub.',
-    fix: 'Check your connection and retry the request.',
-  },
-  unconfirmed: {
-    whatHappened: 'gt.page couldn’t confirm the commit.',
-    fix: 'Check the file on GitHub before trying again.',
   },
 } as const satisfies ErrorCatalog;

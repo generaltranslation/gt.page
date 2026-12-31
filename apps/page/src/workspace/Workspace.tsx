@@ -90,12 +90,6 @@ import { highlightCode } from './highlightCode';
 const Dialog = lazy(async () => ({
   default: (await import('./Dialog')).Dialog,
 }));
-const GitHubConnect = lazy(async () => ({
-  default: (await import('./GitHubDialog')).GitHubConnect,
-}));
-const GitHubDialog = lazy(async () => ({
-  default: (await import('./GitHubDialog')).GitHubDialog,
-}));
 
 const Frame = lazy(() => import('../remix/Frame'));
 const RulePreview = lazy(async () => ({
@@ -203,7 +197,7 @@ export function Workspace() {
     return () => clearTimeout(timeout);
   }, [copied]);
   const [dialog, setDialog] = useState<{
-    mode: Mode | 'commit' | 'move';
+    mode: Mode | 'move';
     id: string;
   }>();
   const [integrations] = useState(createIntegrations);
@@ -424,7 +418,7 @@ export function Workspace() {
   );
   const github = links.active?.provider === 'github' ? links.active : undefined;
   function update(
-    change: Partial<Pick<PageDocument, 'content' | 'title' | 'githubSource'>>,
+    change: Partial<Pick<PageDocument, 'content' | 'title'>>,
     target = doc
   ) {
     if (!target) return;
@@ -436,19 +430,6 @@ export function Workspace() {
     if (target.id === active) latest.current = next;
     setDocs((prev) => prev.map((d) => (d.id === target.id ? next : d)));
     save(next);
-  }
-  async function openLatest(content: PageDocument['content'], source: string) {
-    if (!doc) return;
-    const copy = makeDocument(
-      formatMessage(workspace.copyTitle, { title }),
-      doc.content
-    );
-    // Save a separate copy before replacing the linked draft.
-    await store.save(copy);
-    setDocs((prev) => [copy, ...prev]);
-    update({ content, githubSource: source });
-    reset((n) => n + 1);
-    setDialog(undefined);
   }
   async function remove(id: string) {
     const next = docs.find((d) => d.id !== id) ?? makeDocument();
@@ -493,35 +474,23 @@ export function Workspace() {
     [visibleBody]
   );
   const { prompt } = links;
-  const linkFeedback =
-    prompt?.kind === 'authorize' && prompt.provider === 'github' ? (
-      <Suspense fallback={null}>
-        <GitHubConnect
-          url={prompt.url}
-          opening={prompt.message}
-          access='private'
-          integration={integrations.github}
-          onConnected={prompt.proceed}
-          close={links.cancel}
-        />
-      </Suspense>
-    ) : prompt?.kind === 'prompt' ? (
-      <DocumentLinkDialog prompt={prompt} close={links.cancel} />
-    ) : links.loading ? (
-      <output className='warning'>
-        {links.loading}{' '}
-        <button type='button' onClick={links.cancel}>
-          {editor.cancel}
-        </button>
-      </output>
-    ) : links.error ? (
-      <div className='warning' role='alert'>
-        {links.error}{' '}
-        <button type='button' onClick={links.dismiss}>
-          {workspace.dismiss}
-        </button>
-      </div>
-    ) : null;
+  const linkFeedback = prompt ? (
+    <DocumentLinkDialog prompt={prompt} close={links.cancel} />
+  ) : links.loading ? (
+    <output className='warning'>
+      {links.loading}{' '}
+      <button type='button' onClick={links.cancel}>
+        {editor.cancel}
+      </button>
+    </output>
+  ) : links.error ? (
+    <div className='warning' role='alert'>
+      {links.error}{' '}
+      <button type='button' onClick={links.dismiss}>
+        {workspace.dismiss}
+      </button>
+    </div>
+  ) : null;
   if (!doc || links.starting) {
     if (!error)
       return (
@@ -605,11 +574,6 @@ export function Workspace() {
           if (!narrow()) remember('library', !left);
         }}
         onHistory={() => setDialog({ mode: 'history', id: doc.id })}
-        onCommit={
-          github && !previewing && !file
-            ? () => setDialog({ mode: 'commit', id: doc.id })
-            : undefined
-        }
         onWriting={() => togglePanel(google.comments || !panel)}
         writing={panel && !google.comments}
         previewing={previewing}
@@ -899,18 +863,6 @@ export function Workspace() {
           submit={google.discard}
         />
       )}
-      {dialog?.mode === 'commit' && github && (
-        <Suspense fallback={null}>
-          <GitHubDialog
-            doc={doc}
-            file={github}
-            integration={integrations.github}
-            close={() => setDialog(undefined)}
-            committed={(githubSource) => update({ githubSource })}
-            openLatest={openLatest}
-          />
-        </Suspense>
-      )}
       {dialogDoc && dialog.mode === 'move' && (
         <FolderDialog
           action={{
@@ -931,25 +883,22 @@ export function Workspace() {
           }}
         />
       )}
-      {dialog &&
-        dialogDoc &&
-        dialog.mode !== 'commit' &&
-        dialog.mode !== 'move' && (
-          <Suspense fallback={null}>
-            <Dialog
-              mode={dialog.mode}
-              doc={dialogDoc}
-              close={() => setDialog(undefined)}
-              remove={() => remove(dialogDoc.id)}
-              apply={(patch) => {
-                update(patch, dialogDoc);
-                // Renaming a file leaves the editor's selection and undo history intact.
-                if (patch.content) reset((n) => n + 1);
-                setDialog(undefined);
-              }}
-            />
-          </Suspense>
-        )}
+      {dialog && dialogDoc && dialog.mode !== 'move' && (
+        <Suspense fallback={null}>
+          <Dialog
+            mode={dialog.mode}
+            doc={dialogDoc}
+            close={() => setDialog(undefined)}
+            remove={() => remove(dialogDoc.id)}
+            apply={(patch) => {
+              update(patch, dialogDoc);
+              // Renaming a file leaves the editor's selection and undo history intact.
+              if (patch.content) reset((n) => n + 1);
+              setDialog(undefined);
+            }}
+          />
+        </Suspense>
+      )}
       {previewError && (
         <div className='warning' role='alert'>
           {previewError}{' '}

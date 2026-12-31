@@ -4,11 +4,10 @@ import type { Settings } from '../grading/document.ts';
 import type { Revision } from '../remix/revisions.ts';
 import type { Rule } from '../remix/rules.ts';
 import type { Folder } from './folders.ts';
-import type { GitHubAccess } from './githubAuth.ts';
 import type { GoogleClient } from './googleClient.ts';
 import type { GoogleSession } from './googleSession.ts';
 import type { GoogleThreads } from './googleThreads.ts';
-import type { IntegrationId, Integrations } from './integrations.ts';
+import type { IntegrationId } from './integrations.ts';
 import type { PageDocument } from './storage.ts';
 
 /** Supply one adapter per account backend. No adapter means local use. */
@@ -22,16 +21,12 @@ export interface AccountSyncBackend {
 
 /** Server-backed operations for a single authorized provider identity. */
 export type ProviderClients = {
-  github: Pick<Integrations['github'], 'target' | 'save'> & {
-    /** Return the exact source, including for read-only tags and commits. */
-    read(url: string, signal: AbortSignal): Promise<string>;
-  };
   'google-docs': Pick<GoogleClient, 'pick'> &
     ConstructorParameters<typeof GoogleSession>[0] &
     ConstructorParameters<typeof GoogleThreads>[0];
 };
 
-type ProviderAccess = { github: GitHubAccess; 'google-docs': 'drive.file' };
+type ProviderAccess = { 'google-docs': 'drive.file' };
 
 // A new integration can ship locally before a backend supports it.
 export type SyncProvider = Extract<IntegrationId, keyof ProviderClients>;

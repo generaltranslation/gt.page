@@ -11,12 +11,9 @@ export type StoredDocument = {
   importFormat?: 'md' | 'mdx' | 'txt';
   markdownUrl?: string;
   githubUrl?: string;
-  // A draft read through the authenticated API needs private access again
-  // when reconnecting to commit. Never persist the credential.
+  // Set on drafts from when gt.page could open private files. Keep their text
+  // out of customized editors.
   githubAccess?: 'private';
-  // Exact source at import or last commit. The editor's JSON can normalize
-  // whitespace and Markdown syntax, so it isn't a safe conflict check.
-  githubSource?: string;
   content: DocumentContent;
   createdAt: number;
   updatedAt: number;

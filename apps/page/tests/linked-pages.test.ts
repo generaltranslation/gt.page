@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { makeDocument } from '../src/library/documents.ts';
-import {
-  githubCommitErrors,
-  githubErrors,
-  integrationErrors,
-} from '../src/library/errors.ts';
+import { githubErrors, integrationErrors } from '../src/library/errors.ts';
 import { createIntegrations } from '../src/library/integrations.ts';
 
 const signal = new AbortController().signal;
@@ -25,19 +21,6 @@ const address = (input: Input) =>
 function github(t: TestContext, ref = 'main') {
   return t.mock.method(globalThis, 'fetch', async (input: Input) => {
     const url = address(input);
-    if (url.endsWith('/user')) return Response.json({ login: 'writer' });
-    if (url.includes('/git/matching-refs/heads/'))
-      return Response.json([{ ref: 'refs/heads/' + ref }]);
-    if (url.includes('/git/matching-refs/')) return Response.json([]);
-    if (url.includes('/contents/'))
-      return Response.json({
-        type: 'file',
-        path: files[1],
-        sha: 'a'.repeat(40),
-        size: 7,
-        encoding: 'base64',
-        content: btoa('# Setup'),
-      });
     if (url.startsWith('https://raw.')) return new Response('# Setup');
     return url.includes(`/git/trees/${encodeURIComponent(ref)}?`)
       ? Response.json({
@@ -55,8 +38,11 @@ test('a site path opens the repository file, then returns to its draft', async (
   const result = await link.open(context);
   assert.equal(result.kind, 'draft');
   assert.equal(result.doc.githubUrl, repo + 'main/content/guide/setup.mdx');
-  assert.equal(result.doc.githubAccess, undefined);
   assert.equal(request.mock.callCount(), 2);
+  for (const { arguments: call } of request.mock.calls) {
+    assert.equal(call[1]?.credentials, 'omit');
+    assert.ok(!new Headers(call[1]?.headers).has('Authorization'));
+  }
 
   const again = registry.follow(draft, './setup');
   assert.deepEqual(await again?.open({ drafts: [result.doc], signal }), {
@@ -85,33 +71,6 @@ test('a missing public page is an error and never a request to sign in', async (
   github(t);
   const link = createIntegrations().follow(draft, './missing');
   await assert.rejects(link!.open(context), {
-    message: integrationErrors.page,
-  });
-});
-
-test('a private page asks for access first, then opens the linked file', async (t) => {
-  const request = github(t);
-  const registry = createIntegrations();
-  const source = { ...draft, githubAccess: 'private' as const };
-  const prompt = await registry.follow(source, './setup')!.open(context);
-  assert.equal(prompt.kind, 'authorize');
-  assert.equal(prompt.message, githubCommitErrors.auth);
-  assert.equal(request.mock.callCount(), 0);
-
-  await registry.github.connect({ token: 'test-token', signal });
-  const result = await prompt.proceed(signal);
-  assert.equal(result.kind, 'draft');
-  assert.equal(result.doc.githubAccess, 'private');
-  for (const { arguments: call } of request.mock.calls) {
-    assert.match(address(call[0]), /^https:\/\/api\.github\.com\//);
-    assert.equal(call[1]?.redirect, 'error');
-    assert.equal(
-      new Headers(call[1]?.headers).get('Authorization'),
-      'Bearer test-token'
-    );
-  }
-  // With access confirmed, a file missing from the listing doesn't exist.
-  await assert.rejects(registry.follow(source, './missing')!.open(context), {
     message: integrationErrors.page,
   });
 });
