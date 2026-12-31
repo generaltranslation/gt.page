@@ -16,6 +16,11 @@ export const workspace = {
   closeLibrary: 'Close library',
   untitledHeading: 'Untitled heading',
   rename: 'Rename',
+  loadFailed: 'This dialog didn’t load',
+  loadHelp:
+    'Check your connection and try again. If that doesn’t work, reload GT Page.',
+  retry: 'Try again',
+  loading: 'Loading',
   copyTitle: '{title} (copy)',
   duplicate: 'Duplicate',
   storage: 'Stored on this device',
@@ -565,6 +570,7 @@ export const gitSettings = {
 } as const;
 
 export const gitSync = {
+  loadFailed: 'The repository view didn’t load.',
   lookup: 'Enter repository or PR URL',
   repoField: 'Repository or pull request',
   repoHint:

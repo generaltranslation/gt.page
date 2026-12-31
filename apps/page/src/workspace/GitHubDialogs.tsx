@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { loadDialog } from './loadView';
 import type { GitHubRepo } from '../library/githubProtocol';
 import type { PageDocument } from '../library/storage';
 import {
@@ -11,12 +11,12 @@ import { GitHubLookup, GitHubResume } from './GitHubTarget';
 import { GitHubAccountSettings, GitHubSettings } from './GitHubSettings';
 import type { GitHubSync } from './useGitHubSync';
 
-const GitHubCommit = lazy(async () => ({
-  default: (await import('./GitHubCommit')).GitHubCommit,
-}));
-const GitHubFiles = lazy(async () => ({
-  default: (await import('./GitHubFiles')).GitHubFiles,
-}));
+const GitHubCommit = loadDialog(
+  async () => (await import('./GitHubCommit')).GitHubCommit
+);
+const GitHubFiles = loadDialog(
+  async () => (await import('./GitHubFiles')).GitHubFiles
+);
 
 export type GitAction =
   | 'account'
@@ -83,16 +83,14 @@ export function GitHubDialogs({
     );
   if (action === 'commit' && !doc.githubTarget)
     return (
-      <Suspense fallback={null}>
-        <GitHubCommit
-          key={doc.id}
-          doc={doc}
-          login={login}
-          close={close}
-          committed={committed}
-          openLatest={openLatest}
-        />
-      </Suspense>
+      <GitHubCommit
+        key={doc.id}
+        doc={doc}
+        login={login}
+        close={close}
+        committed={committed}
+        openLatest={openLatest}
+      />
     );
   function select(next: GitHubWorkspace) {
     sync.select(next);
@@ -151,19 +149,17 @@ export function GitHubDialogs({
       (action === 'refresh' && belongsTo(doc, w)))
   )
     return (
-      <Suspense fallback={null}>
-        <GitHubFiles
-          action={action === 'resume' ? 'review' : action}
-          workspace={w}
-          close={close}
-          docs={docs}
-          doc={doc}
-          add={add}
-          openLatest={openLatest}
-          submit={sync.push}
-          created={sync.published}
-        />
-      </Suspense>
+      <GitHubFiles
+        action={action === 'resume' ? 'review' : action}
+        workspace={w}
+        close={close}
+        docs={docs}
+        doc={doc}
+        add={add}
+        openLatest={openLatest}
+        submit={sync.push}
+        created={sync.published}
+      />
     );
   return (
     <GitHubOpen

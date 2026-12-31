@@ -19,12 +19,10 @@ const appDir = join(dir, 'apps/desktop');
 
 // Build disposable clients. Never copy .env or replace a developer's builds.
 async function build() {
-  // Settings reads the grader version using the workspace layout.
-  const grader = 'packages/grader/package.json';
-  await cp(resolve(source, '../..', grader), join(dir, grader));
   for (const name of [
     'desktop',
     'public',
+    'scripts/graderMetadata.ts',
     'src',
     'package.json',
     'tsconfig.json',
@@ -248,7 +246,22 @@ async function exercise(page, browser, app) {
   await menu.filter({ hasText: 'Renamed in Drive' }).waitFor();
   assert.equal(state.created.name, 'Renamed in Drive');
 
-  await authorize(page, 'Open Google Doc', browser, app);
+  // The web picker must not be covered by Settings. A failed open brings
+  // Settings back with the error and keyboard focus ready for another try.
+  if (!app) {
+    await page.route(/\/drive\/v3\/files\/picked\?/, (route) => route.abort(), {
+      times: 1,
+    });
+    await start(page, 'Open Google Doc');
+    await dialog
+      .getByRole('alert')
+      .filter({ hasText: 'reach Google' })
+      .waitFor();
+    assert.ok(await open.evaluate((element) => element.matches(':focus')));
+    await page.keyboard.press('Enter');
+  } else {
+    await authorize(page, 'Open Google Doc', browser, app);
+  }
   await editor.filter({ hasText: 'Chosen in Picker' }).waitFor();
   if (app) {
     // With copying blocked, Pangram's first enabled action is Disconnect.
@@ -268,6 +281,15 @@ async function exercise(page, browser, app) {
     await page.getByRole('button', { name: 'Pangram Settings' }).waitFor();
   }
   await settings.click();
+  await page.route(/\/drive\/v3\/files\?/, (route) => route.abort(), {
+    times: 1,
+  });
+  const recent = dialog.getByRole('button', { name: 'Recent Google Docs' });
+  const before = await recent.boundingBox();
+  await recent.click();
+  await dialog.getByRole('alert').filter({ hasText: 'reach Google' }).waitFor();
+  assert.deepEqual(await recent.boundingBox(), before);
+  assert.equal(await page.locator('.google-feedback').count(), 0);
   await click(page, 'Recent Google Docs');
   await page.getByRole('radio', { name: 'Renamed in Drive' }).check();
   await click(page, 'Open');
@@ -315,6 +337,18 @@ try {
   });
   const web = await browser.newPage();
   await exercise(web, browser);
+  // Exercise a failed dialog import on the production web build. Retrying
+  // must open the original draft's dialog without reloading the editor.
+  await web.route('**/assets/Dialog-*.js', (route) => route.abort(), {
+    times: 1,
+  });
+  await web.locator('.file-menu > button').click();
+  await click(web, 'Rename');
+  await web.getByRole('button', { name: 'Try again' }).waitFor();
+  await web.keyboard.press('Enter');
+  await web.getByRole('dialog', { name: 'Rename document' }).waitFor();
+  await web.keyboard.press('Escape');
+  await web.getByRole('dialog').waitFor({ state: 'detached' });
   await web.close();
 
   const profile = join(dir, 'profile');

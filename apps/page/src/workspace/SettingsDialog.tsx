@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { version as graderVersion } from '../../../../packages/grader/package.json';
 import { version } from '../../package.json';
 import { Modal } from '../editor/Surfaces';
 import { editor } from '../editor/messages.en-US';
@@ -83,7 +82,7 @@ export function SettingsDialog({
         </div>
         <div>
           <dt>{t.grader}</dt>
-          <dd>{graderVersion}</dd>
+          <dd>{import.meta.env.GT_GRADER_VERSION}</dd>
         </div>
       </dl>
       <div className='about-links'>

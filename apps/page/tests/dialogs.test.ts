@@ -4,12 +4,36 @@ import test from 'node:test';
 import { createElement, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { runnerImport } from 'vite';
+import app from '../package.json' with { type: 'json' };
+import { graderMetadata } from '../scripts/graderMetadata.ts';
 import { makeDocument } from '../src/library/documents.ts';
 import { createGoogleIntegration } from '../src/library/googleIntegration.ts';
 import type { GoogleAction } from '../src/workspace/useGoogleDocs.ts';
 import type { Mode } from '../src/workspace/Dialog.tsx';
 import type { GitHubReview } from '../src/library/githubReview.ts';
 import { useConnectionSetup } from '../src/workspace/useConnectionSetup.ts';
+
+test('failed dialog imports offer a retry and disable duplicate requests while loading', async () => {
+  const {
+    module: { DialogLoadError },
+  } = await runnerImport<typeof import('../src/workspace/loadView.tsx')>(
+    './src/workspace/loadView.tsx',
+    { configFile: false }
+  );
+  function render(loading: boolean) {
+    return renderToStaticMarkup(
+      createElement(DialogLoadError, { loading, close() {}, retry() {} })
+    );
+  }
+  const failed = render(false);
+  assert.match(failed, />This dialog didn’t load<\/h2>/);
+  assert.match(failed, /<button type="button"[^>]*>Cancel<\/button>/);
+  assert.match(failed, /<button type="submit"[^>]*>.*Try again/);
+  assert.doesNotMatch(failed, /<button type="submit"[^>]* disabled/);
+  const loading = render(true);
+  assert.match(loading, /<button type="submit"[^>]* disabled/);
+  assert.match(loading, /loading-shimmer">Loading<\/span>/);
+});
 
 test('the installer guide explains the selected file and leaves Done as the default', async () => {
   const {
@@ -318,17 +342,16 @@ test('Google Docs Settings groups Drive actions and opens the picker on Enter', 
   } = await runnerImport<
     typeof import('../src/workspace/GoogleConnection.tsx')
   >('./src/workspace/GoogleConnection.tsx', { configFile: false });
-  const html = renderToStaticMarkup(
-    createElement(GoogleSettings, {
-      google: {
-        open() {},
-        create() {},
-        recent() {},
-        disconnect() {},
-        closeAction() {},
-      },
-    })
-  );
+  const google = {
+    connected: true,
+    busy: false,
+    open() {},
+    create() {},
+    recent() {},
+    disconnect() {},
+    closeAction() {},
+  };
+  const html = renderToStaticMarkup(createElement(GoogleSettings, { google }));
   assert.match(html, />Google Docs Settings<\/h2>/);
   const actions = html.matchAll(
     /<button type="(?:submit|button)" class="connection-action".*?<\/button>/gs
@@ -342,6 +365,15 @@ test('Google Docs Settings groups Drive actions and opens the picker on Enter', 
   assert.equal(html.match(/type="submit"/g)?.length, 1);
   assert.match(html, /type="submit" class="connection-action"/);
   assert.match(html, /data-dismiss="">Done<\/button><\/div>/);
+  const expired = renderToStaticMarkup(
+    createElement(GoogleSettings, {
+      google: { ...google, connected: false },
+      error: 'Session expired',
+    })
+  );
+  assert.match(expired, /role="alert">Session expired<\/p>/);
+  assert.match(expired, /type="submit"[^>]*>Reconnect Google<\/button>/);
+  assert.doesNotMatch(expired, /Disconnect Google Docs/);
 });
 
 test('Google document dialogs use a named field or a searchable Drive list with an explicit choice', async () => {
@@ -1040,20 +1072,17 @@ test('Settings shows both versions and links to the legal pages', async () => {
     module: { SettingsDialog },
   } = await runnerImport<typeof import('../src/workspace/SettingsDialog.tsx')>(
     './src/workspace/SettingsDialog.tsx',
-    { configFile: false }
+    {
+      configFile: false,
+      // The app and grader can release independently.
+      define: { 'import.meta.env.GT_GRADER_VERSION': JSON.stringify('2.4.6') },
+    }
   );
   const html = renderToStaticMarkup(
     createElement(SettingsDialog, { close() {} })
   );
-  for (const [name, path] of [
-    ['GT Page version', '../package.json'],
-    ['gt-grader version', '../../../packages/grader/package.json'],
-  ] as const) {
-    const { version } = JSON.parse(
-      readFileSync(new URL(path, import.meta.url), 'utf8')
-    ) as { version: string };
-    assert.ok(html.includes(`<dt>${name}</dt><dd>${version}</dd>`), name);
-  }
+  assert.ok(html.includes(`<dt>GT Page version</dt><dd>${app.version}</dd>`));
+  assert.ok(html.includes('<dt>gt-grader version</dt><dd>2.4.6</dd>'));
   for (const page of ['terms', 'privacy'])
     assert.match(html, new RegExp(`href="/legal/${page}" target="_blank"`));
   // With nothing to confirm, a close icon replaces the row of buttons.
@@ -1067,7 +1096,7 @@ test('desktop updates keep the user in control of downloading and restarting', a
     module: { SettingsDialog },
   } = await runnerImport<typeof import('../src/workspace/SettingsDialog.tsx')>(
     './src/workspace/SettingsDialog.tsx',
-    { configFile: false }
+    { configFile: false, define: graderMetadata }
   );
   const {
     module: { UpdateButton, updateAction },
@@ -1103,6 +1132,7 @@ test('desktop updates keep the user in control of downloading and restarting', a
   const idle = render({ phase: 'idle', current });
   assert.equal(idle.toolbar, '');
   assert.match(idle.dialog, /GT Page version<\/dt><dd>1\.2\.3<\/dd>/);
+  assert.match(idle.dialog, /gt-grader version<\/dt><dd>\d+\.\d+\.\d+/);
   assert.equal(idle.command, 'Check for updates');
   idle.run?.();
   const checking = render({ phase: 'checking', current });

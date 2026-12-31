@@ -47,23 +47,40 @@ export function GoogleConnection({ google }: { google?: GoogleControls }) {
 export function GoogleDialogs({ google }: { google: GoogleControls }) {
   if (!google.action) return null;
   if (google.action.kind === 'settings')
-    return <GoogleSettings google={google} />;
+    return <GoogleSettings google={google} error={google.action.error} />;
   return <GoogleDocumentDialog google={google} action={google.action} />;
 }
 
 export function GoogleSettings({
   google,
+  error,
 }: {
   google: Pick<
     GoogleControls,
-    'open' | 'create' | 'recent' | 'disconnect' | 'closeAction'
+    | 'open'
+    | 'create'
+    | 'recent'
+    | 'disconnect'
+    | 'closeAction'
+    | 'busy'
+    | 'connected'
   >;
+  error?: string;
 }) {
-  // Close this dialog before handing off to Drive or another document dialog.
-  function choose(action: () => void) {
-    google.closeAction();
-    action();
-  }
+  // Revocation clears the local token even if Google cannot confirm it.
+  // A session may also expire while a Drive request is in flight.
+  if (!google.connected && !google.busy)
+    return (
+      <Modal
+        title={drive.settings}
+        titleIcon={<GoogleDocsMark />}
+        command={drive.reconnect}
+        dismiss={workspace.done}
+        error={error}
+        onClose={google.closeAction}
+        onSubmit={google.open}
+      />
+    );
 
   return (
     <Modal
@@ -71,23 +88,23 @@ export function GoogleSettings({
       titleIcon={<GoogleDocsMark />}
       subtitle={workspace.connected}
       dismiss={workspace.done}
-      danger={disconnectAction(drive.disconnect, () =>
-        choose(google.disconnect)
-      )}
+      danger={disconnectAction(drive.disconnect, google.disconnect)}
+      busy={google.busy}
+      error={error}
       onClose={google.closeAction}
-      onSubmit={() => choose(google.open)}
+      onSubmit={google.open}
     >
-      <div className='connection-actions'>
+      <div className='connection-actions' inert={google.busy}>
         <ConnectionAction icon={FolderOpen} label={drive.open} />
         <ConnectionAction
           icon={FilePlus}
           label={drive.new}
-          onClick={() => choose(google.create)}
+          onClick={google.create}
         />
         <ConnectionAction
           icon={History}
           label={drive.recent}
-          onClick={() => choose(google.recent)}
+          onClick={google.recent}
         />
       </div>
     </Modal>

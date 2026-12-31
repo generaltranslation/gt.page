@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import { nitro } from 'nitro/vite';
+import { graderMetadata } from './scripts/graderMetadata.ts';
 
 const fonts = new Set(
   readdirSync(new URL('./public/fonts/', import.meta.url))
@@ -25,6 +26,7 @@ function fontHeaders(server: ViteDevServer | PreviewServer) {
 }
 
 export default defineConfig({
+  define: graderMetadata,
   plugins: [
     {
       name: 'gt-page-fonts',
@@ -55,8 +57,7 @@ export default defineConfig({
     fs: {
       allow: [
         fileURLToPath(new URL('.', import.meta.url)),
-        // Settings also reads the version from the package's root.
-        fileURLToPath(new URL('..', import.meta.resolve('gt-grader'))),
+        fileURLToPath(new URL('.', import.meta.resolve('gt-grader'))),
       ],
     },
   },

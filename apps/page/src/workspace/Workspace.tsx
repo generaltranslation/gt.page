@@ -104,19 +104,32 @@ import { gitHubSaveStatus, useGitHubSync } from './useGitHubSync';
 import type { GitAction } from './GitHubDialogs';
 import { ChatGPTMark, GitHubMark } from './BrandMarks';
 import { highlightCode } from './highlightCode';
+import { loadDialog, loadView } from './loadView';
 
-const Dialog = lazy(async () => ({
-  default: (await import('./Dialog')).Dialog,
-}));
-const GitHubConnect = lazy(async () => ({
-  default: (await import('./GitHubOpen')).GitHubConnect,
-}));
-const GitHubDialogs = lazy(async () => ({
-  default: (await import('./GitHubDialogs')).GitHubDialogs,
-}));
-const GitHubProject = lazy(async () => ({
-  default: (await import('./GitHubProject')).GitHubProject,
-}));
+const Dialog = loadDialog(async () => (await import('./Dialog')).Dialog);
+const GitHubConnect = loadDialog(
+  async () => (await import('./GitHubOpen')).GitHubConnect
+);
+const GitHubDialogs = loadDialog(
+  async () => (await import('./GitHubDialogs')).GitHubDialogs
+);
+const GitHubProject = loadView(
+  async () => (await import('./GitHubProject')).GitHubProject,
+  (_, failure) => (
+    <output className='project-feedback'>
+      {failure && !failure.loading ? (
+        <>
+          {gitSync.loadFailed}{' '}
+          <button type='button' className='link-button' onClick={failure.retry}>
+            {workspace.retry}
+          </button>
+        </>
+      ) : (
+        <Loading>{gitSync.loading}</Loading>
+      )}
+    </output>
+  )
+);
 const Frame = lazy(() => import('../remix/Frame'));
 function preference<T>(name: string, fallback: T): T {
   try {
@@ -750,17 +763,24 @@ export function Workspace({
                 </>
               }
             >
-              <button onClick={() => setDialog({ mode: 'rename', id: doc.id })}>
+              <button
+                type='button'
+                onClick={() => setDialog({ mode: 'rename', id: doc.id })}
+              >
                 <PenLine />
                 {workspace.rename}
               </button>
               {folders.length > 0 && (
-                <button onClick={() => setDialog({ mode: 'move', id: doc.id })}>
+                <button
+                  type='button'
+                  onClick={() => setDialog({ mode: 'move', id: doc.id })}
+                >
                   <FolderInput />
                   {folderText.move}
                 </button>
               )}
               <button
+                type='button'
                 onClick={() =>
                   add(
                     {
@@ -780,7 +800,7 @@ export function Workspace({
                 {workspace.duplicate}
               </button>
               <hr />
-              <button onClick={() => upload.current?.click()}>
+              <button type='button' onClick={() => upload.current?.click()}>
                 <Upload />
                 {workspace.importDocument}
               </button>
@@ -834,6 +854,7 @@ export function Workspace({
                   (doc.githubSource !== undefined &&
                     !(tracked && sync.workspace?.base))) && (
                   <button
+                    type='button'
                     onClick={() =>
                       window.open(github.url, '_blank', 'noopener,noreferrer')
                     }
@@ -843,11 +864,12 @@ export function Workspace({
                     <ArrowUpRight />
                   </button>
                 )}
-              <button onClick={() => void copyAsMdx(doc)}>
+              <button type='button' onClick={() => void copyAsMdx(doc)}>
                 <ClipboardCopy />
                 {workspace.copyMdx}
               </button>
               <button
+                type='button'
                 onClick={() =>
                   download(doc, 'mdx').catch((error: unknown) =>
                     setError(userMessage(error, problems.download))
@@ -858,6 +880,7 @@ export function Workspace({
                 {workspace.downloadMdx}
               </button>
               <button
+                type='button'
                 onClick={() =>
                   download(doc, 'md').catch((error: unknown) =>
                     setError(userMessage(error, problems.download))
@@ -869,25 +892,27 @@ export function Workspace({
               </button>
               <hr />
               <button
+                type='button'
                 onClick={() => setDialog({ mode: 'history', id: doc.id })}
               >
                 <History />
                 {dialogTitles.history}
               </button>
               {undoAvailable && (
-                <button onClick={() => restore('undo')}>
+                <button type='button' onClick={() => restore('undo')}>
                   <Undo2 />
                   {workspace.undoEditor}
                 </button>
               )}
               {saved && (
-                <button onClick={() => restore('reset')}>
+                <button type='button' onClick={() => restore('reset')}>
                   <RotateCcw />
                   {workspace.restore}
                 </button>
               )}
               <hr />
               <button
+                type='button'
                 className='danger'
                 onClick={() => requestDocument('delete', doc.id)}
               >
@@ -916,14 +941,13 @@ export function Workspace({
       </Topbar>
       <GoogleFeedback google={google} />
       {isDesktop && gitAction && !login && (
-        <Suspense fallback={null}>
-          <GitHubConnect close={closeGitHub} connected={signedIn} />
-        </Suspense>
+        <GitHubConnect close={closeGitHub} connected={signedIn} />
       )}
       <div className='body'>
         {left && (
           <>
             <button
+              type='button'
               aria-label={workspace.closeLibrary}
               className='scrim'
               onClick={() => setLeft(false)}
@@ -932,24 +956,16 @@ export function Workspace({
               enter={enterLibrary}
               repository={
                 isDesktop && sync.workspace?.project && sync.showProject ? (
-                  <Suspense
-                    fallback={
-                      <output className='project-feedback'>
-                        <Loading>{gitSync.loading}</Loading>
-                      </output>
-                    }
-                  >
-                    <GitHubProject
-                      key={sync.workspace.branch}
-                      workspace={sync.workspace}
-                      sync={sync}
-                      docs={docs}
-                      active={file ? undefined : doc}
-                      add={add}
-                      resume={openLocal}
-                      go={setGitAction}
-                    />
-                  </Suspense>
+                  <GitHubProject
+                    key={sync.workspace.branch}
+                    workspace={sync.workspace}
+                    sync={sync}
+                    docs={docs}
+                    active={file ? undefined : doc}
+                    add={add}
+                    resume={openLocal}
+                    go={setGitAction}
+                  />
                 ) : undefined
               }
               onNew={() => add(makeDocument())}
@@ -984,6 +1000,7 @@ export function Workspace({
                   <h2>{workspace.outline}</h2>
                   {headings.map(({ title: label, level }, i) => (
                     <button
+                      type='button'
                       className={jump?.index === i ? 'selected' : ''}
                       style={{
                         paddingLeft: 13 + Math.max(0, level - 2) * 10,
@@ -1058,29 +1075,27 @@ export function Workspace({
       />
       <GoogleDialogs google={google} />
       <ConnectionSetups chatgpt={chatGPTAccount} pangram={pangram.controls} />
-      <Suspense fallback={null}>
-        {isDesktop && gitAction && login && (
-          <GitHubDialogs
-            action={gitAction}
-            login={login}
-            go={setGitAction}
-            sync={sync}
-            close={closeGitHub}
-            disconnect={disconnectGitHub}
-            doc={doc}
-            docs={docs}
-            add={add}
-            resume={openLocal}
-            refresh={(next) => {
-              setDocs((prev) => prev.map((d) => (d.id === next.id ? next : d)));
-              save(next);
-              if (next.id === active) reset((n) => n + 1);
-            }}
-            committed={(text) => update({ githubSource: text })}
-            openLatest={openLatest}
-          />
-        )}
-      </Suspense>
+      {isDesktop && gitAction && login && (
+        <GitHubDialogs
+          action={gitAction}
+          login={login}
+          go={setGitAction}
+          sync={sync}
+          close={closeGitHub}
+          disconnect={disconnectGitHub}
+          doc={doc}
+          docs={docs}
+          add={add}
+          resume={openLocal}
+          refresh={(next) => {
+            setDocs((prev) => prev.map((d) => (d.id === next.id ? next : d)));
+            save(next);
+            if (next.id === active) reset((n) => n + 1);
+          }}
+          committed={(text) => update({ githubSource: text })}
+          openLatest={openLatest}
+        />
+      )}
       {google.confirmDiscard && (
         <GoogleDiscardDialog
           title={title}
@@ -1109,20 +1124,18 @@ export function Workspace({
         />
       )}
       {dialog && dialogDoc && dialog.mode !== 'move' && (
-        <Suspense fallback={null}>
-          <Dialog
-            mode={dialog.mode}
-            doc={dialogDoc}
-            close={() => setDialog(undefined)}
-            remove={() => remove(dialogDoc.id, 'confirmed')}
-            apply={(patch) => {
-              update(patch, dialogDoc);
-              // Renaming a file leaves the editor's selection and undo history intact.
-              if (patch.content) reset((n) => n + 1);
-              setDialog(undefined);
-            }}
-          />
-        </Suspense>
+        <Dialog
+          mode={dialog.mode}
+          doc={dialogDoc}
+          close={() => setDialog(undefined)}
+          remove={() => remove(dialogDoc.id, 'confirmed')}
+          apply={(patch) => {
+            update(patch, dialogDoc);
+            // Renaming a file leaves the editor's selection and undo history intact.
+            if (patch.content) reset((n) => n + 1);
+            setDialog(undefined);
+          }}
+        />
       )}
       {!warning &&
         !file &&
@@ -1135,6 +1148,7 @@ export function Workspace({
           {warning}{' '}
           {custom && (
             <button
+              type='button'
               onClick={() => {
                 restore('reset');
                 setError('');
@@ -1143,7 +1157,10 @@ export function Workspace({
               {workspace.restore}
             </button>
           )}
-          <button onClick={() => (error ? setError('') : setShowNotice(false))}>
+          <button
+            type='button'
+            onClick={() => (error ? setError('') : setShowNotice(false))}
+          >
             {workspace.dismiss}
           </button>
         </div>

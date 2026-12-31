@@ -142,6 +142,7 @@ export function GoogleMenu({ google: g }: Props) {
         }
       >
         <button
+          type='button'
           disabled={g.busy || !g.connected || !file.metadata.canRename}
           onClick={g.rename}
         >

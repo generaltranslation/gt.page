@@ -824,7 +824,7 @@ p.version {
   margin: 2px -8px 0;
 }
 .outline-button {
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   padding-inline: 10px;
 }
 .google-state > .status-dot {

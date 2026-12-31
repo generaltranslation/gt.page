@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { graderMetadata } from './scripts/graderMetadata.ts';
 
 const path = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 
@@ -10,7 +11,10 @@ export default defineConfig({
   root: path('./desktop'),
   publicDir: path('./public'),
   envDir: path('.'),
-  define: { 'import.meta.env.GT_PAGE_DESKTOP': JSON.stringify('true') },
+  define: {
+    ...graderMetadata,
+    'import.meta.env.GT_PAGE_DESKTOP': JSON.stringify('true'),
+  },
   plugins: [react()],
   worker: { format: 'es' },
   build: {
