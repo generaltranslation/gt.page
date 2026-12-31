@@ -13,6 +13,10 @@ function contentEnd(text: string) {
   return end;
 }
 
+function hasImage(node: Node): boolean {
+  return node.type === schema.nodes.image || node.children.some(hasImage);
+}
+
 // Try a single text substitution before rewriting e.g. an entire list.
 // Only keep the spelling if it parses back to precisely the edited block.
 function editText(
@@ -92,11 +96,7 @@ export async function githubText(
   }
 
   // Embedded images share numbered definitions across the whole export.
-  if (
-    !changes ||
-    !ranges.length ||
-    after.children.some((node) => node.type.name === 'image')
-  ) {
+  if (!changes || !ranges.length || hasImage(after)) {
     return withEdges(await render(doc));
   }
 

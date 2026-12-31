@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { parseMarkdown } from '../src/editor/markdown.ts';
 import { makeDocument, readMarkdownFile } from '../src/library/documents.ts';
 import { githubDiff, githubText } from '../src/library/githubChanges.ts';
 
@@ -80,6 +81,19 @@ test('reviewing a committed editor title and empty paragraphs does not generate 
     const committed = await githubText(doc, 'README.md', original);
     assert.equal(await githubText(doc, 'README.md', committed), committed);
   }
+});
+
+test('nested images in separate GitHub edits share one set of reference names', async () => {
+  const original = '> Before\n\nUnchanged\n\n<Card>After</Card>\n';
+  const edited =
+    '> ![sky](data:image/png;base64,ABCD)\n\nUnchanged\n\n' +
+    '<Card>\n\n![sun](data:image/png;base64,EFGH)\n\n</Card>\n';
+  const doc = makeDocument('', parseMarkdown(edited, 'source')!.toJSON());
+  assert.equal(
+    await githubText(doc, 'guide.mdx', original),
+    '> ![sky][image-1]\n\nUnchanged\n\n<Card>\n\n![sun][image-2]\n\n</Card>\n\n' +
+      '[image-1]: data:image/png;base64,ABCD\n\n[image-2]: data:image/png;base64,EFGH\n'
+  );
 });
 
 test('MDX components stay literal and prose uses the destination extension', async () => {

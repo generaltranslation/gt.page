@@ -409,6 +409,9 @@ async function repositoryApi() {
   const reads: string[] = [];
   const state = {
     exists: false,
+    writingHead: parent,
+    loseReply: false,
+    offline: false,
     race: false,
     stale: false,
     truncated: false,
@@ -421,13 +424,21 @@ async function repositoryApi() {
       if (uri === git + '/trees') return { sha: updated };
       if (uri === git + '/commits') return { sha: commit };
       if (state.race) throw new GitHubError('invalid');
-      if (uri === git + '/refs') return head(writing, commit);
+      if (uri === git + '/refs') {
+        state.exists = true;
+        state.writingHead = commit;
+        if (state.loseReply) throw new GitHubError('unavailable');
+        return head(writing, commit);
+      }
       if (uri === git + '/refs/heads/' + branch) return head(branch, commit);
       throw new GitHubError('unavailable');
     }
     reads.push(uri);
-    if (uri === git + '/ref/heads/' + writing && !state.exists)
-      throw new GitHubError('missing');
+    if (uri === git + '/ref/heads/' + writing) {
+      if (!state.exists) throw new GitHubError('missing');
+      if (state.offline) throw new GitHubError('unavailable');
+      return head(writing, state.writingHead);
+    }
     if (uri.startsWith(git + '/ref/heads/'))
       return head(uri.slice((git + '/ref/heads/').length));
     if (uri === git + '/commits/' + parent)
@@ -497,6 +508,33 @@ test('a first push creates a single branch and commit for multiple files and pre
     },
   ]);
   assert.equal(reads.filter((uri) => uri === git + '/trees/' + docs).length, 1);
+});
+
+test('a lost first push reply is confirmed by the exact writing branch head', async () => {
+  const { send, reads, writes, state } = await repositoryApi();
+  await send(read);
+  state.loseReply = true;
+  assert.deepEqual(await send(batch), { commit });
+  assert.equal(reads.at(-1), git + '/ref/heads/' + writing);
+  assert.equal(writes.length, 3);
+});
+
+test('a first push retry only accepts the same reviewed batch and attempted commit', async () => {
+  const { send, writes, state } = await repositoryApi();
+  await send(read);
+  state.loseReply = true;
+  state.offline = true;
+  assert.deepEqual(await send(batch), { error: 'unavailable' });
+  state.offline = false;
+  await send(read);
+  const edited = { ...newDoc, text: '# Later edit' };
+  assert.deepEqual(await send({ ...batch, files: [batch.files[0], edited] }), {
+    error: 'conflict',
+  });
+  assert.deepEqual(await send(batch), { commit });
+  state.writingHead = parent;
+  assert.deepEqual(await send(batch), { error: 'conflict' });
+  assert.equal(writes.length, 3);
 });
 
 test('updates use fast-forward only and refresh their file baselines after a push', async () => {

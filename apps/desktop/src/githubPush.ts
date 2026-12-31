@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { markdownFile } from '../../page/src/library/markdownAddress.ts';
 import {
   type GitHubChange,
@@ -42,6 +43,15 @@ export async function branchSha(
 ) {
   const data = await call(repo + '/git/ref/heads/' + encodePath(branch));
   return refSha(data, branch);
+}
+
+async function existingBranch(call: GitHubCall, repo: string, branch: string) {
+  try {
+    return await branchSha(call, repo, branch);
+  } catch (error) {
+    if (!(error instanceof GitHubError && error.code === 'missing'))
+      throw error;
+  }
 }
 
 function changes(data: unknown): GitHubChange[] {
@@ -157,15 +167,28 @@ export async function push(
     if (file.sha && revisions.get(contents(repo, file.path, from)) !== file.sha)
       throw new GitHubError('conflict');
   }
-  if (base) {
+  function complete(commit: string) {
+    for (const { path } of files)
+      revisions.delete(contents(repo, path, branch));
+    return { commit };
+  }
+  // Keep the attempted commit alongside this session's file revisions. A
+  // retry must match the entire reviewed batch without retaining draft text.
+  const attempt =
+    base &&
+    'push:' +
+      createHash('sha256')
+        .update(
+          JSON.stringify([repo, login, branch, base, message.trim(), files])
+        )
+        .digest('hex');
+  if (attempt) {
     // Never reuse a generated name from another workspace. POST /git/refs
     // enforces the same precondition if it is created during the push.
-    try {
-      await branchSha(call, repo, branch);
+    const current = await existingBranch(call, repo, branch);
+    if (current) {
+      if (revisions.get(attempt) === current) return complete(current);
       throw new GitHubError('conflict');
-    } catch (error) {
-      if (!(error instanceof GitHubError && error.code === 'missing'))
-        throw error;
     }
   }
   const parent = await branchSha(call, repo, from);
@@ -194,6 +217,7 @@ export async function push(
       body: { message: message.trim(), tree: updated, parents: [parent] },
     })
   );
+  if (attempt) revisions.set(attempt, commit);
   // The only visible operation. A concurrent push cannot be overwritten.
   try {
     const result = base
@@ -207,11 +231,21 @@ export async function push(
         });
     if (refSha(result, branch) !== commit) throw new GitHubError('unavailable');
   } catch (error) {
+    // GitHub may have created the branch before the connection failed. Read
+    // back the exact ref once and never replay the write automatically.
+    if (
+      base &&
+      (!(error instanceof GitHubError) || error.code === 'unavailable') &&
+      !(error instanceof Error && error.name === 'AbortError')
+    ) {
+      const current = await existingBranch(call, repo, branch);
+      if (current === commit) return complete(commit);
+      if (current) throw new GitHubError('conflict');
+    }
     // GitHub can signal a non-fast-forward or an occupied name with HTTP 422.
     if (error instanceof GitHubError && error.code === 'invalid')
       throw new GitHubError('conflict');
     throw error;
   }
-  for (const { path } of files) revisions.delete(contents(repo, path, branch));
-  return { commit };
+  return complete(commit);
 }
