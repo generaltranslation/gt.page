@@ -1,5 +1,12 @@
 import type { ReactNode, Ref } from 'react';
-import { Cog, History, MessageSquareText, PanelLeft, Plus } from 'lucide-react';
+import {
+  Circle,
+  Cog,
+  History,
+  MessageSquareText,
+  PanelLeft,
+  Plus,
+} from 'lucide-react';
 import { panels } from '../editor/messages.en-US';
 import { Sidebar } from '../editor/Surfaces';
 import { ToolbarControls } from '../editor/Toolbar';
@@ -129,10 +136,13 @@ export function Library({
             aria-label={workspace.toggleTheme}
             title={theme === 'light' ? workspace.dark : workspace.light}
           >
-            <span aria-hidden='true'>
-              <span className='light-icon'>◐</span>
-              <span className='dark-icon'>◑</span>
-            </span>
+            <Circle size={16} aria-hidden='true'>
+              <path
+                d='M12 2a10 10 0 0 0 0 20Z'
+                fill='currentColor'
+                stroke='none'
+              />
+            </Circle>
           </button>
           <LegalLinks fromEditor />
         </div>

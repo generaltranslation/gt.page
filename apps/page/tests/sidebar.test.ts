@@ -39,6 +39,31 @@ test('sidebars enter only after being hidden, never on restore or redraw', async
   assert.match(render(true, false, true), /data-enter/);
 });
 
+test('Settings and Toggle theme have matching fixed-size icons in both themes', async () => {
+  const {
+    module: { Library },
+  } = await runnerImport<typeof import('../src/workspace/WorkspaceShell.tsx')>(
+    './src/workspace/WorkspaceShell.tsx',
+    { configFile: false }
+  );
+  for (const theme of ['light', 'dark']) {
+    const props = { theme, children: null };
+    const html = renderToStaticMarkup(createElement(Library, props));
+    const buttons = html.match(/<button\b.*?<\/button>/gs) ?? [];
+    for (const label of ['Settings', 'Toggle theme']) {
+      const button = buttons.find((item) =>
+        item.includes(`aria-label="${label}"`)
+      );
+      assert.ok(button, label);
+      const icon = button.match(/<svg\b[^>]*>/)?.[0];
+      assert.ok(icon, label);
+      assert.match(icon, /width="16"/);
+      assert.match(icon, /height="16"/);
+      assert.match(icon, /aria-hidden="true"/);
+    }
+  }
+});
+
 const {
   module: { DocumentList },
 } = await runnerImport<typeof import('../src/workspace/DocumentList.tsx')>(
