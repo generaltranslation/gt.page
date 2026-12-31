@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "cd ../.. && npx --yes pnpm@12.29.0 install --frozen-lockfile",
+  "buildCommand": "cd ../.. && npx --yes pnpm@12.29.0 run build:web",
+  "headers": [
+    {
+      "source": "/fonts/:font*.woff2",
+      "headers": [
+        { "key": "Access-Control-Allow-Origin", "value": "*" },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
+  ]
+}

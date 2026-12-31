@@ -29,6 +29,12 @@ See the [desktop setup and architecture](../desktop/README.md) and [benchmark gu
 
 The desktop app has its own Library. On the web, the Library depends on the site origin and browser profile. To move a draft, click the document name, choose **Download Markdown** or **Download MDX**, then choose **Import document** in the other Library. Version history stays with the original draft.
 
+## Deploy on Vercel
+
+Import this repository with `apps/page` as the root directory and the TanStack Start preset. Include files outside the root directory so the build can use the workspace grader. Use Node.js 26.x and leave the output directory at its default. [vercel.json](vercel.json) installs the pinned workspace dependencies and runs the web build. On Vercel, the [Nitro plugin](https://vercel.com/docs/frameworks/full-stack/tanstack-start) packages the server routes and static files.
+
+Use [the Google setup guide](GOOGLE.md) for Google Docs and [the desktop release guide](../desktop/README.md) for installer URLs. The editor works without either integration.
+
 ## Try it
 
 - Paste a public HTTPS URL on its own in a local draft. GT Page opens the site’s Markdown in a separate draft. Direct links to `.md`, `.mdx` and `.markdown` files also work. In a browser, you can also put `gt.page/` before the address. Try the [General Translation quickstart](https://gt.page/https://generaltranslation.com/en-US/docs/platform/core/v12/quickstart). See [Open Markdown from a website](../docs/content/page/documents.md#open-markdown-from-a-website).

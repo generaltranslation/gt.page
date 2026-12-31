@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+import { nitro } from 'nitro/vite';
 
 const fonts = new Set(
   readdirSync(new URL('./public/fonts/', import.meta.url))
@@ -31,6 +32,7 @@ export default defineConfig({
       configurePreviewServer: fontHeaders,
     },
     tanstackStart(),
+    process.env.VERCEL === '1' && nitro({ preset: 'vercel' }),
     react(),
   ],
   worker: { format: 'es' },
