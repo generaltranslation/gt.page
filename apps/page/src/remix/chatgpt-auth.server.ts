@@ -101,7 +101,7 @@ export function prepareLogin({
     code_challenge_method: 'S256',
     code_challenge: createHash('sha256').update(verifier).digest('base64url'),
   }).toString();
-  if (!clientId) url.searchParams.set('agent_name_hint', 'gt.page');
+  if (!clientId) url.searchParams.set('agent_name_hint', 'GT Page');
   else if (idToken) url.searchParams.set('id_token_hint', idToken);
   if (clientId && reconsent) url.searchParams.set('prompt', 'consent');
 

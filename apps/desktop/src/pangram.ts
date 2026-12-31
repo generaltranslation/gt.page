@@ -21,6 +21,7 @@ import {
   callbackUri,
   exchange,
   issuer,
+  metadataUri,
   PangramRefreshError,
   refresh,
   register,
@@ -179,14 +180,15 @@ export function createPangram(
         throw new PangramError('listen');
       });
       signal.throwIfAborted();
-      let clientId: string;
-      if (existsSync(clientFile)) {
-        clientId = readFileSync(clientFile, 'utf8');
-      } else {
-        clientId = await register(signal);
-        signal.throwIfAborted();
+      // Re-discover on sign-in so a cached dynamic registration can migrate.
+      // Refreshes and revocations keep the ID from the encrypted grant.
+      const cached = existsSync(clientFile)
+        ? readFileSync(clientFile, 'utf8')
+        : undefined;
+      const clientId = await register(signal, cached);
+      signal.throwIfAborted();
+      if (clientId !== metadataUri && clientId !== cached)
         replaceFile(clientFile, clientId);
-      }
       attempt.login = { clientId, ...begin(clientId) };
       await open(attempt.login.url);
       return status();

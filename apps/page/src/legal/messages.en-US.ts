@@ -322,3 +322,29 @@ export const privacy: Policy = {
     },
   },
 };
+
+export const connections = {
+  intro:
+    'GT Page is an open-source word processor by General Translation. Write, save drafts and check readability on your device without connecting an account.',
+  disconnect:
+    'To disconnect, open the service’s settings in the Library and choose Disconnect. This leaves your saved files and published changes in place.',
+  google: {
+    name: 'Google Docs',
+    text: 'On the web and desktop, GT Page can access only the Drive files you select or create with it. It reads file details, document text and comments to show recent files and keep your document in sync. Edits save automatically to the original in Drive. Your device communicates directly with Google and keeps the access token in memory.',
+  },
+  github: {
+    name: 'GitHub',
+    text: 'Connect the desktop app to edit Markdown and MDX in repositories you authorize. Enter the code shown in GT Page on GitHub’s device page. Changes stay local until you push, create a pull request or enable scheduled pushes.',
+  },
+  pangram: {
+    name: 'Pangram',
+    text: 'On desktop, Pangram checks for AI-generated text. A check can send the entire open document or Google Docs tab to Pangram and uses your API credits.',
+  },
+  chatgpt: {
+    name: 'ChatGPT',
+    text: 'On desktop, GT Page sends flagged passages, surrounding text and proposed edits to OpenAI for suggested fixes. Requests count toward your ChatGPT plan. You choose which edits to apply.',
+  },
+  checks:
+    'Automatic checks start when you finish setting up Pangram or ChatGPT. They can include text from private GitHub files and Google Docs that allow copying. Turn off automatic checks in each service’s setup before closing it to keep that text local.',
+  contact: 'Contact support',
+} as const;

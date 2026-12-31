@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { Resvg } from '@resvg/resvg-js';
 import { buildInstallerArt } from './installerArt.ts';
 
 // Keep the sandbox offline. Its dependencies are prebuilt once and included
@@ -102,4 +103,14 @@ async function bundle(deps) {
   });
 }
 
+// Consent screens can crop the logo to a circle or use a dark background.
+// Rasterize the same GT globe on white, with room around the edges.
+const mark = readFileSync('public/gt-logo.svg', 'utf8');
+const logo = new Resvg(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">' +
+    '<rect width="256" height="256" fill="white"/>' +
+    mark.replace('<svg ', '<svg x="36" y="36" width="184" height="184" ') +
+    '</svg>'
+);
+writeFileSync('public/oauth/logo.png', logo.render().asPng());
 await Promise.all([bundle(packages), buildInstallerArt()]);

@@ -4,6 +4,13 @@
   "buildCommand": "cd ../.. && npx --yes pnpm@12.29.0 run build:web",
   "headers": [
     {
+      "source": "/oauth/client.json",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" }
+      ]
+    },
+    {
       "source": "/fonts/:font*.woff2",
       "headers": [
         { "key": "Access-Control-Allow-Origin", "value": "*" },

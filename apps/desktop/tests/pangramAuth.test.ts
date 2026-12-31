@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test, { type TestContext } from 'node:test';
+import metadata from '../../page/public/oauth/client.json' with { type: 'json' };
 import {
   begin,
   callbackUri,
   exchange,
   issuer,
+  metadataUri,
   PangramRefreshError,
   refresh,
   register,
@@ -25,6 +27,7 @@ const provider = {
   revocation_endpoint: oauth + 'revoke',
   code_challenge_methods_supported: ['S256'],
 };
+const cimd = { ...provider, client_id_metadata_document_supported: true };
 const grant = {
   token_type: 'Bearer',
   access_token: 'test-token',
@@ -37,7 +40,7 @@ const saved = {
   expires: 1,
 };
 
-function mock(t: TestContext, ...replies: Response[]) {
+function mock(t: TestContext, ...replies: (Response | Error)[]) {
   const calls: Request[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     const request = new Request(url, init);
@@ -48,10 +51,81 @@ function mock(t: TestContext, ...replies: Response[]) {
     request.signal.throwIfAborted();
     const next = replies.shift();
     assert.ok(next, 'Unexpected request');
+    if (next instanceof Error) throw next;
     return next;
   });
   return calls;
 }
+
+test('Pangram selects the GT Page document without dynamic registration when the issuer supports it', async (t) => {
+  assert.equal(metadataUri, 'https://gt.page/oauth/client.json');
+  assert.equal(metadata.client_uri, 'https://gt.page/connections');
+  assert.equal(metadata.logo_uri, 'https://gt.page/oauth/logo.png');
+  assert.equal(metadata.policy_uri, 'https://gt.page/legal/privacy');
+  assert.equal(metadata.tos_uri, 'https://gt.page/legal/terms');
+  assert.deepEqual(metadata.redirect_uris, [callbackUri]);
+  const calls = mock(
+    t,
+    Response.json(service),
+    Response.json({ ...cimd, registration_endpoint: undefined }),
+    Response.json(metadata, {
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    })
+  );
+  assert.equal(await register(), metadataUri);
+  assert.equal(calls.length, 3);
+  const preflight = calls[2]!;
+  assert.equal(preflight.url, metadataUri);
+  assert.equal(preflight.method, 'GET');
+  assert.equal(preflight.headers.has('authorization'), false);
+  assert.throws(() => begin(metadataUri + '?test'));
+});
+
+test('Pangram falls back to the saved dynamic client when the hosted identity is unavailable or changed', async (t) => {
+  const unavailable = [
+    new TypeError('offline'),
+    Response.redirect('https://other.test/'),
+    new Response(JSON.stringify(metadata), {
+      headers: { 'content-type': 'text/html' },
+    }),
+    Response.json(metadata, { status: 404 }),
+    Response.json({ ...metadata, client_id: 'https://other.test/client.json' }),
+    Response.json({ ...metadata, logo_uri: 'https://other.test/logo.png' }),
+    Response.json({
+      ...metadata,
+      redirect_uris: [callbackUri, 'https://other.test/'],
+    }),
+    Response.json({
+      ...metadata,
+      token_endpoint_auth_method: 'client_secret_post',
+    }),
+  ];
+  const calls = mock(
+    t,
+    ...unavailable.flatMap((reply) => [
+      Response.json(service),
+      Response.json(cimd),
+      reply,
+    ])
+  );
+  for (const _ of unavailable)
+    assert.equal(await register(undefined, clientId), clientId);
+  assert.equal(calls.length, unavailable.length * 3);
+});
+
+test('Pangram never uses a URL from the registration cache or dynamic registration endpoint', async (t) => {
+  const calls = mock(
+    t,
+    Response.json(service),
+    Response.json(cimd),
+    new TypeError('offline'),
+    Response.json({ client_id: metadataUri })
+  );
+  await assert.rejects(register(undefined, metadataUri), /registration failed/);
+  const request = calls[3]!;
+  assert.equal(request.url, oauth + 'register');
+  assert.doesNotMatch(await request.text(), /gt\.page|logo_uri/);
+});
 
 test('Pangram pins discovery and registers only a public, loopback client', async (t) => {
   const calls = mock(

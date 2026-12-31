@@ -12,7 +12,7 @@ const dates = new Intl.DateTimeFormat(locale, {
   timeZone: 'UTC',
 });
 
-function LegalLayout({ children }: { children: ReactNode }) {
+export function LegalLayout({ children }: { children: ReactNode }) {
   return (
     <div className='legal-root'>
       <header className='topbar'>

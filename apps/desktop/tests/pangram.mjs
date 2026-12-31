@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import metadata from '../../page/public/oauth/client.json' with { type: 'json' };
 import { desktopLauncher, desktopWindow, verifyBackground } from './launch.mjs';
 import { issuer, resource, callbackUri } from '../src/pangramAuth.ts';
 
@@ -15,7 +16,7 @@ try {
   await page.waitForSelector('.ProseMirror');
   await verifyBackground(app, profile);
   await app.evaluate(
-    ({ safeStorage, shell }, { issuer, resource }) => {
+    ({ safeStorage, shell }, { issuer, resource, metadata }) => {
       const vault = new Map();
       safeStorage.isAsyncEncryptionAvailable = async () => true;
       safeStorage.encryptStringAsync = async (data) => {
@@ -41,14 +42,13 @@ try {
         if (url === issuer + '/.well-known/oauth-authorization-server')
           return Response.json({
             issuer,
-            registration_endpoint: oauth + 'register',
+            client_id_metadata_document_supported: true,
             authorization_endpoint: oauth + 'authorize',
             token_endpoint: oauth + 'token',
             revocation_endpoint: oauth + 'revoke',
             code_challenge_methods_supported: ['S256'],
           });
-        if (url === oauth + 'register')
-          return Response.json({ client_id: 'client_gt_page_test' });
+        if (url === metadata.client_id) return Response.json(metadata);
         if (url === oauth + 'token' && init.body.get('code') === 'fixture')
           return Response.json({
             access_token: 'test-token',
@@ -118,7 +118,7 @@ try {
         });
       };
     },
-    { issuer, resource }
+    { issuer, resource, metadata }
   );
   const button = (name) => page.getByRole('button', { name, exact: true });
   const editor = page.locator('.ProseMirror');
@@ -154,6 +154,7 @@ try {
     assert.deepEqual(await calls(), []);
     const login = new URL(await app.evaluate(() => globalThis.login));
     assert.equal(login.origin, issuer);
+    assert.equal(login.searchParams.get('client_id'), metadata.client_id);
     assert.equal(login.searchParams.get('redirect_uri'), callbackUri);
     assert.equal(login.searchParams.get('resource'), resource);
     return login;

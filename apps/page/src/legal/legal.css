@@ -424,3 +424,38 @@ body:has(.legal-root) {
     break-after: avoid;
   }
 }
+
+.account-connections nav {
+  display: grid;
+  justify-items: start;
+  margin-top: 24px;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.account-connections nav a,
+.account-connections .tc-back-link {
+  text-decoration: underline var(--color-emphasis);
+  text-underline-offset: 4px;
+}
+
+.account-connections .legal-document-body h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  margin-top: 32px;
+}
+
+.account-connections .legal-document-body section:first-child h2 {
+  margin-top: 0;
+}
+
+.account-connections h2 svg {
+  width: 20px;
+  height: 20px;
+}
+
+.account-connections .legal-summary {
+  margin-top: 32px;
+}

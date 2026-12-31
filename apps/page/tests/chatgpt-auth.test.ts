@@ -78,7 +78,7 @@ test('registers through loopback and binds the code, nonce and challenge to one 
   const params = url.searchParams;
   assert.equal(url.origin + url.pathname, issuer + '/api/accounts/authorize');
   assert.equal(params.get('client_id'), 'dynamic_agent_client');
-  assert.equal(params.get('agent_name_hint'), 'gt.page');
+  assert.equal(params.get('agent_name_hint'), 'GT Page');
   assert.equal(params.get('ext_agent_host_id'), registration.hostId);
   assert.equal(params.get('redirect_uri'), registration.redirectUri);
   assert.equal(params.get('scope'), response.scope);

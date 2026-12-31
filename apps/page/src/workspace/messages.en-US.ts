@@ -76,6 +76,7 @@ export const updates = {
 export const legal = {
   label: 'Legal',
   resources: 'Legal Resources',
+  connections: 'GT Page connections',
   terms: { short: 'Terms', title: 'Terms of Service' },
   privacy: { short: 'Privacy', title: 'Privacy Policy' },
 } as const;

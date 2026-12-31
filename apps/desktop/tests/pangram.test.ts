@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
+import metadata from '../../page/public/oauth/client.json' with { type: 'json' };
 import { appOrigin } from '../../page/src/library/platform.ts';
 import {
   maxPangramLength,
@@ -18,7 +19,12 @@ import {
   PangramError,
 } from '../../page/src/library/pangramProtocol.ts';
 import { createPangram } from '../src/pangram.ts';
-import { callbackUri, issuer } from '../src/pangramAuth.ts';
+import {
+  callbackUri,
+  issuer,
+  metadataUri,
+  resource,
+} from '../src/pangramAuth.ts';
 
 const clientId = 'client_test';
 const scan = { text: 'Private sample.', requestId: randomUUID() };
@@ -59,10 +65,30 @@ function fixture(t: TestContext) {
       shouldReEncrypt: false,
     })),
   };
-  const network = t.mock.method(globalThis, 'fetch', async (url: string) => {
+  const network = t.mock.fn(async (url: string, _init: RequestInit) => {
     if (url === issuer + '/oauth2/revoke') return new Response(null);
     assert.equal(url, issuer + '/oauth2/token');
     return Response.json(token);
+  });
+  const site = t.mock.fn(async () => Response.json(metadata));
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (
+      url ===
+      new URL(resource).origin + '/.well-known/oauth-protected-resource'
+    )
+      return Response.json({ resource, authorization_servers: [issuer] });
+    if (url === issuer + '/.well-known/oauth-authorization-server')
+      return Response.json({
+        issuer,
+        authorization_endpoint: issuer + '/oauth2/authorize',
+        token_endpoint: issuer + '/oauth2/token',
+        revocation_endpoint: issuer + '/oauth2/revoke',
+        registration_endpoint: issuer + '/oauth2/register',
+        code_challenge_methods_supported: ['S256'],
+        client_id_metadata_document_supported: true,
+      });
+    if (url === metadataUri) return site();
+    return network(url, init);
   });
   const open = t.mock.fn(async (_url: string) => {});
   const listen = t.mock.fn(async () => {});
@@ -102,10 +128,10 @@ function fixture(t: TestContext) {
     assert.equal(response.status, status, JSON.stringify(data));
     return data;
   }
-  async function start() {
+  async function start(expected = metadataUri) {
     assert.deepEqual(await send('login'), { ...disconnected, pending: true });
     const url = new URL(open.mock.calls.at(-1)!.arguments[0]);
-    assert.equal(url.searchParams.get('client_id'), clientId);
+    assert.equal(url.searchParams.get('client_id'), expected);
     return new URLSearchParams({
       state: url.searchParams.get('state')!,
       code: 'private-code',
@@ -122,8 +148,8 @@ function fixture(t: TestContext) {
       })
     );
   }
-  async function connect() {
-    const params = await start();
+  async function connect(expected = metadataUri) {
+    const params = await start(expected);
     const response = await callback(params);
     const text = await response.text();
     assert.match(text, /<h1>Pangram connected<\/h1>/);
@@ -149,10 +175,36 @@ function fixture(t: TestContext) {
     safeStorage,
     check,
     network,
+    site,
     listen,
     open,
   };
 }
+
+test('Pangram migrates cached registrations on reconnect and keeps each grant bound to its client', async (t) => {
+  const { send, connect, restart, network, site, client } = fixture(t);
+  site.mock.mockImplementationOnce(
+    async () => new Response(null, { status: 404 })
+  );
+  for (const id of [clientId, metadataUri]) {
+    network.mock.mockImplementationOnce(async () =>
+      Response.json({ ...token, expires_in: 1 })
+    );
+    await connect(id);
+    restart();
+    await send('scan', scan);
+    await send('logout');
+    const requests = network.mock.calls.slice(-3);
+    assert.equal(requests.length, 3);
+    for (const {
+      arguments: [, init],
+    } of requests) {
+      assert.equal((init.body as URLSearchParams).get('client_id'), id);
+    }
+    assert.equal(readFileSync(client, 'utf8'), clientId);
+  }
+  assert.equal(site.mock.callCount(), 2);
+});
 
 test('Pangram uses the private desktop protocol and never unlocks for status or opens a scan during login', async (t) => {
   const {

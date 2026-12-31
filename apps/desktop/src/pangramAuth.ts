@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import metadata from '../../page/public/oauth/client.json' with { type: 'json' };
 import { companionOrigin } from '../../page/src/library/platform.ts';
 
 // Pin Pangram's advertised issuer and audience. Discovery and callbacks can
@@ -6,8 +8,9 @@ import { companionOrigin } from '../../page/src/library/platform.ts';
 export const resource = 'https://mcp.pangram.com/mcp';
 export const issuer = 'https://straightforward-velocity-64.authkit.app';
 export const callbackUri = companionOrigin + '/pangram/callback';
+export const metadataUri = metadata.client_id;
 const oauth = issuer + '/oauth2/';
-const scope = 'openid profile email offline_access';
+const scope = metadata.scope;
 
 export type PangramCredentials = {
   clientId: string;
@@ -23,8 +26,12 @@ function token(value: unknown): value is string {
   return typeof value === 'string' && /^[\x21-\x7e]{1,16384}$/.test(value);
 }
 
-function client(value: unknown): value is string {
+function dynamicClient(value: unknown): value is string {
   return typeof value === 'string' && /^client_[\w-]{1,128}$/.test(value);
+}
+
+function client(value: unknown): value is string {
+  return value === metadataUri || dynamicClient(value);
 }
 
 export function validCredentials(input: unknown): input is PangramCredentials {
@@ -46,7 +53,7 @@ async function request(
   signal?: AbortSignal
 ) {
   const timeout = AbortSignal.timeout(
-    url === oauth + 'revoke' ? 5_000 : 15_000
+    url === metadataUri ? 2_500 : url === oauth + 'revoke' ? 5_000 : 15_000
   );
   return fetch(url, {
     method: body ? 'POST' : 'GET',
@@ -70,7 +77,30 @@ async function fields(response: Response): Promise<Record<string, unknown>> {
   return value as Record<string, unknown>;
 }
 
-export async function register(signal?: AbortSignal): Promise<string> {
+// A desktop build can ship before the site does. Never direct AuthKit to a
+// missing, redirected or different client document. Send no account data.
+async function metadataAvailable(signal?: AbortSignal) {
+  try {
+    const response = await request(metadataUri, undefined, signal);
+    const mime = response.headers.get('content-type')?.split(';')[0];
+    if (
+      response.status !== 200 ||
+      mime?.trim().toLowerCase() !== 'application/json'
+    ) {
+      void response.body?.cancel().catch(() => {});
+      return false;
+    }
+    return isDeepStrictEqual(await fields(response), metadata);
+  } catch {
+    signal?.throwIfAborted();
+    return false;
+  }
+}
+
+export async function register(
+  signal?: AbortSignal,
+  cached?: string
+): Promise<string> {
   const [server, provider] = await Promise.all([
     request(
       new URL(resource).origin + '/.well-known/oauth-protected-resource',
@@ -91,7 +121,6 @@ export async function register(signal?: AbortSignal): Promise<string> {
     !Array.isArray(info.authorization_servers) ||
     !info.authorization_servers.some((server) => server === issuer) ||
     auth.issuer !== issuer ||
-    auth.registration_endpoint !== oauth + 'register' ||
     auth.authorization_endpoint !== oauth + 'authorize' ||
     auth.token_endpoint !== oauth + 'token' ||
     auth.revocation_endpoint !== oauth + 'revoke' ||
@@ -100,15 +129,26 @@ export async function register(signal?: AbortSignal): Promise<string> {
   )
     throw new Error('Unexpected Pangram provider');
 
+  if (
+    auth.client_id_metadata_document_supported === true &&
+    (await metadataAvailable(signal))
+  )
+    return metadataUri;
+
+  // Only the hosted identity is eligible for verification. Keep the fallback
+  // registration independent of URLs on an unavailable or untrusted site.
+  if (dynamicClient(cached)) return cached;
+  if (auth.registration_endpoint !== oauth + 'register')
+    throw new Error('Unexpected Pangram provider');
   const response = await request(
     oauth + 'register',
     JSON.stringify({
-      client_name: 'GT Page',
-      application_type: 'native',
+      client_name: metadata.client_name,
+      application_type: metadata.application_type,
       redirect_uris: [callbackUri],
-      grant_types: ['authorization_code', 'refresh_token'],
-      response_types: ['code'],
-      token_endpoint_auth_method: 'none',
+      grant_types: metadata.grant_types,
+      response_types: metadata.response_types,
+      token_endpoint_auth_method: metadata.token_endpoint_auth_method,
       scope,
     }),
     signal
@@ -116,7 +156,7 @@ export async function register(signal?: AbortSignal): Promise<string> {
   const data = await fields(response);
   if (
     !response.ok ||
-    !client(data.client_id) ||
+    !dynamicClient(data.client_id) ||
     data.client_secret ||
     (data.token_endpoint_auth_method !== undefined &&
       data.token_endpoint_auth_method !== 'none') ||
