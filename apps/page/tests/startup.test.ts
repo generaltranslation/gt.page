@@ -57,6 +57,7 @@ test('the initial workspace renders controls before storage or an editor exists'
   for (const url of [
     '/',
     '/?safe',
+    '/?agent=chatgpt',
     '/?agent=chatgpt&safe=1',
     '/https://github.com/owner/project/blob/main/README.md',
     '/https:/generaltranslation.com/en-US/docs/platform/core/v12/quickstart',
@@ -68,17 +69,126 @@ test('the initial workspace renders controls before storage or an editor exists'
     assert.match(html, /<div [^>]*inert=""[^>]*aria-busy="true">/);
     assert.match(html, /<header[^>]*>.*gt\.page.*Version history.*<\/header>/s);
     assert.match(html, /New document/);
-    assert.equal(html.includes('Connect ChatGPT'), !url.includes('safe'));
+    assert.match(html, /Connect Google Docs/);
+    for (const name of ['terms', 'privacy']) {
+      assert.ok(
+        html.includes(
+          'href="/legal/' + name + '" target="_blank" rel="noopener noreferrer"'
+        )
+      );
+    }
+    // The web download link names the desktop services in its tooltip.
+    const buttons = Array.from(
+      html.matchAll(/<button\b[^>]*>(.*?)<\/button>/gs),
+      ([, body]) => body!.replace(/<[^>]+>/g, '').trim()
+    );
+    for (const service of ['ChatGPT', 'GitHub', 'Pangram']) {
+      assert.ok(!buttons.includes('Connect ' + service));
+      assert.ok(!buttons.includes(service + ' Settings'));
+    }
     assert.match(html, /role="toolbar".*Text style.*Font size.*Bold/s);
     assert.doesNotMatch(
       html,
       /Untitled|Saved|Normal text|doc-stats|ProseMirror/
     );
   }
-  assert.doesNotMatch(
-    await initialPage('/?agent=chatgpt'),
-    /<header|role="toolbar"/
+});
+
+test('the public legal index lists both policies without opening the editor', async () => {
+  const router = await loadRoute('/legal');
+  const result = router._serverResult;
+  assert.equal(result?.type, 'render');
+  assert.equal(result.status, 200);
+  const html = renderToStaticMarkup(createElement(RouterProvider, { router }));
+  assert.match(html, /<h1>Legal Resources<\/h1>/);
+  assert.match(html, /2 published documents/);
+  const rows = [...html.matchAll(/class="legal-ledger-row" href="([^"]+)"/g)];
+  assert.deepEqual(
+    rows.map((row) => row[1]),
+    ['/legal/privacy', '/legal/terms']
   );
+  assert.doesNotMatch(html, /class="workspace|aria-busy="true"/);
+});
+
+test('both legal pages are public and readable without starting the editor', async () => {
+  const pages = {
+    terms: 'Terms of Service',
+    privacy: 'Privacy Policy',
+  };
+  for (const [name, title] of Object.entries(pages)) {
+    const router = await loadRoute('/legal/' + name);
+    const result = router._serverResult;
+    assert.equal(result?.type, 'render');
+    assert.equal(result.status, 200);
+    const html = renderToStaticMarkup(
+      createElement(RouterProvider, { router })
+    );
+    assert.ok(html.includes('<h1>' + title + '</h1>'));
+    assert.match(html, /href="\/legal"/);
+    assert.match(html, /General Translation, Inc\./);
+    assert.doesNotMatch(html, /class="workspace|aria-busy="true"/);
+    for (const page of Object.keys(pages)) {
+      assert.ok(html.includes('href="/legal/' + page + '"'));
+    }
+    for (const [, target] of html.matchAll(/href="#([^"]+)"/g)) {
+      assert.ok(
+        html.includes('id="' + target + '"'),
+        'Broken link to ' + target
+      );
+    }
+    if (name === 'privacy') {
+      assert.match(html, /drive\.file/);
+      assert.match(html, /Limited Use/);
+      assert.match(html, /mailto:privacy@generaltranslation\.com/);
+      assert.match(html, /id="desktop"/);
+      assert.match(html, /Suggest fixes automatically/);
+      assert.match(html, /Check documents automatically/);
+    } else {
+      assert.match(html, /MIT License/);
+      assert.match(html, /href="\/legal\/privacy#desktop"/);
+    }
+  }
+});
+
+test('desktop has a refresh button and opens the public policies on gt.page', async () => {
+  const {
+    module: { OpeningWorkspace },
+  } = await runnerImport<typeof import('../src/workspace/WorkspaceShell.tsx')>(
+    './src/workspace/WorkspaceShell.tsx',
+    {
+      configFile: false,
+      define: {
+        'import.meta.env.GT_PAGE_DESKTOP': JSON.stringify('true'),
+        location: JSON.stringify({ origin: 'gtpage://app' }),
+      },
+    }
+  );
+  const html = renderToStaticMarkup(
+    createElement(OpeningWorkspace, { safe: false })
+  );
+  assert.match(
+    html,
+    /<button[^>]*aria-label="Refresh GT Page">gt\.page<\/button>/
+  );
+  assert.match(html, /href="https:\/\/gt\.page\/legal\/terms"/);
+  assert.match(html, /href="https:\/\/gt\.page\/legal\/privacy"/);
+});
+
+test('the web router has no desktop connection endpoints', async () => {
+  for (const path of [
+    '/github',
+    '/auth/github/start',
+    '/auth/github/callback',
+    '/auth/callback',
+    '/auth/chatgpt',
+    '/auth/tools',
+    '/auth/launch',
+    '/mcp',
+  ]) {
+    const { _serverResult: result } = await loadRoute(path);
+    assert.equal(result?.type, 'render');
+    assert.equal(result.status, 404, path);
+  }
 });
 
 test('editor addresses keep both HTTPS slashes and preserve encoded filenames', async () => {

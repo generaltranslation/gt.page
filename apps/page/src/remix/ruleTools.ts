@@ -51,7 +51,7 @@ async function evaluate(source: string, text: string, signal?: AbortSignal) {
 // Live checks and previews share a sandbox, but only caller-supplied samples
 // can reach the tool response. Never forward a failure from live writing.
 export function runChecks(
-  current: () => RuleState,
+  current: () => Pick<RuleState, 'rules' | 'disabled'>,
   run = evaluate
 ): RuleRunner {
   return async (text) => {

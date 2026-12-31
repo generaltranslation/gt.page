@@ -5,12 +5,20 @@ import { ArrowUpRight } from 'lucide-react';
 export function ExternalLink({
   href,
   children,
+  onClick,
 }: {
   href: string;
   children: ReactNode;
+  onClick?: () => void;
 }) {
   return (
-    <a className='external-link' href={href} target='_blank' rel='noreferrer'>
+    <a
+      className='external-link'
+      href={href}
+      onClick={onClick}
+      target='_blank'
+      rel='noreferrer'
+    >
       {children}
       <ArrowUpRight size={14} aria-hidden='true' />
     </a>

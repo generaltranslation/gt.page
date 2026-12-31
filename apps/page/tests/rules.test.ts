@@ -82,6 +82,6 @@ test('at capacity rules can still be updated or deleted', () => {
 });
 
 test('an unavailable IndexedDB reports failure without persisting elsewhere', async () => {
-  await assert.rejects(loadRules(), /site storage/);
-  await assert.rejects(writeRule(null, rule), /site storage/);
+  await assert.rejects(loadRules(), /local storage/);
+  await assert.rejects(writeRule(null, rule), /local storage/);
 });

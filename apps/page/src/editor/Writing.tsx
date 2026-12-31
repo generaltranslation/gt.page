@@ -31,6 +31,25 @@ function focusTarget(target: HTMLElement | null) {
   target?.focus();
 }
 
+export function RuleSwatch({ check }: { check: WritingCheck }) {
+  const { id, color, mark } = check;
+  if (!mark)
+    return <span className={'swatch gt-' + id} style={markStyle(color)} />;
+  return (
+    <svg
+      className='rule-mark'
+      aria-hidden='true'
+      width='14'
+      height='14'
+      viewBox={mark.viewBox}
+    >
+      {mark.paths.map(({ fill, d }) => (
+        <path key={d} fill={fill} d={d} />
+      ))}
+    </svg>
+  );
+}
+
 const maxGrade = 18;
 const presets = [
   { label: writing.accessible, hard: 8, veryHard: 12 },
@@ -141,6 +160,7 @@ export function Writing({ report, settings, onSettings, select }: Props) {
   const score = report?.score ?? 0;
   const failures = report?.ruleErrors?.length ?? 0;
   const issues = report?.issues;
+  const external = report?.external?.rule;
   const groups = useMemo(() => {
     if (!issues) return [];
     const matches = new Map<IssueType, [number, ...number[]]>();
@@ -149,11 +169,11 @@ export function Writing({ report, settings, onSettings, select }: Props) {
       if (indices) indices.push(i);
       else matches.set(type, [i]);
     });
-    return writingChecks(rules).flatMap((check) => {
+    return writingChecks(rules, external).flatMap((check) => {
       const indices = matches.get(check.id);
       return indices ? [{ check, indices }] : [];
     });
-  }, [issues, rules]);
+  }, [issues, rules, external]);
   function set(patch: Partial<Settings>) {
     onSettings({ ...settings, ...patch });
   }
@@ -164,13 +184,14 @@ export function Writing({ report, settings, onSettings, select }: Props) {
         : [...disabled, type],
     });
   }
-  function toggleRow({ id: type, name, description, color }: WritingCheck) {
+  function toggleRow(check: WritingCheck) {
+    const { id: type, name, description, color } = check;
     const enabled = !disabled.includes(type);
     const failed = enabled && report?.ruleErrors?.includes(type);
     const details = color ? id + '-' + type : undefined;
     return (
       <label key={type} className='rule-toggle'>
-        <span className={'swatch gt-' + type} style={markStyle(color)} />
+        <RuleSwatch check={check} />
         <span>
           {name}
           {details && (
@@ -293,7 +314,8 @@ export function Writing({ report, settings, onSettings, select }: Props) {
                     <Check size={14} /> {writing.noSuggestions}
                   </p>
                 )}
-                {groups.map(({ check: { id: type, name, color }, indices }) => {
+                {groups.map(({ check, indices }) => {
+                  const { id: type, name } = check;
                   const open = expanded === type;
                   return (
                     <div key={type}>
@@ -303,10 +325,7 @@ export function Writing({ report, settings, onSettings, select }: Props) {
                         aria-expanded={open}
                         onClick={() => setExpanded(open ? undefined : type)}
                       >
-                        <span
-                          className={'swatch gt-' + type}
-                          style={markStyle(color)}
-                        />
+                        <RuleSwatch check={check} />
                         <span>{name}</span>
                         <span className='tally'>
                           {formatNumber(indices.length)}

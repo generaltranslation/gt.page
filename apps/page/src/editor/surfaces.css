@@ -53,6 +53,26 @@ dialog::backdrop {
   font-weight: 540;
   letter-spacing: -0.02em;
 }
+.dialog-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dialog-heading > div {
+  min-width: 0;
+}
+.dialog-heading > svg {
+  width: 28px;
+  height: 28px;
+}
+.dialog-heading:has(p) {
+  /* An account or file sets the content apart, like a small title bar. */
+  margin-bottom: 8px;
+}
+.dialog-heading p {
+  color: var(--muted);
+  font-size: 13px;
+}
 .dialog-frame p {
   margin: 0;
 }
@@ -194,6 +214,25 @@ dialog::backdrop {
   flex: 1 1 0;
   min-width: 0;
   padding-top: 6px;
+}
+.dialog-actions:has(> .danger) {
+  align-items: center;
+  margin-top: 8px;
+}
+.dialog-actions > [data-dismiss]:last-child {
+  /* The only way out needs a shape. Beside a command, Cancel is plain. */
+  background: var(--hover);
+}
+.dialog-actions > [data-dismiss]:last-child:hover {
+  background: var(--line);
+}
+.dialog-actions .danger {
+  /* Its edge sits as far from the frame as the command's on the right. */
+  margin-right: auto;
+  background: var(--hover);
+}
+.dialog-actions .danger:enabled:hover {
+  background: var(--line);
 }
 .stable-label,
 .stable-label > span {

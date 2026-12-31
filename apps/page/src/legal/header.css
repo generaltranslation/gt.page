@@ -1,0 +1,112 @@
+.legal-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--tc-paper);
+  box-shadow: 0 1px var(--tc-hair);
+}
+.legal-header nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 1104px;
+  margin-inline: auto;
+  height: 56px;
+  padding-inline: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.legal-brand {
+  width: 40px;
+  height: 40px;
+  background: url('/gt-logo.svg') center / 32px no-repeat;
+}
+.legal-nav-links {
+  display: flex;
+  gap: 32px;
+  margin-left: 24px;
+  margin-right: auto;
+  font-size: 15px;
+  color: var(--muted);
+}
+.legal-nav-links a:hover {
+  color: var(--tc-ink);
+}
+.legal-header .legal-search {
+  width: 146px;
+  height: 36px;
+  padding: 0 10px;
+  color: var(--muted);
+  border: 1px solid var(--edge);
+  background: var(--tc-hair-2);
+  font-weight: 400;
+}
+.legal-search kbd {
+  width: 22px;
+  font:
+    13px/20px 'Katagami Mono',
+    monospace;
+  background: var(--tc-paper);
+  border-radius: 5px;
+  border: 1px solid var(--tc-hair);
+}
+.legal-search kbd + kbd {
+  margin-left: -4px;
+}
+.legal-header nav > .theme-toggle {
+  width: 32px;
+  height: 36px;
+  color: var(--tc-ink-2);
+  font-size: 18px;
+}
+.legal-download,
+.legal-open {
+  display: inline-flex;
+  height: 36px;
+  padding: 0 12px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  gap: 8px;
+}
+.legal-header .legal-search:hover,
+.legal-download:hover {
+  background: var(--hover);
+}
+.legal-header .legal-open {
+  color: var(--tc-paper);
+  background: var(--tc-ink);
+}
+.legal-open:hover {
+  opacity: 0.85;
+}
+.legal-header .legal-mobile {
+  display: none;
+}
+@media (max-width: 860px) {
+  .legal-nav-links,
+  .legal-header .legal-search,
+  .legal-header nav > .theme-toggle {
+    display: none;
+  }
+  .legal-header .legal-mobile {
+    display: block;
+  }
+  .legal-brand {
+    margin-right: auto;
+  }
+  .legal-mobile > button {
+    height: 40px;
+    width: 40px;
+    border: 1px solid var(--edge);
+  }
+  .legal-download,
+  .legal-open {
+    height: 40px;
+  }
+}
+@media (max-width: 370px) {
+  .legal-download {
+    display: none;
+  }
+}

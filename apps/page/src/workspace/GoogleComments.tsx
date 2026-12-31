@@ -8,7 +8,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
-import { Sidebar } from '../editor/Surfaces';
+import { Loading, Sidebar } from '../editor/Surfaces';
 import { locale } from '../editor/locale';
 import { editor } from '../editor/messages.en-US';
 import type { GoogleComment } from '../library/googleClient';
@@ -106,13 +106,15 @@ function Composer({
           {editor.cancel}
         </button>
         <button type='submit' className='dark-button' disabled={disabled}>
-          {posting
-            ? drive.posting
-            : draft.kind === 'reply'
-              ? drive.reply
-              : draft.kind === 'edit'
-                ? drive.savePost
-                : drive.post}
+          {posting ? (
+            <Loading>{drive.posting}</Loading>
+          ) : draft.kind === 'reply' ? (
+            drive.reply
+          ) : draft.kind === 'edit' ? (
+            drive.savePost
+          ) : (
+            drive.post
+          )}
         </button>
       </div>
     </form>
@@ -349,7 +351,9 @@ export function GoogleComments({ google: g }: Props) {
             </button>
           </p>
         ) : !threads ? (
-          <p>{drive.loadingComments}</p>
+          <p>
+            <Loading>{drive.loadingComments}</Loading>
+          </p>
         ) : (
           !draft && !threads.length && <p>{drive.noComments}</p>
         )}

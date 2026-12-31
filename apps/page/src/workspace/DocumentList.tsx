@@ -5,7 +5,7 @@ import { formatMessage } from '../editor/locale';
 import { editor } from '../editor/messages.en-US';
 import { Dropdown } from '../editor/Surfaces';
 import { documentName } from '../library/documentName';
-import { documentFormat } from '../library/documents';
+import { documentFormat, isBlankDraft } from '../library/documents';
 import { githubFile } from '../library/github';
 import type { PageDocument } from '../library/storage';
 import { GitHubMark } from './BrandMarks';
@@ -123,6 +123,18 @@ export function DocumentList({
                 <span className='ellipsis'>{title}</span>
                 {format && <small className='file-type'>{type}</small>}
               </button>
+              {isBlankDraft(item) && (
+                <span className='document-actions delete-blank'>
+                  <button
+                    type='button'
+                    aria-label={workspace.deleteBlank}
+                    title={workspace.deleteBlank}
+                    onClick={() => request('delete', item.id)}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </span>
+              )}
               <Dropdown
                 className='document-actions'
                 align='right'

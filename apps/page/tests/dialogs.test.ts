@@ -5,7 +5,78 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { runnerImport } from 'vite';
 import { makeDocument } from '../src/library/documents.ts';
+import { createGoogleIntegration } from '../src/library/googleIntegration.ts';
+import type { GoogleAction } from '../src/workspace/useGoogleDocs.ts';
 import type { Mode } from '../src/workspace/Dialog.tsx';
+import type { GitHubReview } from '../src/library/githubReview.ts';
+
+test('GitHub requires a reviewed change and escapes the source and destination', async () => {
+  const {
+    module: { CommitForm },
+  } = await runnerImport<typeof import('../src/workspace/GitHubCommit.tsx')>(
+    './src/workspace/GitHubCommit.tsx',
+    { configFile: false }
+  );
+  const target = {
+    repo: 'owner/project',
+    path: 'docs/<page>.mdx',
+    branch: 'docs/update',
+    sha: 'a'.repeat(40),
+    text: 'Original',
+  };
+  const review: GitHubReview = {
+    kind: 'changes',
+    target,
+    text: '<Note />',
+    lines: [{ kind: 'added', text: '<Note />' }],
+    unverified: false,
+  };
+  function form(data: GitHubReview | undefined, overrides = {}) {
+    return renderToStaticMarkup(
+      createElement(CommitForm, {
+        login: 'writer',
+        busy: false,
+        error: '',
+        close() {},
+        submit() {},
+        ...overrides,
+        review: data,
+      })
+    );
+  }
+  function command(html: string) {
+    return visibleText(
+      html.match(/<button type="submit"[^>]*>(.*?)<\/button>/)?.[1]
+    );
+  }
+  const html = form(review);
+  assert.match(html, /<dialog\b[^>]*role="alertdialog"[^>]*><form\b/);
+  assert.match(html, /@writer/);
+  assert.match(html, /owner\/project/);
+  assert.match(html, /docs\/update/);
+  assert.match(html, /docs\/&lt;page&gt;.mdx/);
+  assert.match(html, /&lt;Note \/&gt;/);
+  assert.match(html, /value="Update &lt;page&gt;.mdx"/);
+  assert.equal(command(html), 'Commit changes');
+  assert.doesNotMatch(html, /type="submit"[^>]*disabled/);
+  assert.doesNotMatch(html, /loading-shimmer/);
+  const busy = form(review, { busy: true });
+  assert.match(busy, /type="submit"[^>]*disabled/);
+  assert.match(busy, /<span class="loading-shimmer">Committing<\/span>/);
+  const legacy = form({ ...review, unverified: true });
+  assert.match(legacy, /type="checkbox" required/);
+  assert.match(legacy, /type="submit"[^>]*disabled/);
+  assert.equal(command(form({ kind: 'current', target })), 'Done');
+  assert.equal(
+    command(form({ kind: 'conflict', target })),
+    'Open latest version'
+  );
+  assert.equal(command(form(review, { error: 'Review again' })), 'Check again');
+  assert.equal(
+    command(form(undefined, { error: 'Retry read' })),
+    'Check again'
+  );
+});
 
 const doc = makeDocument('First draft');
 
@@ -22,6 +93,20 @@ function visibleText(html = '') {
     .join('')
     .split(/<[^>]*>/)
     .join('');
+}
+
+function assertDisconnect(html: string, name: string, busy = false) {
+  // It opens the action row, apart from the everyday rows and the command.
+  const button = html.match(
+    /<div class="dialog-actions">(<button\b[^>]*>[^<]*<\/button>)/
+  )?.[1];
+  assert.ok(button, name + ' belongs at the start of the action row');
+  assert.equal(visibleText(button), 'Disconnect');
+  assert.ok(button.includes(`aria-label="${name}"`));
+  assert.match(button, /type="button" class="danger"/);
+  assert.doesNotMatch(button, /autofocus/i);
+  assert.equal(button.includes('disabled'), busy);
+  assert.equal(html.match(/>Disconnect</g)?.length, 1);
 }
 
 test('each dialog has an enabled default submit button for Enter', async () => {
@@ -174,6 +259,78 @@ test('the Google discard confirmation exposes the correct Enter command', async 
   assert.match(html, /&lt;Title&gt;/);
 });
 
+test('Google Docs Settings groups Drive actions and opens the picker on Enter', async () => {
+  const {
+    module: { GoogleSettings },
+  } = await runnerImport<
+    typeof import('../src/workspace/GoogleConnection.tsx')
+  >('./src/workspace/GoogleConnection.tsx', { configFile: false });
+  const html = renderToStaticMarkup(
+    createElement(GoogleSettings, {
+      google: {
+        open() {},
+        create() {},
+        recent() {},
+        disconnect() {},
+        closeAction() {},
+      },
+    })
+  );
+  assert.match(html, />Google Docs Settings<\/h2>/);
+  const actions = html.matchAll(
+    /<button type="(?:submit|button)" class="connection-action".*?<\/button>/gs
+  );
+  assert.deepEqual(
+    Array.from(actions, ([button]) => visibleText(button)),
+    ['Open Google Doc', 'New Google Doc', 'Recent Google Docs']
+  );
+  assertDisconnect(html, 'Disconnect Google Docs');
+  // Enter runs the first action. Done is the only other way out.
+  assert.equal(html.match(/type="submit"/g)?.length, 1);
+  assert.match(html, /type="submit" class="connection-action"/);
+  assert.match(html, /data-dismiss="">Done<\/button><\/div>/);
+});
+
+test('Google document dialogs use a named field or a searchable Drive list with an explicit choice', async () => {
+  const {
+    module: { GoogleDocumentDialog },
+  } = await runnerImport<
+    typeof import('../src/workspace/GoogleConnection.tsx')
+  >('./src/workspace/GoogleConnection.tsx', { configFile: false });
+  const google = {
+    ...createGoogleIntegration(),
+    opened() {},
+    closeAction() {},
+  };
+  const render = (action: Exclude<GoogleAction, { kind: 'settings' }>) =>
+    renderToStaticMarkup(
+      createElement(GoogleDocumentDialog, { action, google })
+    );
+  const create = render({ kind: 'new' });
+  assert.match(create, />New Google Doc<\/h2>/);
+  assert.match(create, /aria-label="Document name"/);
+  assert.match(create, /<button type="submit"[^>]*disabled=""/);
+  assert.match(visibleText(create), /CancelCreate$/);
+  const rename = render({ kind: 'rename', id: '123', title: '<Old title>' });
+  assert.match(rename, /value="&lt;Old title&gt;"/);
+  assert.match(rename, /<button type="submit"[^>]*disabled=""/);
+  assert.match(visibleText(rename), /CancelRename$/);
+  const empty = render({ kind: 'recent', files: [] });
+  assert.match(visibleText(empty), /No recent documents.*Close$/);
+  assert.doesNotMatch(empty, /data-dismiss/);
+  const recent = render({
+    kind: 'recent',
+    files: Array.from({ length: 20 }, (_, i) => ({
+      id: String(i),
+      title: 'Document ' + i,
+    })),
+  });
+  assert.match(recent, /role="searchbox"/);
+  assert.equal(recent.match(/type="radio"/g)?.length, 20);
+  assert.match(recent, /<button type="submit"[^>]*disabled=""/);
+  assert.match(visibleText(recent), /CancelOpen$/);
+});
+
 test('folder actions have Enter commands and exclude invalid destinations', async () => {
   const {
     module: { FolderDialog },
@@ -252,7 +409,7 @@ test('document links put the requested access step on Enter and keep Cancel sepa
       title: 'Open Google Doc',
       message: 'Open this document.',
       label,
-      pending: 'Connecting…',
+      pending: 'Connecting',
       view: 'View in Google Docs',
       error: 'It failed.',
       url: 'https://docs.google.com/document/d/abc/edit?tab=t.0',
@@ -314,4 +471,498 @@ test('JSX source has a primary insert or apply command and escapes raw tags', as
     // The button already fits the labels it can change to.
     assert.match(command!, /aria-hidden="true">Apply changes</);
   }
+});
+
+test('Pangram separates one billable check from automatic document checks', async () => {
+  const {
+    module: { PangramDialog },
+  } = await runnerImport<
+    typeof import('../src/workspace/PangramConnection.tsx')
+  >('./src/workspace/PangramConnection.tsx', { configFile: false });
+  const render = (overrides = {}) =>
+    renderToStaticMarkup(
+      createElement(PangramDialog, {
+        account: {
+          connected: true,
+          enabled: false,
+          pending: false,
+          busy: false,
+          scanning: false,
+          message: '',
+          error: '',
+          unavailable: '',
+          async update() {
+            return true;
+          },
+          scan() {},
+          stop() {},
+          clearError() {},
+          setup: { open: false, on: true, choose() {}, leave() {} },
+          connect() {},
+          end() {},
+          ...overrides,
+        },
+        close() {},
+      })
+    );
+  const failed = render({ error: 'Check failed' });
+  assert.match(failed, /role="alert">Check failed/);
+  assert.match(failed, /class="outline-button">Check text</);
+  const check = render();
+  assert.match(check, />Pangram Settings<\/h2>/);
+  assert.match(
+    visibleText(check),
+    /Sends its prose to Pangram once, using your API credits/
+  );
+  assert.match(visibleText(check), /Check documents automatically/);
+  assert.match(
+    visibleText(check),
+    /each document you open.*Each check uses your API credits/
+  );
+  assert.doesNotMatch(check, /role="switch"[^>]* checked/);
+  assert.match(render({ enabled: true }), /role="switch"[^>]* checked/);
+  assert.doesNotMatch(check, /Cancel check/);
+  assertDisconnect(check, 'Disconnect Pangram');
+  assertDisconnect(render({ busy: true }), 'Disconnect Pangram', true);
+  assert.match(visibleText(check), /DisconnectCancelSave changes$/);
+  assert.match(check, /type="submit"[^>]*disabled/);
+  const active = render({ scanning: true });
+  assert.match(active, /class="outline-button" disabled="">Check text</);
+  assert.match(active, /<button type="button">Cancel check</);
+  const blocked = render({ unavailable: 'Copying disabled' });
+  assert.match(blocked, /class="outline-button" disabled/);
+  assert.match(blocked, /role="alert">Copying disabled.*Disconnect Pangram/);
+});
+
+test('connecting an account starts with its automatic checks on and keeps every way out', async () => {
+  const {
+    module: { ConnectionSetups },
+  } = await runnerImport<typeof import('../src/workspace/ConnectionSetup.tsx')>(
+    './src/workspace/ConnectionSetup.tsx',
+    { configFile: false }
+  );
+  const render = (overrides = {}, on = true) =>
+    renderToStaticMarkup(
+      createElement(ConnectionSetups, {
+        pangram: {
+          connected: false,
+          enabled: false,
+          pending: true,
+          busy: false,
+          scanning: false,
+          message: '',
+          error: '',
+          unavailable: '',
+          update: async () => true,
+          scan() {},
+          stop() {},
+          clearError() {},
+          setup: { open: true, on, choose() {}, leave() {} },
+          connect() {},
+          end() {},
+          ...overrides,
+        },
+      })
+    );
+  const pending = render();
+  assert.match(pending, />Connect Pangram<\/h2>.*Finish in browser/);
+  assert.match(pending, /role="switch"[^>]* checked=""/);
+  // Say what is sent and that leaving starts it, before anything is sent.
+  assert.match(visibleText(pending), /each document you open/);
+  assert.match(visibleText(pending), /Starts when you close this window/);
+  assert.match(pending, /aria-label="Cancel Pangram sign-in"/);
+  assert.match(visibleText(pending), /Cancel.*Done$/);
+  const connected = render({ pending: false, connected: true });
+  assertDisconnect(connected, 'Disconnect Pangram');
+  assert.match(visibleText(connected), /Disconnect.*Done$/);
+  const off = render({}, false);
+  assert.doesNotMatch(off, /role="switch"[^>]* checked=""/);
+  assert.match(visibleText(off), /Nothing is sent.*Done$/);
+  const failed = render({ pending: false, error: 'Sign in again' });
+  assert.match(failed, /Not connected.*role="alert">Sign in again/);
+  assert.match(visibleText(failed), /CancelTry again$/);
+});
+
+test('ChatGPT settings separate the account default from an explicit model and allow disconnect when offline', async () => {
+  const {
+    module: { ChatGPTSettings },
+  } = await runnerImport<
+    typeof import('../src/workspace/ChatGPTConnection.tsx')
+  >('./src/workspace/ChatGPTConnection.tsx', { configFile: false });
+  const catalog = {
+    defaultModel: 'gpt-current',
+    models: [
+      { id: 'gpt-other', name: 'Another model' },
+      { id: 'gpt-current', name: 'Account model', default: true },
+    ],
+  };
+  function render(model: string, { offline = false, busy = false } = {}) {
+    return renderToStaticMarkup(
+      createElement(ChatGPTSettings, {
+        status: {
+          connected: true,
+          pending: false,
+          enabled: true,
+          model,
+          email: '<account>',
+        },
+        catalog: offline ? undefined : catalog,
+        busy,
+        error: offline ? 'No connection' : '',
+        close() {},
+        reload() {},
+        run() {},
+      })
+    );
+  }
+  const settings = render('');
+  assertDisconnect(settings, 'Disconnect ChatGPT');
+  assertDisconnect(render('', { busy: true }), 'Disconnect ChatGPT', true);
+  assert.match(settings, /ChatGPT Settings<\/h2><p>&lt;account&gt;<\/p>/);
+  assert.match(
+    visibleText(settings),
+    /flagged text and its context to OpenAI.*long drafts.*Suggest fix/
+  );
+  assert.match(settings, /role="switch"[^>]* checked=""/);
+  assert.match(settings, /type="submit"[^>]*disabled/);
+  assert.match(settings, /Account default · Account model/);
+  assert.match(settings, /type="radio"[^>]*checked="" value=""/);
+  assert.match(
+    render('gpt-other'),
+    /type="radio"[^>]*checked="" value="gpt-other"/
+  );
+  assert.equal(settings.match(/Account model/g)?.length, 1);
+  assert.doesNotMatch(settings, /Automatic ·/);
+  const pinned = render('gpt-current');
+  assert.match(pinned, /Saved model · Account model/);
+  assert.match(pinned, /type="submit"[^>]*disabled/);
+  assert.doesNotMatch(pinned, /value="gpt-current"/);
+  assert.match(render('missing'), /Saved model unavailable · missing/);
+  const offline = render('', { offline: true });
+  assertDisconnect(offline, 'Disconnect ChatGPT');
+  assert.match(
+    offline,
+    /Reload models.*role="alert">No connection.*Disconnect ChatGPT/
+  );
+  assert.doesNotMatch(offline, /type="radio"/);
+});
+
+test('the writing picker selects Sol automatically and offers one current release per cost tier', async () => {
+  const {
+    module: { ChatGPTSettings },
+  } = await runnerImport<
+    typeof import('../src/workspace/ChatGPTConnection.tsx')
+  >('./src/workspace/ChatGPTConnection.tsx', { configFile: false });
+  const names = [
+    'GPT-6.3-Astra',
+    'GPT-6.2-Astra',
+    'GPT-6.2-Sol',
+    'GPT-6.1 Terra',
+    'GPT-6.1-Sol',
+    'GPT-6-Astra',
+    'GPT-6-Sol',
+    'GPT-6-Luna',
+    'GPT-5.6-Sol',
+    'GPT-5.6-Terra',
+    'GPT-5.6-Luna',
+  ];
+  const catalog = {
+    defaultModel: 'gpt-6.2-sol',
+    models: names.map((name) => ({
+      name,
+      id: name.toLowerCase().replace(' ', '-'),
+    })),
+  };
+  function render(model: string) {
+    return renderToStaticMarkup(
+      createElement(ChatGPTSettings, {
+        status: { connected: true, pending: false, enabled: true, model },
+        catalog,
+        busy: false,
+        error: '',
+        close() {},
+        reload() {},
+        run() {},
+      })
+    );
+  }
+  const automatic = render('');
+  assert.equal(automatic.match(/type="radio"/g)?.length, 4);
+  assert.equal(automatic.match(/GPT-6\.3-Astra/g)?.length, 1);
+  assert.match(automatic, /Automatic · GPT-6\.2-Sol/);
+  assert.match(automatic, /type="radio"[^>]*checked="" value=""/);
+  assert.equal(automatic.match(/GPT-6\.2-Sol/g)?.length, 1);
+  assert.doesNotMatch(
+    automatic,
+    /Account default|searchbox|GPT-6\.2-Astra|GPT-6\.1-Sol|GPT-5/
+  );
+  assert.match(
+    automatic,
+    /GPT-6\.2-Sol.*GPT-6\.3-Astra.*GPT-6\.1 Terra.*GPT-6-Luna/
+  );
+  assert.match(automatic, /Medium cost.*High cost.*Low cost.*Lowest cost/);
+  assert.match(
+    render('gpt-6-luna'),
+    /type="radio"[^>]*checked="" value="gpt-6-luna"/
+  );
+  const old = render('gpt-6.1-sol');
+  assert.match(old, /Saved model · GPT-6\.1-Sol/);
+  assert.doesNotMatch(old, /value="gpt-6.1-sol"|unavailable/);
+  assert.match(old, /type="submit"[^>]*disabled/);
+});
+
+test('GitHub Settings keeps account actions available with or without a selected repository', async () => {
+  const {
+    module: { GitHubAccountSettings },
+  } = await runnerImport<typeof import('../src/workspace/GitHubSettings.tsx')>(
+    './src/workspace/GitHubSettings.tsx',
+    { configFile: false }
+  );
+  const render = (
+    current?: import('../src/library/githubWorkspace.ts').GitHubWorkspace
+  ) =>
+    renderToStaticMarkup(
+      createElement(GitHubAccountSettings, {
+        login: 'writer',
+        current,
+        open() {},
+        go() {},
+        close() {},
+        disconnect() {},
+      })
+    );
+  const signedIn = render();
+  assertDisconnect(signedIn, 'Disconnect GitHub');
+  assert.match(signedIn, />GitHub Settings<\/h2>/);
+  assert.match(
+    visibleText(signedIn),
+    /@writer.*Open from GitHub.*Import repository.*DisconnectDone$/
+  );
+  assert.doesNotMatch(
+    signedIn,
+    /Repository settings|New GitHub file|Review and push/
+  );
+  const current = {
+    login: 'writer',
+    source: { name: 'writer/notes', private: true, branch: 'main' },
+    repo: 'writer/notes',
+    branch: 'draft',
+    interval: 0 as const,
+  };
+  const repository = render(current);
+  assertDisconnect(repository, 'Disconnect GitHub');
+  assert.match(
+    visibleText(repository),
+    /New GitHub file.*Review and push.*Repository settingswriter\/notesdraftManual push only/
+  );
+  assert.match(
+    visibleText(render({ ...current, project: true })),
+    /@writerOpen workspace/
+  );
+});
+
+test('Repository settings isolate automatic writing branches from manual pull requests', async () => {
+  const {
+    module: { GitHubSettings, BranchList },
+  } = await runnerImport<typeof import('../src/workspace/GitHubSettings.tsx')>(
+    './src/workspace/GitHubSettings.tsx',
+    { configFile: false }
+  );
+  const source = { name: 'writer/notes', branch: 'main', private: true };
+  const props = {
+    login: 'writer',
+    source,
+    close() {},
+    save() {},
+    changeRepo() {},
+  };
+  const render = (
+    current?: import('../src/library/githubWorkspace.ts').GitHubWorkspace
+  ) =>
+    renderToStaticMarkup(createElement(GitHubSettings, { ...props, current }));
+  const first = render();
+  assert.match(first, /<dialog\b[^>]*><form\b/);
+  assert.match(first, /writer\/gt-page\/[a-z0-9-]+/);
+  assert.match(first, /first push creates this branch from main/);
+  assert.match(first, /checked="" value="new"/);
+  assert.match(first, /checked="" value="5"/);
+  assert.match(first, /Every minute/);
+  assert.match(first, /Every 15 minutes/);
+  assert.doesNotMatch(first, /type="submit"[^>]*disabled/);
+  const publicRepo = renderToStaticMarkup(
+    createElement(GitHubSettings, {
+      ...props,
+      source: { ...source, private: false },
+    })
+  );
+  assert.match(publicRepo, /This repository is public/);
+
+  const workspace = {
+    login: 'writer',
+    source,
+    repo: source.name,
+    branch: 'writer/gt-page/stable',
+    interval: 0 as const,
+  };
+  const pending = render({ ...workspace, base: 'main' });
+  assert.match(pending, /writer\/gt-page\/stable/);
+  assert.match(pending, /checked="" value="0"/);
+  assert.match(pending, /type="submit"[^>]*disabled/);
+  const existing = render({ ...workspace, branch: 'docs/<edit>' });
+  assert.match(existing, /checked="" value="existing"/);
+  assert.match(existing, /value="docs\/&lt;edit&gt;"/);
+  assert.match(existing, /Browse branches/);
+  assert.match(existing, /type="submit"[^>]*disabled/);
+
+  const pull = render({
+    ...workspace,
+    pull: { repo: source.name, number: 67, title: 'Fix the manual' },
+  });
+  assert.match(pull, /checked="" value="pull"/);
+  assert.match(pull, /Current pull request #67 · Fix the manual/);
+  assert.match(pull, /value="67"/);
+  assert.match(pull, /manual push/);
+  assert.doesNotMatch(pull, /Every minute|Every 5 minutes/);
+  assert.match(pull, /type="submit"[^>]*disabled/);
+
+  const branches = renderToStaticMarkup(
+    createElement(BranchList, {
+      source,
+      first: {
+        branches: [
+          'main',
+          ...Array.from({ length: 199 }, (_, i) => 'chapter/' + i),
+        ],
+        more: true,
+      },
+      branch: 'chapter/3',
+      close() {},
+      select() {},
+    })
+  );
+  assert.match(branches, /role="searchbox"/);
+  assert.equal(branches.match(/type="radio"/g)?.length, 200);
+  assert.match(branches, /checked="" value="chapter\/3"/);
+  assert.match(branches, /More branches/);
+  assert.match(branches, /type="submit"[^>]*disabled/);
+});
+
+test('GitHub file and target dialogs name the branch, keep blanks disabled and explain local recovery', async () => {
+  const {
+    module: { NewGitHubFile, GitHubRefresh },
+  } = await runnerImport<typeof import('../src/workspace/GitHubFiles.tsx')>(
+    './src/workspace/GitHubFiles.tsx',
+    { configFile: false }
+  );
+  const {
+    module: { GitHubLookup, GitHubResume },
+  } = await runnerImport<typeof import('../src/workspace/GitHubTarget.tsx')>(
+    './src/workspace/GitHubTarget.tsx',
+    { configFile: false }
+  );
+  const login = 'writer';
+  const source = { name: 'example/novel', branch: 'main', private: true };
+  const target = {
+    login,
+    source,
+    repo: source.name,
+    branch: 'writer/gt-page/test',
+    base: 'main',
+    path: 'book/intro.md',
+  };
+  const workspace = { ...target, interval: 5 as const };
+  const props = { workspace, close() {} };
+  const create = renderToStaticMarkup(
+    createElement(NewGitHubFile, { ...props, docs: [], add() {} })
+  );
+  assert.match(create, /writer\/gt-page\/test/);
+  assert.match(create, /Every 5 minutes/);
+  assert.match(create, /type="submit"[^>]*disabled/);
+  const refresh = renderToStaticMarkup(
+    createElement(GitHubRefresh, {
+      ...props,
+      path: target.path,
+      async replace() {},
+    })
+  );
+  assert.match(refresh, /Keep copy and refresh/);
+  assert.match(refresh, /book\/intro.md/);
+  const lookup = renderToStaticMarkup(
+    createElement(GitHubLookup, { login, close() {}, choose() {}, save() {} })
+  );
+  assert.match(lookup, /type="submit"[^>]*disabled/);
+  assert.match(lookup, /manual pushes/);
+  const resume = renderToStaticMarkup(
+    createElement(GitHubResume, { login, target, close() {}, save() {} })
+  );
+  assert.match(resume, /Pushes will be manual/);
+  assert.match(resume, /writer\/gt-page\/test/);
+});
+
+test('a repository pull request reviews every change, defaults to draft and warns before publishing', async () => {
+  const {
+    module: { GitHubPull },
+  } = await runnerImport<typeof import('../src/workspace/GitHubPull.tsx')>(
+    './src/workspace/GitHubPull.tsx',
+    { configFile: false }
+  );
+  const source = { name: 'example/manual', branch: 'main', private: false };
+  const edits = [
+    { id: 'a', path: 'intro.md', original: 'Before', text: 'After' },
+    { id: 'b', path: 'api/<note>.mdx', text: '<Note />' },
+  ];
+  function review(changes: typeof edits, base?: string) {
+    const html = renderToStaticMarkup(
+      createElement(GitHubPull, {
+        workspace: {
+          source,
+          login: 'writer',
+          repo: source.name,
+          branch: 'writer/gt-page/test',
+          base,
+          interval: 0,
+          project: true,
+        },
+        changes,
+        submit: () => assert.fail('Opening the review cannot push'),
+        created: () => assert.fail('Opening the review cannot create a PR'),
+        close() {},
+      })
+    );
+    const command = visibleText(
+      html.match(/<button type="submit"[^>]*>(.*?)<\/button>/)?.[1]
+    );
+    return { html, command };
+  }
+  const first = review(edits, source.branch);
+  assert.equal(first.command, 'Push and create');
+  assert.match(first.html, /role="alertdialog"[^>]*data-destructive/);
+  assert.match(first.html, /example\/manual/);
+  assert.match(first.html, /From writer\/gt-page\/test/);
+  assert.match(first.html, /Into main/);
+  assert.match(first.html, /@writer/);
+  assert.match(first.html, /will be public/);
+  assert.match(first.html, /CI checks even for drafts/);
+  assert.match(first.html, /2 files in this commit/);
+  assert.match(first.html, /intro\.md/);
+  assert.match(first.html, /data-line="removed">− Before/);
+  assert.match(first.html, /api\/&lt;note&gt;\.mdx/);
+  assert.match(first.html, /data-line="added">\+ &lt;Note \/&gt;/);
+  assert.match(first.html, /Pull request title<input[^>]+required/);
+  assert.match(first.html, /value="Update 2 files with GT Page"/);
+  assert.match(first.html, /Description \(optional\)<textarea/);
+  assert.match(first.html, /type="checkbox" checked=""\/>Create as draft/);
+  assert.doesNotMatch(first.html, /earlier commits/);
+  const committed = review([]);
+  assert.equal(committed.command, 'Create pull request');
+  assert.match(committed.html, /earlier commits on this branch/);
+  assert.match(
+    committed.html,
+    /manual\/compare\/main\.\.\.writer%2Fgt-page%2Ftest/
+  );
+  assert.doesNotMatch(committed.html, /type="submit"[^>]*disabled/);
+  const empty = review([], source.branch);
+  assert.equal(empty.command, 'Done');
+  assert.match(empty.html, /Edit a file before creating a pull request/);
+  assert.doesNotMatch(empty.html, /data-destructive|<input/);
 });

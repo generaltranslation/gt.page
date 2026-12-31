@@ -22,4 +22,5 @@ minimumReleaseAgeExclude:
   - vite@8.4.6
 
 allowBuilds:
+  electron-winstaller: false
   esbuild: true

@@ -1,7 +1,7 @@
 export const productIds = ['page', 'grader'] as const;
 export type Product = (typeof productIds)[number];
 export const products = {
-  page: { name: 'gt.page', description: 'Document editor' },
+  page: { name: 'GT Page', description: 'Document editor' },
   grader: { name: 'gt-grader', description: 'JavaScript library' },
 };
 export const repository = 'https://github.com/generaltranslation/gt.page';
@@ -10,18 +10,18 @@ export const groups = {
   page: [
     {
       title: 'Get Started',
-      guides: [{ slug: 'index', updated: '2026-12-26' }],
+      guides: [{ slug: 'index', updated: '2026-12-30' }],
     },
     {
       title: 'Guides',
       guides: [
-        { slug: 'documents', updated: '2026-12-26' },
-        { slug: 'google-docs', updated: '2026-12-26' },
+        { slug: 'documents', updated: '2026-12-30' },
+        { slug: 'google-docs', updated: '2026-12-30' },
       ],
     },
     {
       title: 'Reference',
-      guides: [{ slug: 'writing', updated: '2026-12-26' }],
+      guides: [{ slug: 'writing', updated: '2026-12-30' }],
     },
   ],
   grader: [

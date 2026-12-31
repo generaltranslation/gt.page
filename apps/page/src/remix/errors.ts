@@ -19,10 +19,6 @@ export const ruleToolErrors = /* @__PURE__ */ formatErrors(
 export const revisionErrors = /* @__PURE__ */ formatErrors(
   messages.revisionErrors
 );
-export const desktopErrors = /* @__PURE__ */ formatErrors(
-  messages.desktopErrors
-);
-
 export const editErrors = /* @__PURE__ */ formatErrors(messages.editErrors);
 export const providerErrors = /* @__PURE__ */ formatErrors(
   messages.providerErrors
@@ -31,4 +27,3 @@ export const chatAuthErrors = /* @__PURE__ */ formatErrors(
   messages.chatAuthErrors
 );
 export const chatErrors = /* @__PURE__ */ formatErrors(messages.chatErrors);
-export const bridgeErrors = /* @__PURE__ */ formatErrors(messages.bridgeErrors);

@@ -1,0 +1,16 @@
+.github-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.connection-setting > code {
+  font: 13px/1.5 var(--mono);
+}
+.github-schedule > .choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.github-branches .choices[data-searchable] {
+  max-height: clamp(96px, var(--dialog-height) - 265px, 360px);
+}

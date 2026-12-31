@@ -1,13 +1,6 @@
 import { userMessage } from '../editor/locale.ts';
 import { chatAuthErrors, chatErrors } from './errors.ts';
-import {
-  headers,
-  json,
-  error,
-  body,
-  isLoopback,
-  fromApp,
-} from './local.server.ts';
+import { json, error, body, isLoopback, fromApp } from './local.server.ts';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
   existsSync,
@@ -26,6 +19,7 @@ import {
   revokeLogin,
   type Credentials,
 } from './chatgpt-auth.server.ts';
+import { connectionCallback } from '../library/connectionPage.server.ts';
 import {
   ChatGPTError,
   listModels,
@@ -48,30 +42,7 @@ type Session = {
   working?: AbortController;
   lastUsed: number;
 };
-// Only fixed text is rendered here. Remove the one-use code from history
-// before closing the login tab. Some browsers require the user to close it.
-function finishTab(connected: boolean) {
-  const nonce = randomBytes(18).toString('base64');
-  const message = connected
-    ? 'Connected to ChatGPT. Close this tab and return to gt.page.'
-    : chatAuthErrors.interrupted;
-  return new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><title>gt.page</title>
-    <p>${message.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</p>
-    <script nonce="${nonce}">history.replaceState(null, "", location.pathname); window.close()</script></html>`,
-    {
-      headers: {
-        ...headers,
-        'content-type': 'text/html; charset=utf-8',
-        'content-security-policy':
-          headers['content-security-policy'] +
-          "; script-src 'nonce-" +
-          nonce +
-          "'",
-      },
-    }
-  );
-}
+
 function activeAccount({ active, accounts }: Profile) {
   return active
     ? accounts.findIndex((account) => account.clientId === active.clientId)
@@ -210,7 +181,7 @@ export function createChatGPTService(
         } finally {
           session.connecting = false;
         }
-        return finishTab(!!profile.active);
+        return connectionCallback('chatgpt', !!profile.active);
       }
       if (input?.action === 'status') return status(session);
       if (session.connecting) return error(chatAuthErrors.pending, 409);

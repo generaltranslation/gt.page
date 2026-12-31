@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { runnerImport } from 'vite';
 import { panelWidth, resizedWidth, widthRange } from '../src/editor/sidebar.ts';
 import { makeDocument } from '../src/library/documents.ts';
+import type { PageDocument } from '../src/library/storage.ts';
 
 test('sidebars enter only after being hidden, never on restore or redraw', async () => {
   const {
@@ -38,13 +39,28 @@ test('sidebars enter only after being hidden, never on restore or redraw', async
   assert.match(render(true, false, true), /data-enter/);
 });
 
-test('each document has a separate, initially closed menu with Delete', async () => {
-  const {
-    module: { DocumentList },
-  } = await runnerImport<typeof import('../src/workspace/DocumentList.tsx')>(
-    './src/workspace/DocumentList.tsx',
-    { configFile: false }
+const {
+  module: { DocumentList },
+} = await runnerImport<typeof import('../src/workspace/DocumentList.tsx')>(
+  './src/workspace/DocumentList.tsx',
+  { configFile: false }
+);
+
+function renderList(docs: PageDocument[]) {
+  return renderToStaticMarkup(
+    createElement(DocumentList, {
+      docs,
+      active: docs[0]!.id,
+      open() {},
+      path: '',
+      request() {},
+      move() {},
+      reorder() {},
+    })
   );
+}
+
+test('each document has a separate, initially closed menu with Delete', () => {
   const draft = makeDocument();
   const notes = makeDocument('Notes');
   const automatic = makeDocument('', {
@@ -52,17 +68,7 @@ test('each document has a separate, initially closed menu with Delete', async ()
     content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Rain' }] }],
   });
   for (const docs of [[draft], [draft, notes, automatic]]) {
-    const html = renderToStaticMarkup(
-      createElement(DocumentList, {
-        docs,
-        active: draft.id,
-        open() {},
-        path: '',
-        request() {},
-        move() {},
-        reorder() {},
-      })
-    );
+    const html = renderList(docs);
     assert.doesNotMatch(html, /<button\b(?:(?!<\/button>).)*<button\b/s);
     assert.equal(html.match(/aria-current="page"/g)?.length, 1);
     for (const doc of docs) {
@@ -76,6 +82,42 @@ test('each document has a separate, initially closed menu with Delete', async ()
       docs.length
     );
   }
+});
+
+test('only empty, unnamed local drafts get a trash button, even when inactive', () => {
+  const empty = makeDocument('', {
+    type: 'doc',
+    content: [{ type: 'paragraph' }],
+  });
+  const trash = /<button\b[^>]*aria-label="Delete empty document"[^>]*>/g;
+  const shortcuts = renderList([makeDocument(), empty]).match(trash) ?? [];
+  assert.equal(shortcuts.length, 2);
+  for (const button of shortcuts) {
+    assert.match(button, /type="button"/);
+    assert.match(button, /title="Delete empty document"/);
+  }
+
+  // All of these can still display “Untitled” in the Library.
+  const protectedDocs = renderList([
+    makeDocument('Untitled'),
+    makeDocument('', {
+      type: 'doc',
+      content: [{ type: 'image', attrs: { src: '/landscape.svg' } }],
+    }),
+    makeDocument('', {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Untitled' }] },
+      ],
+    }),
+    { ...makeDocument(), importFormat: 'txt' },
+    { ...makeDocument(), markdownUrl: 'https://example.org/note.md' },
+    {
+      ...makeDocument(),
+      githubUrl: 'https://github.com/org/repo/blob/main/a.md',
+    },
+  ]);
+  assert.doesNotMatch(protectedDocs, trash);
 });
 
 test('the file tree groups folders first and distinguishes format from origin', async () => {
@@ -116,7 +158,7 @@ test('the file tree groups folders first and distinguishes format from origin', 
   assert.doesNotMatch(html, /<fieldset[^>]*aria-label="Archive"/);
   assert.match(
     html,
-    /data-folder="Design".*data-folder="Design\/Drafts".*aria-label="Guide · MDX".*aria-label="Quickstart · GitHub · MDX".*aria-label="Notes \/ 2026 · gt.page document"/s
+    /data-folder="Design".*data-folder="Design\/Drafts".*aria-label="Guide · MDX".*aria-label="Quickstart · GitHub · MDX".*aria-label="Notes \/ 2026 · GT Page document"/s
   );
   assert.equal(html.match(/class="file-type">MDX/g)?.length, 2);
   assert.equal(html.match(/aria-current="page"/g)?.length, 1);

@@ -10,10 +10,14 @@ const oauth = issuer + '/api/accounts/oauth/';
 const keys = createRemoteJWKSet(new URL('/.well-known/jwks.json', issuer));
 const resource = 'https://api.openai.com/v1';
 const dynamic = 'dynamic_agent_client';
+const issuedClient = /^oaiapp_[\w-]+$/;
 const planScope = 'chatgpt.tokens.use.direct';
 
 // Only this error type is safe to display to the person signing in.
 export class ChatGPTLoginError extends UserError {}
+
+// Only a terminal failure should discard saved credentials.
+export class ChatGPTRefreshError extends ChatGPTLoginError {}
 
 export type Credentials = {
   clientId: string;
@@ -26,12 +30,37 @@ export type Credentials = {
   scopes: string[];
 };
 
+function grantsPlan(scopes: string[] | undefined): scopes is string[] {
+  return !!scopes?.includes(planScope) && scopes.includes('resource.invoke');
+}
+
+// Local credential files can outlive changes to the sign-in flow. Check
+// the grant again before renewing a stored session or sending any requests.
+export function validCredentials(value: unknown): value is Credentials {
+  if (!value || typeof value !== 'object') return false;
+  const saved = value as Record<string, unknown>;
+  return (
+    token(saved.clientId) &&
+    issuedClient.test(saved.clientId) &&
+    token(saved.subject) &&
+    token(saved.accessToken) &&
+    token(saved.idToken) &&
+    (saved.refreshToken === undefined || token(saved.refreshToken)) &&
+    (saved.email === undefined || typeof saved.email === 'string') &&
+    Number.isSafeInteger(saved.expiresAt) &&
+    Array.isArray(saved.scopes) &&
+    saved.scopes.every(token) &&
+    grantsPlan(saved.scopes)
+  );
+}
+
 type Registration = {
   redirectUri: string;
   hostId: string;
   clientId?: string;
   subject?: string;
   idToken?: string;
+  reconsent?: boolean;
 };
 
 export function prepareLogin({
@@ -40,6 +69,7 @@ export function prepareLogin({
   clientId,
   subject,
   idToken,
+  reconsent,
 }: Registration) {
   const redirect = new URL(redirectUri);
   const loopback =
@@ -50,7 +80,7 @@ export function prepareLogin({
     redirect.password ||
     redirect.hash ||
     !hostId.trim() ||
-    (clientId !== undefined && (!token(clientId) || clientId === dynamic))
+    (clientId !== undefined && !issuedClient.test(clientId))
   ) {
     throw new ChatGPTLoginError(chatAuthErrors.configuration);
   }
@@ -73,6 +103,7 @@ export function prepareLogin({
   }).toString();
   if (!clientId) url.searchParams.set('agent_name_hint', 'gt.page');
   else if (idToken) url.searchParams.set('id_token_hint', idToken);
+  if (clientId && reconsent) url.searchParams.set('prompt', 'consent');
 
   return {
     url: url.href,
@@ -88,7 +119,11 @@ export function prepareLogin({
 
 type Pending = ReturnType<typeof prepareLogin>;
 
-export async function finishLogin(pending: Pending, params: URLSearchParams) {
+export async function finishLogin(
+  pending: Pending,
+  params: URLSearchParams,
+  onRegistration?: (clientId: string) => Promise<void>
+) {
   if (
     pending.expiresAt <= Date.now() ||
     ['state', 'code', 'client_id', 'iss'].some(
@@ -102,16 +137,18 @@ export async function finishLogin(pending: Pending, params: URLSearchParams) {
   const code = params.get('code');
   if (params.get('error') === 'access_denied')
     throw new ChatGPTLoginError(chatAuthErrors.declined);
-  if (params.has('error') || !code)
+  if (params.has('error') || !token(code))
     throw new ChatGPTLoginError(chatAuthErrors.interrupted);
   const clientId = params.get('client_id') ?? pending.clientId;
   if (
-    !token(clientId) ||
-    clientId === dynamic ||
+    !clientId ||
+    !issuedClient.test(clientId) ||
     (pending.clientId && clientId !== pending.clientId)
   )
     throw new ChatGPTLoginError(chatAuthErrors.registration);
 
+  // A one-use code may expire. Keep the registration for the next sign-in.
+  if (!pending.clientId) await onRegistration?.(clientId);
   return exchange(
     clientId,
     {
@@ -125,7 +162,8 @@ export async function finishLogin(pending: Pending, params: URLSearchParams) {
 }
 
 export async function refreshLogin(current: Credentials): Promise<Credentials> {
-  if (!current.refreshToken) throw new ChatGPTLoginError(chatAuthErrors.renew);
+  if (!current.refreshToken)
+    throw new ChatGPTRefreshError(chatAuthErrors.renew);
   return exchange(
     current.clientId,
     {
@@ -140,6 +178,23 @@ function token(value: unknown): value is string {
   return typeof value === 'string' && !!value && !/\s/.test(value);
 }
 
+const unusableRefresh = new Set([
+  'invalid_grant',
+  'invalid_refresh_token',
+  'token_expired',
+  'refresh_token_expired',
+  'refresh_token_invalidated',
+  'refresh_token_reused',
+]);
+
+function refreshRejected(data: unknown) {
+  if (!data || typeof data !== 'object' || !('error' in data)) return false;
+  const { error } = data;
+  const code =
+    error && typeof error === 'object' && 'code' in error ? error.code : error;
+  return typeof code === 'string' && unusableRefresh.has(code);
+}
+
 async function exchange(
   clientId: string,
   grant: Record<string, string>,
@@ -152,9 +207,13 @@ async function exchange(
     signal: AbortSignal.timeout(15_000),
     body: new URLSearchParams({ client_id: clientId, resource, ...grant }),
   });
-  if (response.status !== 200)
-    throw new ChatGPTLoginError(chatAuthErrors.exchange);
+  const current = 'accessToken' in previous ? previous : undefined;
   const data: unknown = await response.json().catch(() => null);
+  if (response.status !== 200) {
+    if (current && response.status < 500 && refreshRejected(data))
+      throw new ChatGPTRefreshError(chatAuthErrors.renew);
+    throw new ChatGPTLoginError(chatAuthErrors.exchange);
+  }
   if (!data || typeof data !== 'object')
     throw new ChatGPTLoginError(chatAuthErrors.token);
   const {
@@ -176,15 +235,17 @@ async function exchange(
   )
     throw new ChatGPTLoginError(chatAuthErrors.token);
 
-  const current = 'accessToken' in previous ? previous : undefined;
   const scopes =
     typeof scope === 'string'
       ? scope.trim().split(/\s+/)
       : scope === undefined
         ? current?.scopes
         : undefined;
-  if (!scopes?.includes(planScope) || !scopes.includes('resource.invoke'))
+  if (!grantsPlan(scopes)) {
+    if (current && typeof scope === 'string')
+      throw new ChatGPTRefreshError(chatAuthErrors.plan);
     throw new ChatGPTLoginError(chatAuthErrors.plan);
+  }
 
   const grantData = {
     accessToken,

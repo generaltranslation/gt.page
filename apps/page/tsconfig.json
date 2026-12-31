@@ -15,5 +15,5 @@
     "noUncheckedIndexedAccess": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src", "tests", "vite.config.ts", "scripts/**/*.ts"]
+  "include": ["src", "desktop", "tests", "vite*.config.ts", "scripts/**/*.ts"]
 }

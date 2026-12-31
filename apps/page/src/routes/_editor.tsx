@@ -1,32 +1,26 @@
-import { createFileRoute, useLocation } from '@tanstack/react-router';
-import { lazy, Suspense } from 'react';
+import {
+  createFileRoute,
+  useLocation,
+  useNavigate,
+} from '@tanstack/react-router';
+import { useCallback } from 'react';
 import { Workspace } from '../workspace/Workspace';
 import { OpeningWorkspace } from '../workspace/WorkspaceShell';
-const DesktopPage = lazy(async () => ({
-  default: (await import('../workspace/DesktopPage')).DesktopPage,
-}));
-function useEditorMode() {
-  const search = useLocation({ select: (location) => location.searchStr });
-  const root = useLocation({ select: (location) => location.pathname === '/' });
-  const query = new URLSearchParams(search);
-  if (query.has('safe')) return 'safe';
-  return root && query.get('agent') === 'chatgpt' ? 'desktop' : 'editor';
-}
+
 function OpeningRoute() {
-  const mode = useEditorMode();
-  return mode === 'desktop' ? null : (
-    <OpeningWorkspace safe={mode === 'safe'} />
-  );
+  const search = useLocation({ select: (location) => location.searchStr });
+  return <OpeningWorkspace safe={new URLSearchParams(search).has('safe')} />;
 }
+
 function EditorRoute() {
-  if (useEditorMode() === 'desktop')
-    return (
-      <Suspense fallback={null}>
-        <DesktopPage />
-      </Suspense>
-    );
-  return <Workspace />;
+  const navigate = useNavigate();
+  const replaceAddress = useCallback(
+    (href: string) => navigate({ href, replace: true, resetScroll: false }),
+    [navigate]
+  );
+  return <Workspace replaceAddress={replaceAddress} />;
 }
+
 export const Route = createFileRoute('/_editor')({
   ssr: false,
   pendingComponent: OpeningRoute,

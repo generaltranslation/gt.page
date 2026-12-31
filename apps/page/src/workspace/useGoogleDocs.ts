@@ -13,19 +13,25 @@ import { commentTargets, type CommentSelection } from '../editor/linked';
 import { GoogleThreads, type CommentDraft } from '../library/googleThreads';
 import { googleCommentRange } from '../library/googleRange';
 import { watchGoogle } from '../library/googlePoll';
+import type { RecentGoogleDoc } from '../library/googleClient';
 import type { Integrations } from '../library/integrations';
 import { canEdit, localTabContent } from '../library/googleSession';
 import { makeDocument } from '../library/documents';
 import { localDocuments, type PageDocument } from '../library/storage';
 import { drive } from './messages.en-US';
+import { useUnloadGuard } from './saveStatus';
 
 export type GoogleControls = ReturnType<typeof useGoogleDocs>;
+export type GoogleAction =
+  | { kind: 'settings' }
+  | { kind: 'new' }
+  | { kind: 'rename'; id: string; title: string }
+  | { kind: 'recent'; files: RecentGoogleDoc[] };
 
 export function useGoogleDocs(
   integration: Integrations['googleDocs'],
   onOpen: () => void,
-  onCopy: (doc: PageDocument) => void,
-  previewing: boolean
+  onCopy: (doc: PageDocument) => void
 ) {
   const { client, session } = integration;
   const state = useSyncExternalStore(session.subscribe, session.snapshot);
@@ -33,6 +39,8 @@ export function useGoogleDocs(
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [discards, setDiscards] = useState(0);
   const [pending, setPending] = useState(false);
+  const [signIn, setSignIn] = useState<AbortController>();
+  const [action, setAction] = useState<GoogleAction>();
   const [error, setError] = useState('');
   const [comments, showComments] = useState(false);
   const [highlight, setHighlight] = useState(true);
@@ -108,7 +116,7 @@ export function useGoogleDocs(
   );
 
   useEffect(() => {
-    if (!id || !connected || busy || confirmDiscard || previewing) return;
+    if (!id || !connected || busy || confirmDiscard) return;
     const stop = session.autosave();
     function onHide() {
       if (document.hidden) void integration.save();
@@ -123,7 +131,7 @@ export function useGoogleDocs(
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('online', resume);
     };
-  }, [integration, session, id, connected, busy, confirmDiscard, previewing]);
+  }, [integration, session, id, connected, busy, confirmDiscard]);
 
   useEffect(() => {
     if (!id || pending || !connected) return;
@@ -135,15 +143,7 @@ export function useGoogleDocs(
     return watchGoogle(() => discussion.refresh(), comments ? 650 : 1500);
   }, [discussion, id, pending, connected, comments]);
 
-  useEffect(() => {
-    if (!dirty && !unsent) return;
-    function guard(e: BeforeUnloadEvent) {
-      e.preventDefault();
-      e.returnValue = true;
-    }
-    window.addEventListener('beforeunload', guard);
-    return () => window.removeEventListener('beforeunload', guard);
-  }, [dirty, unsent]);
+  useUnloadGuard(dirty || unsent);
 
   useEffect(() => {
     if (!id) return;
@@ -156,20 +156,14 @@ export function useGoogleDocs(
       )
         return;
       event.preventDefault();
-      if (
-        !previewing &&
-        !busy &&
-        connected &&
-        !confirmDiscard &&
-        !event.repeat
-      ) {
+      if (!busy && connected && !confirmDiscard && !event.repeat) {
         setError('');
         void integration.save();
       }
     }
     document.addEventListener('keydown', keydown);
     return () => document.removeEventListener('keydown', keydown);
-  }, [integration, id, previewing, busy, connected, confirmDiscard]);
+  }, [integration, id, busy, connected, confirmDiscard]);
 
   function run(action: () => Promise<void>) {
     setPending(true);
@@ -185,6 +179,7 @@ export function useGoogleDocs(
     onOpen();
   }
   function open() {
+    if (!integration.connected) return reconnect();
     if (keepReply()) return;
     withSaved(() =>
       run(async () => {
@@ -192,9 +187,37 @@ export function useGoogleDocs(
       })
     );
   }
+  function create() {
+    if (!keepReply()) withSaved(() => setAction({ kind: 'new' }));
+  }
+  function rename() {
+    if (!file?.metadata.canRename) return;
+    withSaved(() =>
+      setAction({ kind: 'rename', id: file.doc.id, title: file.doc.title })
+    );
+  }
+  function recent() {
+    if (keepReply()) return;
+    withSaved(() =>
+      run(async () => {
+        const files = await client.recent();
+        setAction({ kind: 'recent', files });
+      })
+    );
+  }
   function reconnect() {
+    const controller = new AbortController();
+    setSignIn(controller);
     run(async () => {
-      if (await integration.connect()) await session.refresh(true);
+      try {
+        if (!(await integration.connect(controller.signal))) return;
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        throw error;
+      } finally {
+        setSignIn(undefined);
+      }
+      await session.refresh(true);
     });
   }
   function disconnect() {
@@ -308,10 +331,17 @@ export function useGoogleDocs(
     prepare: integration.prepare,
     opened,
     open,
+    create,
+    rename,
+    recent,
+    settings: () => setAction({ kind: 'settings' }),
+    action,
+    closeAction: () => setAction(undefined),
     select,
     leave,
     close: () => leave(),
     reconnect,
+    cancelSignIn: signIn && (() => signIn.abort()),
     disconnect,
     copy,
     comments: !!file && comments,

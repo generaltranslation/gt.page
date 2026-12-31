@@ -33,7 +33,7 @@
   },
   "overrides": [
     {
-      "files": ["src/**/*.{ts,tsx}"],
+      "files": ["src/**/*.{ts,tsx,js}", "desktop/*.tsx", "public/*.js"],
       "env": { "browser": true, "node": false },
       "rules": {
         "typescript/no-floating-promises": "error",

@@ -1,7 +1,9 @@
 import type { Node } from 'prosemirror-model';
 import type {
+  ExternalMatch,
   Finding,
   Report,
+  RuleInfo,
   RuleMatch,
   RuleRunner,
   Settings,
@@ -33,6 +35,68 @@ export function mapFindings(
       text: text.slice(start, end),
     };
   });
+}
+
+// An external check can return an entire passage crossing paragraphs,
+// skipped tags or code. Keep one note for the passage but only decorate
+// characters the check could actually read. Offsets use UTF-16 throughout.
+export function externalFindings(
+  { text, runs, opaque }: Snapshot,
+  rule: RuleInfo,
+  matches: ExternalMatch[]
+) {
+  const findings: Finding[] = [];
+  let run = 0;
+  let hidden = 0;
+  for (const { start, end, type, advice } of matches.toSorted(
+    (a, b) => a.start - b.start
+  )) {
+    if (
+      type !== rule.id ||
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < 0 ||
+      start >= end ||
+      end > text.length ||
+      (text.codePointAt(start - 1) ?? 0) > 0xffff ||
+      (text.codePointAt(end - 1) ?? 0) > 0xffff
+    )
+      continue;
+    while (runs[run + 1] && runs[run + 1]!.start <= start) run++;
+    while (opaque[hidden] && opaque[hidden]!.end <= start) hidden++;
+    const spans: NonNullable<Finding['spans']> = [];
+    const parts: string[] = [];
+    let code = hidden;
+    for (let i = run; i < runs.length && runs[i]!.start < end; i++) {
+      const line = runs[i]!;
+      const limit = Math.min(end, runs[i + 1]?.start ?? end);
+      let at = Math.max(line.start, start);
+      while (at < limit) {
+        while (opaque[code] && opaque[code]!.end <= at) code++;
+        const gap = opaque[code];
+        const until = Math.min(gap?.start ?? limit, limit);
+        const raw = text.slice(at, until);
+        parts.push(raw);
+        if (gap && gap.start < limit) parts.push(' ');
+        const part = raw.trim();
+        if (part) {
+          const from = line.pos + at - line.start + raw.indexOf(part);
+          spans.push({ from, to: from + part.length });
+        }
+        at = gap ? gap.end : limit;
+      }
+    }
+    if (spans.length)
+      findings.push({
+        type,
+        from: spans[0]!.from,
+        to: spans.at(-1)!.to,
+        text: parts.join('').trim(),
+        ...(advice && { advice }),
+        ...(spans.length > 1 && { spans }),
+      });
+  }
+  return findings;
 }
 
 // Custom rules read the whole text. Like the grader, drop their matches that

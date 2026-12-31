@@ -6,6 +6,7 @@ import { ToolbarControls } from '../editor/Toolbar';
 import { GitHubMark } from './BrandMarks';
 import { Connections } from './Connections';
 import { FolderRow } from './DocumentTree';
+import { LegalLinks } from './LegalLinks';
 import { dialogTitles, workspace } from './messages.en-US';
 
 type TopbarProps = {
@@ -14,7 +15,6 @@ type TopbarProps = {
   onHistory?: () => void;
   onWriting?: () => void;
   writing?: boolean;
-  previewing?: boolean;
   statsRef?: Ref<HTMLDivElement>;
   actions?: ReactNode;
   children?: ReactNode;
@@ -26,7 +26,6 @@ export function Topbar({
   onHistory,
   onWriting,
   writing,
-  previewing,
   statsRef,
   actions,
   children,
@@ -65,21 +64,17 @@ export function Topbar({
             <History size={16} />
           </button>
         )}
-        {!previewing && (
-          <>
-            <div className='header-line' />
-            <button
-              type='button'
-              className='writing-toggle'
-              aria-pressed={writing}
-              aria-label={workspace.toggleWriting}
-              title={workspace.toggleWriting}
-              onClick={onWriting}
-            >
-              <MessageSquareText size={16} />
-            </button>
-          </>
-        )}
+        <div className='header-line' />
+        <button
+          type='button'
+          className='writing-toggle'
+          aria-pressed={writing}
+          aria-label={workspace.toggleWriting}
+          title={workspace.toggleWriting}
+          onClick={onWriting}
+        >
+          <MessageSquareText size={16} />
+        </button>
       </div>
     </header>
   );
@@ -90,12 +85,14 @@ export function Library({
   onNew,
   theme,
   onTheme,
+  repository,
   children,
 }: {
   enter?: boolean;
   onNew?: () => void;
   theme?: string;
   onTheme?: () => void;
+  repository?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -105,11 +102,15 @@ export function Library({
       label={panels.library}
       enter={enter}
     >
-      <button type='button' className='new-doc' onClick={onNew}>
-        <Plus size={16} />
-        {workspace.newDocument}
-      </button>
-      <div className='nav-scroll'>{children}</div>
+      {repository ?? (
+        <>
+          <button type='button' className='new-doc' onClick={onNew}>
+            <Plus size={16} />
+            {workspace.newDocument}
+          </button>
+          <div className='nav-scroll'>{children}</div>
+        </>
+      )}
       <div className='library-footer'>
         <div>
           <a
@@ -120,6 +121,7 @@ export function Library({
           >
             <GitHubMark />
           </a>
+          <LegalLinks fromEditor />
           <button
             type='button'
             className='theme-toggle'

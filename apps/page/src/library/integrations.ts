@@ -72,6 +72,7 @@ export function createIntegrations() {
   // A live document takes precedence over the last selected local draft.
   const providers = [googleDocs, github, markdownIntegration] as const;
   return {
+    github,
     googleDocs,
     providers,
     resolve(input: string, origin?: string) {

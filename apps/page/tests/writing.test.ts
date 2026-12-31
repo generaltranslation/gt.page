@@ -7,10 +7,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { runnerImport } from 'vite';
 import type { PageProps } from '../src/editor/Page.tsx';
 import type { EditorView } from 'prosemirror-view';
-import { noteSpacing } from '../src/editor/noteLayout.ts';
+import type { FixCard } from '../src/editor/fixes.ts';
+import { noteItems, noteSpacing } from '../src/editor/noteLayout.ts';
 import { analyze } from '../src/grading/analyze.ts';
 import { checkTypes } from '../src/grading/checks.ts';
 import { defaultSettings } from '../src/library/settings.ts';
+import { connectionMarks } from '../src/workspace/brandPaths.ts';
 
 const props: PageProps = {
   doc: { id: 'draft', title: '', content: { type: 'doc' } },
@@ -41,14 +43,19 @@ test('the header offers writing analysis without a footer or provisional counts'
   assert.doesNotMatch(standalone, /<footer/);
 });
 
-test('the indicator reserves space while hidden and anchors its popover to the grade button', () => {
+function pageStyles(selectors: RegExp) {
   const sheet = parse(readFileSync('src/editor/page.css', 'utf8'));
   const styles = new Map<string, string>();
-  sheet.walkRules(/^\.(doc-stats|grade-button|writing)\b/, (rule) => {
+  sheet.walkRules(selectors, (rule) => {
     rule.walkDecls((decl) => {
       styles.set(rule.selector + ' ' + decl.prop, decl.value);
     });
   });
+  return styles;
+}
+
+test('the indicator reserves space while hidden and anchors its popover to the grade button', () => {
+  const styles = pageStyles(/^\.(doc-stats|grade-button|writing)\b/);
   assert.equal(styles.get('.doc-stats[inert] > * visibility'), 'hidden');
   assert.ok(styles.has('.doc-stats min-width'));
   const anchor = styles.get('.grade-button anchor-name');
@@ -242,7 +249,14 @@ test('each match gets its own card in document order, including repeats', async 
       paper: { current: null },
     })
   );
-  assert.equal(html.match(/<button /g)?.length, report.issues.length);
+  assert.equal(
+    html.match(/class="note-select"/g)?.length,
+    report.issues.length
+  );
+  assert.equal(
+    html.match(/aria-label="Dismiss comment"/g)?.length,
+    report.issues.length
+  );
   assert.equal(html.match(/aria-current="true"/g)?.length, 1);
   assert.doesNotMatch(html, /Next suggestion|Previous suggestion|[0-9]\/[0-9]/);
   const matches = Array.from(
@@ -256,6 +270,241 @@ test('each match gets its own card in document order, including repeats', async 
     'very',
     'really',
   ]);
+});
+
+test('progress notes sit beside the passages flagged last time, or above everything on a first check', () => {
+  const issues = [
+    { from: 5, to: 8 },
+    { from: 30, to: 40 },
+  ];
+  const [first, last] = [
+    { from: 5, to: 20 },
+    { from: 50, to: 60 },
+  ];
+  assert.deepEqual(noteItems(issues, true, [first!, last!]), [
+    { passage: first },
+    { issue: 0 },
+    { issue: 1 },
+    { passage: last },
+  ]);
+  assert.deepEqual(noteItems(issues, true), [{}, { issue: 0 }, { issue: 1 }]);
+  assert.deepEqual(noteItems(issues, false, [first!]), [
+    { issue: 0 },
+    { issue: 1 },
+  ]);
+});
+
+test('the dismiss button stays visually steady while typing triggers a regrade', () => {
+  const styles = pageStyles(/^\.note-dismiss\b/);
+  assert.equal(styles.get('.note-dismiss:disabled opacity'), '1');
+  assert.equal(styles.get('.note-dismiss:hover background'), 'var(--hover)');
+});
+
+test('only an approved, current fix turns the lower section into one action', async () => {
+  const {
+    module: { WritingNotes },
+  } = await runnerImport<typeof import('../src/editor/WritingNotes.tsx')>(
+    './src/editor/WritingNotes.tsx',
+    { configFile: false }
+  );
+  const report = analyze({
+    settings: props.settings,
+    snapshot: {
+      text: 'We quickly left.',
+      opaque: [],
+      runs: [{ start: 0, pos: 1 }],
+    },
+  });
+  const issue = report.issues[0]!;
+  const passage = {
+    type: issue.type,
+    text: issue.text,
+    before: 'We ',
+    after: ' left.',
+  };
+  function note(fix: FixCard['fix'], stale = false) {
+    return renderToStaticMarkup(
+      createElement(WritingNotes, {
+        report,
+        stale,
+        cards: new Map([[issue, { passage, fix, retry() {} }]]),
+        fixIcon: createElement('svg', { 'aria-hidden': true }),
+        select() {},
+        view: {} as EditorView,
+        paper: { current: null },
+      })
+    );
+  }
+  const html = note({ replacement: '' });
+  assert.equal(html.match(/<button /g)?.length, 3);
+  assert.match(
+    html,
+    /class="note-select".*class="note-dismiss".*<\/button><button type="button" class="note-fix" aria-label="Apply"/
+  );
+  assert.match(html, /<span class="fix-apply">Apply<\/span>.*Remove “quickly”/);
+  assert.doesNotMatch(html, /Using ChatGPT plan/);
+  const stale = note({ replacement: '' }, true);
+  assert.match(stale, /class="note-dismiss"[^>]* disabled/);
+  assert.doesNotMatch(html, /class="note-dismiss"[^>]* disabled/);
+  assert.doesNotMatch(stale, /note-fix/);
+  assert.doesNotMatch(note({ replacement: null }), /note-fix/);
+  assert.match(
+    note({ original: 'We quickly left.', replacement: 'We left.' }),
+    /Replace “We quickly left\.” with<\/span> <span class="fix-replacement">We left\.<\/span>/
+  );
+  assert.match(
+    note({ pending: true, waiting: true }),
+    /class="loading-shimmer">Drafting a fix</
+  );
+  assert.match(
+    note({ pending: true, waiting: true, saved: true }),
+    /class="loading-shimmer">Checking for a saved fix</
+  );
+  for (const reviewing of [false, true]) {
+    const loading = note({ pending: true, reviewing });
+    assert.match(
+      loading,
+      /class="fix-loading"><svg aria-hidden="true"><\/svg><span class="loading-shimmer">/
+    );
+    assert.ok(
+      loading.includes(
+        (reviewing ? 'Checking the rewrite' : 'Drafting a fix') + '</span>'
+      )
+    );
+    assert.doesNotMatch(loading, /aria-label="Apply"|Using ChatGPT plan/);
+  }
+  const error = note({ error: 'Unavailable' });
+  assert.match(error, /Try again/);
+  assert.doesNotMatch(error, /aria-label="Apply"|Using ChatGPT plan/);
+});
+
+test('a one-shot review appears in the suggestions list and as a selectable margin note', async () => {
+  const {
+    module: { Writing },
+  } = await runnerImport<typeof import('../src/editor/Writing.tsx')>(
+    './src/editor/Writing.tsx',
+    { configFile: false }
+  );
+  const {
+    module: { WritingNotes },
+  } = await runnerImport<typeof import('../src/editor/WritingNotes.tsx')>(
+    './src/editor/WritingNotes.tsx',
+    { configFile: false }
+  );
+  const rule = {
+    id: 'review.passage' as const,
+    name: 'Review passage',
+    description: 'Consider the context.',
+    color: '#ba8453',
+  };
+  const text = 'Foxes left.';
+  const base = analyze({
+    settings: props.settings,
+    snapshot: { text, opaque: [], runs: [{ start: 0, pos: 1 }] },
+  });
+  const report = {
+    ...base,
+    issues: [{ type: rule.id, from: 1, to: 1 + text.length, text }],
+    external: { rule, base },
+  };
+  const summary = renderToStaticMarkup(
+    createElement(Writing, { ...props, report, select() {} })
+  );
+  assert.match(summary, /Review passage<\/span><span class="tally">1</);
+  const notes = renderToStaticMarkup(
+    createElement(WritingNotes, {
+      report,
+      selected: 0,
+      select() {},
+      view: {} as EditorView,
+      paper: { current: null },
+    })
+  );
+  assert.match(notes, /class="note gt-review\.passage"/);
+  assert.match(
+    notes,
+    /--mark:#ba8453.*aria-current="true".*Review passage.*“Foxes left.”/
+  );
+  assert.match(notes, /Consider the context\./);
+  assert.doesNotMatch(notes, /note-fix/);
+});
+
+test('Pangram uses its orange fox in both suggestion views and leaves local swatches intact', async () => {
+  const {
+    module: { pangramRule: rule },
+  } = await runnerImport<typeof import('../src/workspace/usePangram.ts')>(
+    './src/workspace/usePangram.ts',
+    { configFile: false }
+  );
+  const {
+    module: { Writing },
+  } = await runnerImport<typeof import('../src/editor/Writing.tsx')>(
+    './src/editor/Writing.tsx',
+    { configFile: false }
+  );
+  const {
+    module: { WritingNotes },
+  } = await runnerImport<typeof import('../src/editor/WritingNotes.tsx')>(
+    './src/editor/WritingNotes.tsx',
+    { configFile: false }
+  );
+  const text = 'Foxes quickly left.';
+  const base = analyze({
+    settings: props.settings,
+    snapshot: { text, opaque: [], runs: [{ start: 0, pos: 1 }] },
+  });
+  const report = {
+    ...base,
+    issues: [
+      { type: rule.id, from: 1, to: text.length + 1, text },
+      ...base.issues,
+    ],
+    external: { rule, base },
+  };
+  const summary = renderToStaticMarkup(
+    createElement(Writing, { ...props, report, select() {} })
+  );
+  const notes = renderToStaticMarkup(
+    createElement(WritingNotes, {
+      report,
+      select() {},
+      view: {} as EditorView,
+      paper: { current: null },
+    })
+  );
+  const checking = renderToStaticMarkup(
+    createElement(WritingNotes, {
+      report: { ...base, issues: [] },
+      checking: { rule, label: 'Checking with Pangram' },
+      select() {},
+      view: {} as EditorView,
+      paper: { current: null },
+    })
+  );
+  assert.match(
+    checking,
+    /class="note note-checking".*class="rule-mark".*class="loading-shimmer">Checking with Pangram</
+  );
+  assert.doesNotMatch(checking, /<button|<article/);
+  assert.doesNotMatch(notes, /note-checking/);
+  assert.equal(rule.color, '#FF6106');
+  assert.match(
+    notes,
+    /class="note gt-pangram\.likelyAI" style="--mark:#FF6106"/
+  );
+  for (const html of [summary, notes]) {
+    const icons = html.match(/<svg class="rule-mark".*?<\/svg>/g);
+    assert.equal(icons?.length, 1);
+    const icon = icons![0]!;
+    assert.match(icon, /aria-hidden="true"/);
+    for (const { fill, d } of connectionMarks.pangram.paths) {
+      assert.ok(icon.includes(`fill="${fill}"`));
+      assert.ok(icon.includes(`d="${d}"`));
+    }
+    assert.match(html, /<\/svg><(?:span|strong)>Likely AI-generated</);
+    assert.doesNotMatch(html, /swatch gt-pangram/);
+    assert.match(html, /swatch gt-english\.adverb/);
+  }
 });
 
 test('showing suggestions does not mount a Writing sidebar or divider', async () => {

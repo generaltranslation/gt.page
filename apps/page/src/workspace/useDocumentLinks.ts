@@ -1,5 +1,4 @@
 import { workspaceErrors } from './errors';
-import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useEffectEvent, useState } from 'react';
 import type {
   DocumentLink,
@@ -8,7 +7,7 @@ import type {
   OpenResult,
 } from '../library/integrations';
 import { userMessage } from '../editor/locale';
-import { integrationErrors } from '../library/errors';
+import { githubErrors, integrationErrors } from '../library/errors';
 import { sourceUrl } from '../library/sourceUrl';
 import type { PageDocument } from '../library/storage';
 
@@ -32,9 +31,9 @@ export function useDocumentLinks(
   open: (id: string) => void,
   add: (doc: PageDocument) => void,
   openedLive: () => void,
-  showHeading: (doc: PageDocument, hash: string) => void
+  showHeading: (doc: PageDocument, hash: string) => void,
+  replaceAddress?: (href: string) => Promise<void>
 ) {
-  const navigate = useNavigate();
   // Read the original path before the router decodes filename characters.
   const [request, setRequest] = useState<Request | undefined>(() => {
     const url = sourceUrl(location.pathname, location.search);
@@ -42,6 +41,7 @@ export function useDocumentLinks(
   });
   const [prompt, setPrompt] = useState<LinkPrompt>();
   const [error, setError] = useState('');
+  const [failedGitHub, setFailedGitHub] = useState<Request>();
   const active = doc && integrations.current(doc);
   const ready = !!doc;
   // A slow paste must not take the writer away from a newer edit or another draft.
@@ -111,7 +111,11 @@ export function useDocumentLinks(
         }
         setRequest(undefined);
         if (fallback) fallback();
-        else setError(userMessage(reason, workspaceErrors.link));
+        else {
+          const message = userMessage(reason, workspaceErrors.link);
+          setError(message);
+          if (message === githubErrors.missing) setFailedGitHub(request);
+        }
       }
     }
     const { link, fallback } = request;
@@ -122,17 +126,15 @@ export function useDocumentLinks(
   // Share only the canonical source and tab, never draft text or credentials.
   const path = active ? '/' + active.url : '/';
   useEffect(() => {
-    if (!ready || request) return;
+    if (!replaceAddress || !ready || request) return;
     if (path === '/' && location.pathname === '/') return;
     const address = new URL(path, location.origin);
     if (new URLSearchParams(location.search).has('safe'))
       address.searchParams.set('safe', '1');
     const href = address.pathname + address.search;
     if (href !== location.pathname + location.search + location.hash)
-      void navigate({ href, replace: true, resetScroll: false }).catch(() =>
-        setError(workspaceErrors.address)
-      );
-  }, [navigate, path, ready, request]);
+      void replaceAddress(href).catch(() => setError(workspaceErrors.address));
+  }, [replaceAddress, path, ready, request]);
 
   function onPasteUrl(text: string, fallback: () => void) {
     if (blocked || !doc) return false;
@@ -167,6 +169,11 @@ export function useDocumentLinks(
     prompt,
     cancel,
     error,
+    retryGitHub() {
+      setError('');
+      if (failedGitHub?.from === doc) setRequest(failedGitHub);
+      setFailedGitHub(undefined);
+    },
     dismiss: () => setError(''),
   };
 }

@@ -7,7 +7,10 @@ import { googleBatch, googleRequests } from './googleWrite.ts';
 import { googleErrorMessage } from './errors.ts';
 import { google } from './messages.en-US.ts';
 
-type Client = Pick<GoogleClient, 'get' | 'metadata' | 'revision' | 'save'>;
+type Client = Pick<
+  GoogleClient,
+  'get' | 'metadata' | 'revision' | 'save' | 'rename'
+>;
 
 type PendingWrite = {
   sent: DocumentContent;
@@ -243,6 +246,7 @@ export class GoogleSession {
           canCopy: false,
           canEdit: false,
           canComment: false,
+          canRename: false,
         },
       },
       offline: googleErrorMessage(error),
@@ -281,6 +285,30 @@ export class GoogleSession {
     this.#generation++;
     this.#set({});
     return true;
+  }
+
+  // A title belongs to the Drive file, not to any individual Docs tab.
+  // A poll started before the rename cannot replace its acknowledgement.
+  async rename(id: string, title: string) {
+    const { file, saving } = this.#state;
+    if (!file || file.doc.id !== id || !file.metadata.canRename)
+      throw new GoogleError('denied');
+    if (saving || file.draft || file.pendingWrite || file.conflict)
+      throw new GoogleError('conflict');
+    this.#generation++;
+    this.#set({ ...this.#state, saving: true });
+    try {
+      await this.#client.rename(id, title);
+      const current = this.#state.file!;
+      this.#set({
+        ...this.#state,
+        saving: false,
+        file: { ...current, doc: { ...current.doc, title } },
+      });
+    } catch (error) {
+      this.#set({ ...this.#state, saving: false });
+      throw error;
+    }
   }
 
   select(tabId: string) {
@@ -393,6 +421,7 @@ export class GoogleSession {
         (!checkAccess || metadata.version) &&
         metadata.version === file.metadata.version &&
         metadata.canEdit === file.metadata.canEdit &&
+        metadata.canRename === file.metadata.canRename &&
         metadata.canComment === file.metadata.canComment &&
         metadata.canCopy === file.metadata.canCopy;
       if (

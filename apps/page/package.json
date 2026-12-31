@@ -19,13 +19,15 @@
     "format:fix": "oxfmt .",
     "check": "pnpm lint && pnpm check:i18n && pnpm typecheck && pnpm test:built",
     "check:structure": "node --test tests/structure.test.ts tests/pickers.test.ts tests/dialogs.test.ts tests/fields.test.ts",
-    "check:i18n": "gt translate --dry-run"
+    "check:i18n": "gt translate --dry-run",
+    "build:renderer": "node scripts/vendor.mjs && vite build --config vite.desktop.config.ts"
   },
   "dependencies": {
     "@heroicons/react": "2.2.0",
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@tanstack/react-router": "1.172.1",
     "@tanstack/react-start": "1.170.3",
+    "diff": "9.0.0",
     "gt-grader": "workspace:*",
     "jose": "6.3.1",
     "lucide-react": "0.577.0",

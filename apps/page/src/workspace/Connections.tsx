@@ -1,111 +1,144 @@
-import { connectionErrors } from './errors';
-import { LogOut } from 'lucide-react';
-import { useState } from 'react';
-import type { DesktopLink } from '../remix/useDesktop';
-import { integrationMessages } from '../library/messages.en-US';
+import { Download as DownloadIcon } from 'lucide-react';
+import { Loading } from '../editor/Surfaces';
+import { downloadHref } from '../library/downloads';
+import { isDesktop } from '../library/platform';
 import type { GoogleControls } from './useGoogleDocs';
-import { ChatGPTMark, GoogleDocsMark } from './BrandMarks';
-import { drive, workspace, chatgpt as t } from './messages.en-US';
+import { GoogleConnection } from './GoogleConnection';
+import {
+  AppleMark,
+  ChatGPTMark,
+  GitHubMark,
+  LinuxMark,
+  PangramMark,
+  WindowsMark,
+} from './BrandMarks';
+import { ChatGPTConnection } from './ChatGPTConnection';
+import { PangramConnection } from './PangramConnection';
+import type { ChatGPTAccount } from './useChatGPT';
+import type { PangramAccount } from './usePangram';
+import type { GitHubSync } from './useGitHubSync';
+import { useDownload } from './useDownload';
+import type { GitAction } from './GitHubDialogs';
+import { formatMessage, locale } from '../editor/locale';
+import { workspace, gitSync, gitAccount as git } from './messages.en-US';
 
 type Props = {
-  google?: Pick<
-    GoogleControls,
-    'busy' | 'saving' | 'connected' | 'open' | 'disconnect' | 'prepare'
-  >;
-  desktop?: DesktopLink;
+  google?: GoogleControls;
+  github?: {
+    login?: string;
+    sync: GitHubSync;
+    go: (action: GitAction) => void;
+  };
+  account?: ChatGPTAccount;
+  pangram?: PangramAccount;
   safe: boolean;
 };
 
-export function Connections({ google, desktop, safe }: Props) {
+const downloadButtons = {
+  macos: { Mark: AppleMark, label: workspace.downloadMac },
+  windows: { Mark: WindowsMark, label: workspace.downloadWindows },
+  linux: { Mark: LinuxMark, label: workspace.downloadLinux },
+  all: { Mark: DownloadIcon, label: workspace.downloadPage },
+};
+
+export function DownloadPage({ inline = false }: { inline?: boolean }) {
+  const target = useDownload();
+  const platform =
+    target === 'macos' || target === 'windows'
+      ? target
+      : target
+        ? 'linux'
+        : 'all';
+  const { Mark, label } = downloadButtons[platform];
+  return (
+    <a
+      className={inline ? 'download-link' : 'download-page'}
+      href={downloadHref(target)}
+      data-platform={platform}
+      title={workspace.desktopHelp}
+      target='_blank'
+      rel='noopener noreferrer'
+    >
+      {inline ? (
+        workspace.downloadPage
+      ) : (
+        <>
+          <Mark size={16} aria-hidden='true' />
+          <span>{label}</span>
+          <small aria-hidden='true'>
+            {workspace.connect}
+            <ChatGPTMark />
+            <GitHubMark />
+            <PangramMark />
+          </small>
+        </>
+      )}
+    </a>
+  );
+}
+
+export function Connections({ google, github, account, pangram, safe }: Props) {
   return (
     <div className='library-connections'>
-      <div className='google-open'>
-        <button
-          type='button'
-          disabled={google?.busy}
-          onPointerEnter={google?.prepare}
-          onFocus={google?.prepare}
-          onClick={google?.open}
-        >
-          <GoogleDocsMark />
-          {google?.busy && !google.saving
-            ? drive.opening
-            : google?.connected
-              ? drive.open
-              : integrationMessages.connectGoogle}
-        </button>
-        {google?.connected && (
-          <button
-            type='button'
-            title={drive.disconnect}
-            aria-label={drive.disconnect}
-            disabled={google.busy}
-            onClick={google.disconnect}
-          >
-            <LogOut size={14} />
-          </button>
-        )}
-      </div>
-      {!safe && <ChatGPTConnection {...desktop} />}
+      {!isDesktop && <DownloadPage />}
+      <GoogleConnection google={google} />
+      {isDesktop && (
+        <>
+          <GitHubConnection github={github} busy={google?.busy ?? false} />
+          {!safe && (
+            <>
+              <ChatGPTConnection account={account} />
+              <PangramConnection account={pangram} />
+            </>
+          )}
+        </>
+      )}
     </div>
   );
 }
 
-function ChatGPTConnection({
-  connection,
-  connect,
-  disconnect,
-}: Partial<DesktopLink>) {
-  const [feedback, setFeedback] = useState('');
-  const status = connection?.status;
-
-  function open() {
-    setFeedback('');
-    if (connection?.status === 'waiting')
-      location.assign(connection.launch.href);
-    else connect?.(t.chatPrompt);
-  }
-
-  async function copyPrompt() {
-    if (!connection) return;
-    try {
-      await navigator.clipboard.writeText(connection.launch.prompt);
-      setFeedback(t.copied);
-    } catch {
-      setFeedback(connectionErrors.failedCopy);
-    }
-  }
-
+function GitHubConnection({
+  github,
+  busy,
+}: {
+  github: Props['github'];
+  busy: boolean;
+}) {
+  const sync = github?.sync;
+  const login = github?.login;
   return (
     <>
       <button
         type='button'
-        onClick={status === 'connected' ? disconnect : open}
-        disabled={status === 'connecting'}
+        disabled={!github || busy || sync?.pushing}
+        onClick={() => github?.go(login ? 'account' : 'open')}
+        title={login && '@' + login}
       >
-        <ChatGPTMark />
-        {status === 'connected' ? t.disconnectChat : workspace.connectChatGPT}
+        <GitHubMark />
+        {login ? git.settings : git.connect}
       </button>
-      {status && (
-        <div className='assistant-help'>
-          <output>
-            {status === 'failed' ? connectionErrors.failed : t[status]}
-          </output>
-          {(status === 'waiting' || status === 'opened') && (
-            <>
-              <button type='button' onClick={() => void copyPrompt()}>
-                {t.copyPrompt}
-              </button>
-              <output>{feedback}</output>
-            </>
-          )}
-          {status !== 'connected' && (
-            <button type='button' onClick={disconnect}>
-              {t.cancel}
-            </button>
-          )}
-        </div>
-      )}
+      {login &&
+        sync?.workspace &&
+        (sync.pushing || sync.pending || sync.last || sync.error) && (
+          <div className='assistant-help'>
+            <output aria-label={gitSync.status}>
+              {sync.pushing ? (
+                <Loading>{gitSync.working}</Loading>
+              ) : (
+                sync.error ||
+                (sync.pending
+                  ? gitSync.pending
+                  : sync.last &&
+                    formatMessage(gitSync.last, {
+                      time: sync.last.toLocaleTimeString(locale, {
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      }),
+                    }))
+              )}
+            </output>
+          </div>
+        )}
     </>
   );
 }

@@ -4,6 +4,7 @@ import test, { type TestContext } from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT, type JWTPayload } from 'jose';
 import {
   ChatGPTLoginError,
+  ChatGPTRefreshError,
   prepareLogin,
   finishLogin,
   refreshLogin,
@@ -125,17 +126,20 @@ test('registers through loopback and binds the code, nonce and challenge to one 
 test('rejects ambiguous or denied callbacks before any network request', async (t) => {
   const { requests } = server(t);
   const pending = prepareLogin(registration);
+  const save = t.mock.fn(async (_id: string) => {});
   for (const [name, value] of [
     ['state', 'wrong'],
     ['iss', 'https://other.invalid'],
     ['error', 'access_denied'],
     ['code', ''],
     ['client_id', 'dynamic_agent_client'],
+    ['client_id', 'invalid'],
+    ['client_id', 'oaiapp_bad id'],
     ['client_id', ''],
   ] as const) {
     const params = callback(pending.state);
     params.set(name, value);
-    await assert.rejects(finishLogin(pending, params), ChatGPTLoginError);
+    await assert.rejects(finishLogin(pending, params, save), ChatGPTLoginError);
   }
   const params = callback(pending.state);
   await assert.rejects(finishLogin({ ...pending, expiresAt: 0 }, params));
@@ -146,7 +150,37 @@ test('rejects ambiguous or denied callbacks before any network request', async (
   await assert.rejects(finishLogin(pending, params));
   params.append('code', 'duplicate');
   await assert.rejects(finishLogin({ ...pending, clientId }, params));
+  assert.equal(save.mock.callCount(), 0);
   assert.equal(requests.length, 0);
+});
+
+test('preserves a new registration before exchange and only requests consent on demand', async (t) => {
+  const { requests, replies } = server(t);
+  const pending = prepareLogin(registration);
+  const saved: string[] = [];
+  const save = async (id: string) => {
+    await Promise.resolve();
+    assert.equal(requests.length, 0);
+    saved.push(id);
+  };
+  replies.push(Response.json({ error: 'invalid_grant' }, { status: 400 }));
+  await assert.rejects(
+    finishLogin(pending, callback(pending.state), save),
+    (error) =>
+      error instanceof ChatGPTLoginError &&
+      !(error instanceof ChatGPTRefreshError)
+  );
+  assert.deepEqual(saved, [clientId]);
+  assert.equal(requests.length, 1);
+  const again = prepareLogin({ ...registration, clientId, reconsent: true });
+  assert.equal(new URL(again.url).searchParams.get('prompt'), 'consent');
+  const params = callback(again.state);
+  params.delete('client_id');
+  replies.push(
+    Response.json({ ...response, id_token: await sign(again.nonce) })
+  );
+  assert.equal((await finishLogin(again, params, save)).clientId, clientId);
+  assert.deepEqual(saved, [clientId]);
 });
 
 test('uses signed claims and token-endpoint permissions, ignoring callback scope', async (t) => {
@@ -162,6 +196,7 @@ test('uses signed claims and token-endpoint permissions, ignoring callback scope
   const url = new URL(pending.url);
   assert.equal(url.searchParams.get('client_id'), clientId);
   assert.equal(url.searchParams.get('id_token_hint'), 'previous');
+  assert.ok(!url.searchParams.has('prompt'));
   assert.ok(!url.searchParams.has('agent_name_hint'));
 
   for (const claim of [
@@ -249,10 +284,14 @@ test('does not renew a revoked grant or switch to another account during refresh
   const creds = await finishLogin(pending, callback(pending.state));
   await assert.rejects(
     refreshLogin({ ...creds, refreshToken: undefined }),
-    ChatGPTLoginError
+    ChatGPTRefreshError
   );
   assert.equal(requests.length, 1);
-  await assert.rejects(refreshLogin(creds), /plan access/);
+  await assert.rejects(
+    refreshLogin(creds),
+    (error) =>
+      error instanceof ChatGPTRefreshError && /plan access/.test(error.message)
+  );
   await assert.rejects(refreshLogin(creds), /identity/);
   await assert.rejects(
     refreshLogin(creds),
@@ -262,6 +301,39 @@ test('does not renew a revoked grant or switch to another account during refresh
     refreshLogin(creds),
     /couldn’t read the sign-in token.*Sign in to ChatGPT again/
   );
+});
+
+test('only terminal renewal errors invalidate the saved session', async (t) => {
+  const { replies } = server(t);
+  const pending = prepareLogin(registration);
+  replies.push(
+    Response.json({ ...response, id_token: await sign(pending.nonce) })
+  );
+  const creds = await finishLogin(pending, callback(pending.state));
+  for (const error of [
+    'invalid_grant',
+    'invalid_refresh_token',
+    'token_expired',
+    'refresh_token_expired',
+    'refresh_token_invalidated',
+    { code: 'refresh_token_reused' },
+  ]) {
+    replies.push(Response.json({ error }, { status: 400 }));
+    await assert.rejects(refreshLogin(creds), ChatGPTRefreshError);
+  }
+  for (const [status, error] of [
+    [503, 'invalid_grant'],
+    [429, 'rate_limited'],
+    [400, 'invalid_client'],
+  ] as const) {
+    replies.push(Response.json({ error }, { status }));
+    await assert.rejects(
+      refreshLogin(creds),
+      (failure) =>
+        failure instanceof ChatGPTLoginError &&
+        !(failure instanceof ChatGPTRefreshError)
+    );
+  }
 });
 
 test('retries transient revocation failures and reports unconfirmed revocation', async (t) => {

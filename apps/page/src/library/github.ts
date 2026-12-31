@@ -118,7 +118,7 @@ async function readSource(response: Response, signal: AbortSignal) {
     void response.body.cancel().catch(() => {});
     throw new UserError(integrationErrors.invalid);
   }
-  return readUtf8(response, signal);
+  return readUtf8(response, signal, true);
 }
 
 function checkedGitHubFile(file: GitHubFile) {
@@ -133,18 +133,21 @@ function checkedGitHubFile(file: GitHubFile) {
   return checked;
 }
 
-async function parseGitHubFile(
+export async function parseGitHubFile(
   file: GitHubFile,
   text: string,
   signal: AbortSignal
 ): Promise<PageDocument> {
   signal.throwIfAborted();
   if (text.includes('\0')) throw new UserError(integrationErrors.invalid);
-  const doc = await readMarkdownFile(file.name, text).catch(() => {
+  const doc = await readMarkdownFile(
+    file.name,
+    text.replace(/^\uFEFF/, '')
+  ).catch(() => {
     throw new UserError(integrationErrors.invalid);
   });
   signal.throwIfAborted();
-  return { ...doc, githubUrl: file.url };
+  return { ...doc, githubUrl: file.url, githubSource: text };
 }
 
 export async function readGitHubFile(

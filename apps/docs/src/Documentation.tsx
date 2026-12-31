@@ -20,7 +20,7 @@ function Logo({ close }: { close?: () => void }) {
       activeOptions={{ exact: true }}
       onClick={close}
       className='brand'
-      aria-label='gt.page Docs'
+      aria-label='GT Page Docs'
     >
       <span className='mark' />
       gt.page <span className='slash'>/</span>
@@ -66,7 +66,7 @@ function Sidebar({ guide, close }: { guide: Guide; close?: () => void }) {
       <footer>
         <a href={editorUrl} target='_blank' rel='noreferrer'>
           <ArrowTopRightOnSquareIcon />
-          Open gt.page
+          Open web editor
         </a>
         <a href={repository} target='_blank' rel='noreferrer'>
           <GitHubMark />
