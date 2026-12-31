@@ -8,21 +8,44 @@ const budgets = {
   reopen: ['median', 2000],
 };
 
+function statistics(times, metric) {
+  if (!times.length || times.some((v) => !Number.isFinite(v) || v < 0))
+    throw new Error('Missing or invalid timing for ' + metric);
+  const sorted = times.toSorted((a, b) => a - b);
+  const n = sorted.length;
+  return {
+    median: (sorted[Math.floor((n - 1) / 2)] + sorted[Math.floor(n / 2)]) / 2,
+    p95: sorted[Math.ceil(0.95 * n) - 1],
+  };
+}
+
+export function typingP95(trial) {
+  return statistics(trial.typing, 'typing').p95;
+}
+
+// These intervals describe where time went. Their percentiles aren't additive.
+export function typingStages(trials) {
+  const stages = {};
+  for (const name of ['keyToInput', 'inputToFrame', 'frameToTask']) {
+    const times = trials.flatMap((trial) => {
+      if (trial[name]?.length !== trial.typing.length)
+        throw new Error('Missing typing samples for ' + name);
+      return trial[name];
+    });
+    stages[name] = Number(statistics(times, name).p95.toFixed(2));
+  }
+  return stages;
+}
+
 export function summarize(trials) {
   if (trials.some(({ typing }) => !Array.isArray(typing) || !typing.length))
     throw new Error('Missing typing samples');
   return Object.entries(budgets).map(([metric, [statistic, limit]]) => {
     const times = trials.flatMap((trial) => trial[metric]);
-    if (!times.length || times.some((v) => !Number.isFinite(v) || v < 0))
-      throw new Error('Missing or invalid timing for ' + metric);
-    times.sort((a, b) => a - b);
-    const n = times.length;
-    const median =
-      (times[Math.floor((n - 1) / 2)] + times[Math.floor(n / 2)]) / 2;
-    const p95 = times[Math.ceil(0.95 * n) - 1];
+    const { median, p95 } = statistics(times, metric);
     return {
       metric,
-      samples: n,
+      samples: times.length,
       median: Number(median.toFixed(2)),
       p95: Number(p95.toFixed(2)),
       statistic,

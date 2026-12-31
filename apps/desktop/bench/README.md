@@ -33,6 +33,21 @@ The runner types 36 characters with a 20 ms delay per key. It checks live result
 
 Startup includes Playwright launch and connection overhead. Each desktop process renders in a hidden window with background throttling disabled. The runner checks that the window stays hidden and unfocused. Startup measures editor readiness and excludes the OS window animation. The web test launches a headless browser against a running production preview on a temporary loopback port. Build time and server setup are excluded. Operating system file caches remain intact. Compare results on the same machine and display with the same browser version.
 
-The report includes median, nearest-rank p95, sample count and a budget for each metric. `--check` returns a nonzero exit code for exceeded budgets. Missing samples, unexpected connection controls, an inactive worker and incorrect grading or persistence fail every run.
+The report includes median, nearest-rank p95, sample count and a budget for each metric. Typing also reports p95 for three intervals from keydown to input, input to the frame callback and frame callback to the next task. These can come from different keys, so their p95 values don't add up to the overall p95. Missing samples, unexpected connection controls, an inactive worker and incorrect grading or persistence fail every run.
 
-CI measures web performance in headless Chrome on Ubuntu and desktop performance in the installed macOS app. Both use three trials and the same budgets. To compare the two targets directly, run `--target both` on one machine.
+## Comparing desktop builds
+
+CI runs the web benchmark in headless Chrome on Ubuntu. On macOS it builds and installs two DMGs on the same runner. The baseline is the pull request's base commit or, on main, the first parent of the commit under test. Each app uses its own locked dependencies and grader. Both use the same benchmark script.
+
+The Mac runner can vary between jobs. To distinguish a slowdown from a slow machine, CI alternates which app runs first in three pairs of trials. A pair counts as slower if the new build's typing p95 exceeds the baseline by **both 25% and 10 ms**. The percentage matches the grader comparison. The 10 ms minimum keeps small changes on fast machines from failing a build.
+
+If at least two of three pairs are slower, CI runs five fresh pairs. A typing regression fails the job only if at least three of those five pairs are also slower. The job summary shows the CPU, individual pairs and pooled p95 against the 50 ms target for each round. The other four budgets still apply to the new build's first three trials. All web budgets are unchanged.
+
+To repeat a comparison, run this from the new build's workspace after packaging both revisions. Set `BASE` to the baseline checkout and both binary variables to the installed executables.
+
+```sh
+node apps/desktop/bench/run.mjs --target desktop --runs 3 --check \
+  --executable "$HEAD_BINARY" --base-workspace "$BASE" --base-executable "$BASE_BINARY"
+```
+
+For absolute performance tracking, run `pnpm bench:app --target desktop --runs 5 --check` on the same idle Mac and display over time. Without a baseline, `--check` enforces all five budgets, including 50 ms for typing. Use `--json` with the built app to record the CPU, versions and timing breakdowns.
