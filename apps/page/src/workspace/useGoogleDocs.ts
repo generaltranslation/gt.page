@@ -40,7 +40,9 @@ export function useGoogleDocs(
   const [discards, setDiscards] = useState(0);
   const [pending, setPending] = useState(false);
   const [signIn, setSignIn] = useState<AbortController>();
-  const [action, setAction] = useState<GoogleAction>();
+  const [action, setAction] = useState<
+    GoogleAction | { kind: 'retrySettings'; error: string }
+  >();
   const [error, setError] = useState('');
   const [comments, showComments] = useState(false);
   const [highlight, setHighlight] = useState(true);
@@ -77,11 +79,33 @@ export function useGoogleDocs(
   const inSettings = action?.kind === 'settings';
   const reportError = useCallback(
     (message: string) => {
-      if (inSettings) setAction({ kind: 'settings', error: message });
-      else setError(message);
+      if (!inSettings) return setError(message);
+      setAction((current) => {
+        if (!current) return { kind: 'retrySettings', error: message };
+        if (current === action) return { kind: 'settings', error: message };
+        return current;
+      });
     },
-    [inSettings]
+    [inSettings, action]
   );
+  // A browser handoff can fail while the writer is using another dialog.
+  // Wait for it (and any successor) to close without taking keyboard focus.
+  useEffect(() => {
+    if (action?.kind !== 'retrySettings') return;
+    const controller = new AbortController();
+    const retry = { kind: 'settings', error: action.error } as const;
+    function resume() {
+      const dialog = document.querySelector('dialog:modal');
+      if (dialog) {
+        dialog.addEventListener('close', resume, {
+          once: true,
+          signal: controller.signal,
+        });
+      } else setAction((current) => (current === action ? retry : current));
+    }
+    resume();
+    return () => controller.abort();
+  }, [action]);
   const keepReply = useCallback(() => {
     if (!unsent) return false;
     showComments(true);
@@ -358,7 +382,7 @@ export function useGoogleDocs(
     rename,
     recent,
     settings: () => setAction({ kind: 'settings' }),
-    action,
+    action: action?.kind === 'retrySettings' ? undefined : action,
     closeAction: () => setAction(undefined),
     select,
     leave,

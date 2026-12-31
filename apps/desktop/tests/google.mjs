@@ -246,13 +246,36 @@ async function exercise(page, browser, app) {
   await menu.filter({ hasText: 'Renamed in Drive' }).waitFor();
   assert.equal(state.created.name, 'Renamed in Drive');
 
-  // The web picker must not be covered by Settings. A failed open brings
-  // Settings back with the error and keyboard focus ready for another try.
+  // A failed picker handoff must wait for a newer dialog to close before
+  // returning focus to Google Docs Settings for a retry.
   if (!app) {
-    await page.route(/\/drive\/v3\/files\/picked\?/, (route) => route.abort(), {
-      times: 1,
-    });
+    const picked = /\/drive\/v3\/files\/picked\?/;
+    const release = Promise.withResolvers();
+    await page.route(
+      picked,
+      async (route) => {
+        await release.promise;
+        await route.abort();
+      },
+      { times: 1 }
+    );
+    const pending = page.waitForRequest(picked);
     await start(page, 'Open Google Doc');
+    await pending;
+    await click(page, 'Settings');
+    const about = page.getByRole('dialog', { name: 'Settings', exact: true });
+    const close = about.getByRole('button', { name: 'Close' });
+    await close.focus();
+    const loading = page
+      .locator('.library button[aria-busy="true"]')
+      .filter({ hasText: 'Google Docs Settings' });
+    await loading.waitFor({ state: 'attached' });
+    release.resolve();
+    await loading.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('dialog[open]').count(), 1);
+    assert.ok(await close.evaluate((element) => element.matches(':focus')));
+    await page.keyboard.press('Escape');
+    await about.waitFor({ state: 'detached' });
     await dialog
       .getByRole('alert')
       .filter({ hasText: 'reach Google' })
