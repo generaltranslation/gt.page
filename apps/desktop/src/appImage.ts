@@ -23,10 +23,11 @@ async function writeShortcut(paths: Paths) {
 
   // Desktop entries unescape string values before unquoting the Exec field.
   // Keep the entire path one argument and prevent field-code expansion.
-  const executable = image
-    .replace(/["$`\\]/g, '\\$&')
-    .replaceAll('\\', '\\\\')
-    .replaceAll('%', '%%');
+  const executable = image.replace(/["$`\\%]/g, (character) => {
+    if (character === '%') return '%%';
+    if (character === '\\') return '\\\\\\\\';
+    return '\\\\' + character;
+  });
   const contents = `[Desktop Entry]
 Type=Application
 Name=GT Page

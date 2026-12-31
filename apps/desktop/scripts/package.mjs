@@ -1,4 +1,4 @@
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { packager } from '@electron/packager';
 import manifest from '../package.json' with { type: 'json' };
@@ -79,6 +79,9 @@ if (platform === 'darwin') {
   const output = release ? 'dist/release' : 'dist/downloads';
   await buildMacInstaller(app, options, output);
 } else {
+  // Electron Packager creates a private staging directory. The Debian
+  // package preserves its mode when installing the app as root in /opt.
+  if (platform === 'linux') await chmod(folder, 0o755);
   await buildInstallers(folder, platform, arch);
 }
 console.log(folder);

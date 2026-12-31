@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { companionOrigin } from '../../page/src/library/platform.ts';
-import { desktopLauncher, verifyBackground } from './launch.mjs';
+import { desktopLauncher, desktopWindow, verifyBackground } from './launch.mjs';
 import { mockGoogle } from './googleFixture.mjs';
 
 const desktop = resolve(import.meta.dirname, '..');
@@ -14,11 +14,14 @@ const source = resolve(desktop, '../page');
 const vite = createRequire(join(source, 'package.json'))('vite');
 const cwd = process.cwd();
 const dir = await mkdtemp(join(tmpdir(), 'gt-page-google-'));
-const pageDir = join(dir, 'page');
-const appDir = join(dir, 'desktop');
+const pageDir = join(dir, 'apps/page');
+const appDir = join(dir, 'apps/desktop');
 
 // Build disposable clients. Never copy .env or replace a developer's builds.
 async function build() {
+  // Settings reads the grader version using the workspace layout.
+  const grader = 'packages/grader/package.json';
+  await cp(resolve(source, '../..', grader), join(dir, grader));
   for (const name of [
     'desktop',
     'public',
@@ -316,7 +319,7 @@ try {
 
   const profile = join(dir, 'profile');
   app = await desktopLauncher(undefined, appDir)(profile);
-  const page = await app.firstWindow();
+  const page = await desktopWindow(app);
   await verifyBackground(app, profile);
   await page.waitForSelector('.ProseMirror');
   await page.addInitScript(() => {

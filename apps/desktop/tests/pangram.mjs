@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { desktopLauncher, verifyBackground } from './launch.mjs';
+import { desktopLauncher, desktopWindow, verifyBackground } from './launch.mjs';
 import { issuer, resource, callbackUri } from '../src/pangramAuth.ts';
 
 // Only the system browser launch, keychain and off-device API are simulated.
@@ -10,7 +10,7 @@ import { issuer, resource, callbackUri } from '../src/pangramAuth.ts';
 const profile = await mkdtemp(join(tmpdir(), 'gt-page-pangram-'));
 const app = await desktopLauncher(process.argv[2])(profile);
 try {
-  const page = await app.firstWindow();
+  const page = await desktopWindow(app);
   page.setDefaultTimeout(10000);
   await page.waitForSelector('.ProseMirror');
   await verifyBackground(app, profile);

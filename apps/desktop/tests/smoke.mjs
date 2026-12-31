@@ -5,14 +5,14 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { desktopLauncher, verifyBackground } from './launch.mjs';
+import { desktopLauncher, desktopWindow, verifyBackground } from './launch.mjs';
 
 // Exercise the renderer, private protocol, Library and grader in an isolated
 // profile without external accounts or conversations.
 const profile = await mkdtemp(join(tmpdir(), 'gt-page-smoke-'));
 const app = await desktopLauncher(process.argv[2])(profile);
 try {
-  const page = await app.firstWindow();
+  const page = await desktopWindow(app);
   page.setDefaultTimeout(10000);
   page.on('pageerror', (error) => console.error(error.message));
   page.on('console', (message) => {

@@ -19,6 +19,14 @@ export function desktopLauncher(
     });
 }
 
+export async function desktopWindow(app) {
+  const page = await app.firstWindow();
+  // Small CI displays can force the Library into overlay mode, where
+  // opening a document closes it. Exercise the persistent desktop Library.
+  await page.setViewportSize({ width: 1380, height: 900 });
+  return page;
+}
+
 export async function verifyBackground(app, profile) {
   const { data, version, hidden } = await app.evaluate(
     ({ app, BrowserWindow }) => ({

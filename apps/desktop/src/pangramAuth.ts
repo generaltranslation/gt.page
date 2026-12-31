@@ -89,7 +89,7 @@ export async function register(signal?: AbortSignal): Promise<string> {
     !provider.ok ||
     info.resource !== resource ||
     !Array.isArray(info.authorization_servers) ||
-    !info.authorization_servers.includes(issuer) ||
+    !info.authorization_servers.some((server) => server === issuer) ||
     auth.issuer !== issuer ||
     auth.registration_endpoint !== oauth + 'register' ||
     auth.authorization_endpoint !== oauth + 'authorize' ||

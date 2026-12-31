@@ -94,7 +94,7 @@ test('Pangram rejects issuer, endpoint, PKCE or registration substitutions', asy
   const other = 'https://other.test/';
   const calls = mock(
     t,
-    Response.json({ ...service, authorization_servers: [other] }),
+    Response.json({ ...service, authorization_servers: [other + issuer] }),
     Response.json(provider),
     Response.json(service),
     Response.json({ ...provider, token_endpoint: other }),

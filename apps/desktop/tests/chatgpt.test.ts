@@ -98,7 +98,7 @@ function setup(t: TestContext, keychainIdentity?: string) {
     const data = await response.json();
     assert.doesNotMatch(
       JSON.stringify(data),
-      /private-|callback-code|auth.openai.com/
+      /private-|callback-code|auth\.openai\.com/
     );
     assert.equal(response.status, status, JSON.stringify(data));
     return data;
