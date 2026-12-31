@@ -488,13 +488,12 @@ test('Pangram separates one billable check from automatic document checks', asyn
           pending: false,
           busy: false,
           scanning: false,
-          message: '',
+          problem: '',
           error: '',
           unavailable: '',
           async update() {
             return true;
           },
-          scan() {},
           stop() {},
           clearError() {},
           setup: { open: false, on: true, choose() {}, leave() {} },
@@ -507,13 +506,13 @@ test('Pangram separates one billable check from automatic document checks', asyn
     );
   const failed = render({ error: 'Check failed' });
   assert.match(failed, /role="alert">Check failed/);
-  assert.match(failed, /class="outline-button">Check text</);
+  assert.match(
+    render({ problem: 'Out of credits' }),
+    /role="alert">Out of credits/
+  );
   const check = render();
   assert.match(check, />Pangram Settings<\/h2>/);
-  assert.match(
-    visibleText(check),
-    /Sends its prose to Pangram once, using your API credits/
-  );
+  assert.doesNotMatch(check, /Check text/);
   assert.match(visibleText(check), /Check documents automatically/);
   assert.match(
     visibleText(check),
@@ -521,16 +520,14 @@ test('Pangram separates one billable check from automatic document checks', asyn
   );
   assert.doesNotMatch(check, /role="switch"[^>]* checked/);
   assert.match(render({ enabled: true }), /role="switch"[^>]* checked/);
-  assert.doesNotMatch(check, /Cancel check/);
+  assert.match(check, /class="outline-button" disabled="">Cancel check</);
   assertDisconnect(check, 'Disconnect Pangram');
   assertDisconnect(render({ busy: true }), 'Disconnect Pangram', true);
   assert.match(visibleText(check), /DisconnectCancelSave changes$/);
   assert.match(check, /type="submit"[^>]*disabled/);
   const active = render({ scanning: true });
-  assert.match(active, /class="outline-button" disabled="">Check text</);
-  assert.match(active, /<button type="button">Cancel check</);
+  assert.match(active, /class="outline-button">Cancel check</);
   const blocked = render({ unavailable: 'Copying disabled' });
-  assert.match(blocked, /class="outline-button" disabled/);
   assert.match(blocked, /role="alert">Copying disabled.*Disconnect Pangram/);
 });
 
@@ -550,11 +547,10 @@ test('connecting an account starts with its automatic checks on and keeps every 
           pending: true,
           busy: false,
           scanning: false,
-          message: '',
+          problem: '',
           error: '',
           unavailable: '',
           update: async () => true,
-          scan() {},
           stop() {},
           clearError() {},
           setup: { open: true, on, choose() {}, leave() {} },

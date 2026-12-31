@@ -9,7 +9,7 @@ import {
 import { X } from 'lucide-react';
 import type { EditorView } from 'prosemirror-view';
 import type { Finding, Report, RuleInfo } from '../grading/document.ts';
-import { dismissIssue, type Passage } from '../grading/index.ts';
+import { dismissIssue, resolveIssue, type Passage } from '../grading/index.ts';
 import { fixTransaction, type FixCard } from './fixes';
 import { markStyle, writingChecks } from './checks';
 import { formatMessage } from './locale.ts';
@@ -294,7 +294,7 @@ function SuggestedFix({
       original
     );
     if (!tr) return;
-    view.dispatch(tr);
+    view.dispatch(resolveIssue(tr, issue));
     view.focus();
   }
   return (

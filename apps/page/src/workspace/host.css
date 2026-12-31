@@ -750,10 +750,6 @@ p.version {
 .connection-setting > .choices {
   margin: 2px -8px 0;
 }
-.connection-buttons {
-  display: flex;
-  gap: 4px;
-}
 .outline-button {
   border: 1px solid var(--line);
   padding-inline: 10px;

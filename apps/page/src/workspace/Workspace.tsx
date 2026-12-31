@@ -348,11 +348,7 @@ export function Workspace({
       ? pangramText.custom
       : file && !file.metadata.canCopy
         ? pangramText.restricted
-        : '',
-    () => {
-      togglePanel(true);
-      if (narrow()) setLeft(false);
-    }
+        : ''
   );
   useEffect(() => {
     let canceled = false;

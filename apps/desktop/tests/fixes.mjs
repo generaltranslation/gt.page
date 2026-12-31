@@ -360,8 +360,19 @@ export async function checkFixes(page) {
     'underline'
   );
   assert.equal(await editor.textContent(), sentence);
-  await apply.locator('.fix-replacement').click();
-  await page.locator('.note').waitFor({ state: 'detached' });
+  // The comment and its highlight leave with the edit, before any timer or
+  // paint could show them beside the new text.
+  assert.deepEqual(
+    await apply.locator('.fix-replacement').evaluate(async (el) => {
+      el.click();
+      await Promise.resolve();
+      return [
+        document.querySelector('.ProseMirror').textContent,
+        document.querySelectorAll('.note, .gt-issue').length,
+      ];
+    }),
+    [replacement, 0]
+  );
   assert.equal(await editor.textContent(), replacement);
   await editor.press('ControlOrMeta+z');
   await quote.filter({ hasText: 'Friday' }).waitFor();

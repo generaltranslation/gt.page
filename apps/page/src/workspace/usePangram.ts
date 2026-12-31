@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { countMessage, userMessage } from '../editor/locale';
+import { userMessage } from '../editor/locale';
 import type { ExternalCheck, RuleInfo } from '../grading/document';
 import { pangram as t } from '../library/messages.en-US';
 import {
@@ -12,6 +12,11 @@ import {
   type PangramAction,
   type PangramStatus,
 } from '../library/pangramProtocol';
+import {
+  pangramMatches,
+  pangramPassages,
+  scanText,
+} from '../library/pangramPassages';
 import { isDesktop } from '../library/platform';
 import { connectionMarks, pangramOrange } from './brandPaths';
 import { pangramDialog } from './messages.en-US';
@@ -32,10 +37,10 @@ export type PangramAccount = {
   error: string;
   busy: boolean;
   scanning: boolean;
-  message: string;
+  // Why the last check failed, shown in Pangram Settings.
+  problem: string;
   unavailable: string;
   update: (action: Exclude<PangramAction, 'status'>) => Promise<boolean>;
-  scan: () => void;
   stop: () => void;
   clearError: () => void;
   setup: ConnectionSetup;
@@ -48,6 +53,7 @@ type Scan = {
   key: string;
   check?: ExternalCheck;
   // Unset until the check settles, including the quiet period after an edit.
+  // Empty unless it failed.
   message?: string;
   controller?: AbortController;
 };
@@ -60,12 +66,7 @@ function connectionChanged(message: string) {
   );
 }
 
-export function usePangram(
-  safe: boolean,
-  key: string,
-  unavailable: string,
-  showNotes: () => void
-) {
+export function usePangram(safe: boolean, key: string, unavailable: string) {
   const available = isDesktop && !safe;
   const [account, setAccount] = useState<PangramStatus>({
     connected: false,
@@ -139,55 +140,58 @@ export function usePangram(
     };
   }, [available, account.pending, busy, sync]);
 
-  function prepare(manual: boolean): Scan {
-    // A deliberate check refreshes the result once. Further edits go back to
-    // automatic checking, including cache lookups and the quiet period.
+  // Each document opens with a full scan. Later edits compare against it.
+  function prepare(): Scan {
+    const passages = pangramPassages((text, signal) =>
+      detect(text, signal, true)
+    );
     const check: ExternalCheck = {
       rule: pangramRule,
-      recheckAfterEdit: automatic ? pangramEditDelay : undefined,
+      recheckAfterEdit: pangramEditDelay,
+      plan(snapshot) {
+        const text = scanText(snapshot);
+        if (!text) return { kept: [], pending: [] };
+        // Formatting changes and an undone edit leave nothing to check.
+        if (passages.unchanged(text)) setCurrent({ key, check, message: '' });
+        const { kept, pending } = passages.plan(text);
+        return { kept: pangramMatches(kept), pending };
+      },
       onInvalidate() {
-        manual = false;
         setCurrent((last) => {
           if (last?.check !== check) return last;
-          if (!automatic) return { key, message: t.stale };
           return last.message !== undefined || last.controller
             ? { key, check }
             : last;
         });
       },
       async run(snapshot, request) {
-        if (!manual && !snapshot.text.trim()) {
+        const text = scanText(snapshot);
+        if (text === '') {
           setCurrent({ key, check, message: '' });
           return [];
         }
+        if (text && passages.unchanged(text))
+          return pangramMatches(passages.plan(text).kept);
         const controller = new AbortController();
         const signal = AbortSignal.any([request, controller.signal]);
-        const refresh = manual;
         setCurrent({ key, check, controller });
         try {
           const { gradePangram } = await import('../library/pangramCheck');
           const findings = await gradePangram(
             snapshot,
             signal,
-            (text, active) => detect(text, active, !refresh)
+            (text, active) => passages.scan(text, active)
           );
           signal.throwIfAborted();
-          const message = findings.length
-            ? countMessage(findings.length, t.found)
-            : t.clear;
-          setCurrent({ key, check, message });
+          setCurrent({ key, check, message: '' });
           return findings;
         } catch (reason) {
           if (!signal.aborted) {
             const message = userMessage(reason, pangramProblems.failed);
-            setCurrent({
-              key,
-              check,
-              message: !refresh && message === t.empty ? '' : message,
-            });
+            setCurrent({ key, check, message });
             if (connectionChanged(message)) void sync('status');
           }
-          return [];
+          return text ? pangramMatches(passages.remaining(text)) : [];
         }
       },
     };
@@ -196,14 +200,8 @@ export function usePangram(
 
   const watching = current?.check?.recheckAfterEdit !== undefined;
   if (watching !== automatic || (current && (current.key !== key || !allowed)))
-    setCurrent(automatic ? prepare(false) : undefined);
+    setCurrent(automatic ? prepare() : undefined);
 
-  function scan() {
-    if (!allowed || current?.controller) return;
-    setError('');
-    showNotes();
-    setCurrent(prepare(true));
-  }
   function stop() {
     current?.controller?.abort();
     setCurrent(
@@ -216,11 +214,10 @@ export function usePangram(
     pending: account.pending,
     error,
     busy,
-    message: current?.message ?? '',
     scanning: !!current?.controller,
+    problem: current?.message ?? '',
     unavailable,
     update,
-    scan,
     stop,
     clearError: () => setError(''),
     setup,

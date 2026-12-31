@@ -1,8 +1,14 @@
-import { Plugin, PluginKey, type EditorState } from 'prosemirror-state';
+import {
+  Plugin,
+  PluginKey,
+  type EditorState,
+  type Transaction,
+} from 'prosemirror-state';
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
 import type { ReadabilityResult } from 'gt-grader';
 import type {
   ExternalCheck,
+  ExternalMatch,
   Finding,
   GradeRequest,
   GradeResponse,
@@ -24,16 +30,20 @@ type GradingState = {
   settings: Settings;
   decorations: DecorationSet;
   dismissed: Finding[];
-  // Where the last external check found something. These follow edits so a
-  // recheck can show progress beside the passages it may flag again.
-  flagged: readonly Passage[];
-  local?: DecorationSet;
+  // The reported findings, in the order their highlights are numbered.
+  issues: readonly Finding[];
+  // The last finding with an accepted fix. Its note and highlight go at once
+  // instead of waiting for the regrade.
+  resolved?: Finding;
+  // Passages waiting for the external check. Undefined once it settles, and
+  // after an edit until the new text has been compared with the last check.
+  pending?: readonly Passage[];
   check?: ExternalCheck;
 };
 const key = new PluginKey<GradingState>('gt-grader');
 
-export function flaggedPassages(state: EditorState) {
-  return key.getState(state)?.flagged;
+export function pendingPassages(state: EditorState) {
+  return key.getState(state)?.pending;
 }
 
 // Dismiss one occurrence in this editor, without editing the document,
@@ -47,6 +57,15 @@ export function dismissIssue(view: EditorView, issue: Finding) {
       dismissed: [...state.dismissed, issue],
     })
   );
+}
+
+// Mark the transaction that applies a finding's fix.
+export function resolveIssue(tr: Transaction, issue: Finding) {
+  return tr.setMeta(key, { resolved: issue });
+}
+
+export function resolvedIssue(state: EditorState) {
+  return key.getState(state)?.resolved;
 }
 
 function visible(issues: Finding[], dismissed: Finding[]) {
@@ -98,7 +117,8 @@ export function createGradingPlugin(
         settings,
         decorations: DecorationSet.empty,
         dismissed: [],
-        flagged: [],
+        issues: [],
+        pending: [],
       }),
       apply(tr, prev) {
         const update: Partial<GradingState> | undefined = tr.getMeta(key);
@@ -107,7 +127,9 @@ export function createGradingPlugin(
             settings: update.settings,
             check: prev.check,
             dismissed: prev.dismissed,
-            flagged: prev.flagged,
+            pending: prev.pending,
+            issues: [],
+            resolved: prev.resolved,
             decorations: DecorationSet.empty,
           };
         if (update?.dismissed) return { ...prev, dismissed: update.dismissed };
@@ -115,27 +137,23 @@ export function createGradingPlugin(
           return {
             ...prev,
             decorations: update.decorations,
-            local: update.local,
-            flagged: update.flagged ?? prev.flagged,
+            issues: update.issues ?? prev.issues,
+            pending: update.pending,
           };
         if (update && 'check' in update)
           return {
             ...prev,
             check: update.check,
-            flagged:
-              update.check?.rule.id === prev.check?.rule.id || !prev.check
-                ? prev.flagged
-                : [],
+            pending: [],
             dismissed: prev.dismissed.filter(
               (item) => item.type !== prev.check?.rule.id
             ),
           };
         if (!tr.docChanged) return prev;
         // Follow insertions before the match. An edit to the match itself
-        // or a fresh external scan can produce a new comment.
+        // can produce a new comment.
         const dismissed: Finding[] = [];
         for (const item of prev.dismissed) {
-          if (item.type === prev.check?.rule.id) continue;
           const from = tr.mapping.map(item.from, 1);
           const to = tr.mapping.map(item.to, -1);
           // Projected prose may skip markup inside the mapped range.
@@ -146,18 +164,31 @@ export function createGradingPlugin(
           )
             dismissed.push({ ...item, from, to });
         }
-        const flagged = prev.flagged.flatMap(({ from, to }) => {
+        const pending = prev.pending?.flatMap(({ from, to }) => {
           const start = tr.mapping.map(from, 1);
           const end = tr.mapping.map(to, -1);
           return start < end ? [{ from: start, to: end }] : [];
         });
+        let { decorations } = prev;
+        if (update?.resolved) {
+          const index = prev.issues.indexOf(update.resolved);
+          decorations = decorations.remove(
+            decorations.find(
+              undefined,
+              undefined,
+              (spec) => spec.issue === index
+            )
+          );
+        }
         return {
           settings: prev.settings,
-          flagged,
+          pending,
+          issues: prev.issues,
+          resolved: update?.resolved ?? prev.resolved,
           check:
             prev.check?.recheckAfterEdit === undefined ? undefined : prev.check,
           dismissed,
-          decorations: (prev.local ?? prev.decorations).map(tr.mapping, tr.doc),
+          decorations: decorations.map(tr.mapping, tr.doc),
         };
       },
     },
@@ -181,6 +212,7 @@ export function createGradingPlugin(
       let scan: AbortController | undefined;
       let scanTimer: ReturnType<typeof setTimeout> | undefined;
       let findings: Finding[] = [];
+      let waiting: Passage[] = [];
       let settled = false;
       let refresh: (() => void) | undefined;
 
@@ -210,8 +242,7 @@ export function createGradingPlugin(
           // The host reports errors for this request. Local checks stay live.
           return;
         }
-        if (findings.length || key.getState(view.state)?.flagged.length)
-          refresh?.();
+        refresh?.();
       }
 
       // The custom-rule sandbox accepts one job at a time. Keep only the
@@ -355,10 +386,8 @@ export function createGradingPlugin(
           view.dispatch(
             view.state.tr.setMeta(key, {
               decorations: data.external ? decorate(data) : localMarks,
-              local: data.external && localMarks,
-              ...(settled && {
-                flagged: extra.map(({ from, to }) => ({ from, to })),
-              }),
+              issues: data.issues,
+              pending: settled ? undefined : waiting,
             })
           );
           onResult(data, doc, current);
@@ -370,7 +399,18 @@ export function createGradingPlugin(
           display();
         }
         refresh = display;
-        if (key.getState(view.state)?.check) void scanOnce();
+        const check = key.getState(view.state)?.check;
+        if (check && !settled) {
+          const plan = check.plan?.(snapshot);
+          const locate = (matches: ExternalMatch[]) =>
+            externalFindings(snapshot, check.rule, matches);
+          findings = locate(plan?.kept ?? []);
+          waiting = locate(
+            plan?.pending.map((range) => ({ ...range, type: check.rule.id })) ??
+              []
+          );
+        }
+        if (check) void scanOnce();
         queued = undefined;
         if (colors.size && runRules) {
           queued = async () => {
@@ -424,6 +464,7 @@ export function createGradingPlugin(
             cancelScan();
             const hadFindings = findings.length > 0;
             findings = [];
+            waiting = [];
             if (edited) before?.check?.onInvalidate?.();
             else if (hadFindings) refresh?.();
             if (edited && after?.check?.recheckAfterEdit !== undefined) {
@@ -437,11 +478,14 @@ export function createGradingPlugin(
           const changed = before?.settings !== after?.settings;
           if (!changed && !edited) return;
           clearTimeout(timer);
-          // A bulk paste or removal is already a batch. For ordinary typing
-          // coalesce nearby keys, leaving more time for long documents and
-          // the synchronous fallback where publishing can cost several frames.
+          // An accepted fix, bulk paste or removal is already a batch. For
+          // ordinary typing coalesce nearby keys, leaving more time for long
+          // documents and the synchronous fallback where publishing can cost
+          // several frames.
           const size = editor.state.doc.content.size;
-          const bulk = Math.abs(size - prev.doc.content.size) >= 32;
+          const bulk =
+            before?.resolved !== after?.resolved ||
+            Math.abs(size - prev.doc.content.size) >= 32;
           const delay = worker && size <= 50_000 ? 60 : 130;
           timer = setTimeout(run, changed || bulk ? 0 : delay);
         },

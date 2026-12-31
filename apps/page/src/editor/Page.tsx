@@ -50,9 +50,10 @@ import type { FixCard, fixSession } from './fixes.ts';
 import {
   createGradingPlugin,
   updateExternalCheck,
-  flaggedPassages,
+  pendingPassages,
   updateGrading,
   issueForMark,
+  resolvedIssue,
 } from '../grading/index.ts';
 import { Toolbar } from './Toolbar';
 import { jsxKey, jsxViews, upgradeDraft, type SourceRequest } from './jsxView';
@@ -210,7 +211,20 @@ export default function Page(props: PageProps) {
   }>();
   const currentDoc = view?.state.doc;
   const base = graded?.report.external?.base ?? graded?.report;
-  const report = graded?.doc === currentDoc ? graded?.report : base;
+  // Drop a fixed comment with the edit. Highlights keep the numbering in
+  // graded.report until the next grade.
+  const marked = graded?.report;
+  const resolved = view && resolvedIssue(view.state);
+  const report = useMemo(
+    () =>
+      marked && resolved && marked.issues.includes(resolved)
+        ? {
+            ...marked,
+            issues: marked.issues.filter((issue) => issue !== resolved),
+          }
+        : marked,
+    [marked, resolved]
+  );
   const [cards, setCards] = useState<Map<Finding, FixCard>>();
   const suggest =
     props.linked?.readOnly || props.linked?.canCopy === false
@@ -242,7 +256,7 @@ export default function Page(props: PageProps) {
   }, [report, selected]);
   const selectMark = useEffectEvent(
     (view: EditorView, mark: HTMLElement | null) => {
-      setIssue(mark ? report?.issues[issueForMark(view, mark)] : undefined);
+      setIssue(mark ? marked?.issues[issueForMark(view, mark)] : undefined);
     }
   );
   const [link, setLink] = useState<LinkPanel>();
@@ -552,8 +566,7 @@ export default function Page(props: PageProps) {
     };
   }, [emphasis, view]);
 
-  function select(index: number) {
-    const finding = report?.issues[index];
+  function select(finding?: Finding) {
     if (
       !view ||
       !finding ||
@@ -593,12 +606,17 @@ export default function Page(props: PageProps) {
       page.scrollTop += top - bounds.top - gap;
     }
   }, [issue, report, view]);
+  // An empty document has nothing to check, even while a scan is due.
+  const passages = view && pendingPassages(view.state);
   const checking =
-    check && props.externalProgress
+    check &&
+    props.externalProgress &&
+    passages &&
+    currentDoc?.textContent.trim()
       ? {
           rule: check.rule,
           label: props.externalProgress,
-          passages: view && flaggedPassages(view.state),
+          passages,
         }
       : undefined;
   const notes =
@@ -611,7 +629,7 @@ export default function Page(props: PageProps) {
         setIssue(undefined);
         props.onSettings(next);
       }}
-      select={select}
+      select={(index) => select(report?.issues[index])}
     />
   );
   return (
@@ -632,7 +650,7 @@ export default function Page(props: PageProps) {
               onPasteUrl={props.onPasteUrl}
               onOpenLink={props.onOpenLink}
               onMdx={() => setMdx({ state: view.state })}
-              onIssue={select}
+              onIssue={(index) => select(marked?.issues[index])}
             />
           ) : (
             <div className='toolbar-frame' />
@@ -680,7 +698,7 @@ export default function Page(props: PageProps) {
                 checking={checking}
                 rules={settings.rules}
                 selected={issue}
-                select={select}
+                select={(index) => select(report?.issues[index])}
                 view={view}
                 paper={paper}
               />

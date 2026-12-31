@@ -366,12 +366,6 @@ export const pangram = {
     Medium: 'Pangram flagged this passage with medium confidence.',
     Low: 'Pangram flagged this passage with low confidence.',
   },
-  stale: 'The text has changed. Check it again for updated results.',
-  clear: 'Pangram didn’t flag any passages.',
-  found: {
-    one: 'Pangram flagged one passage.',
-    other: 'Pangram flagged {count} passages.',
-  },
   custom: 'Use the built-in editor to check this document.',
   restricted: 'This document’s sharing settings don’t allow copying its text.',
   empty: 'Write some text before checking it.',

@@ -253,11 +253,11 @@ async function exercise(page, browser, app) {
     await click(page, 'Pangram Settings');
     const pangram = page.getByRole('dialog', { name: 'Pangram Settings' });
     assert.ok(
-      await pangram.getByRole('button', { name: 'Check text' }).isDisabled()
+      await pangram.getByRole('button', { name: 'Cancel check' }).isDisabled()
     );
     assert.ok(
       await pangram
-        .getByRole('button', { name: 'Cancel' })
+        .getByRole('button', { name: 'Cancel', exact: true })
         .evaluate((el) => el.matches(':focus'))
     );
     await page.keyboard.press('Enter');

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Loading, Modal } from '../editor/Surfaces';
+import { Modal } from '../editor/Surfaces';
 import { BrowserSignIn } from './BrowserSignIn';
 import { PangramMark } from './BrandMarks';
 import {
@@ -15,9 +15,6 @@ export function PangramConnection({ account }: { account?: PangramAccount }) {
   const [open, setOpen] = useState(false);
   if (open && !account?.connected) setOpen(false);
   const connected = account?.connected;
-  const message =
-    account?.error ||
-    (account?.scanning ? <Loading>{t.checking}</Loading> : account?.message);
   return (
     <>
       {/* One button for both states, so closing setup can return focus to it. */}
@@ -30,21 +27,21 @@ export function PangramConnection({ account }: { account?: PangramAccount }) {
         pending={account?.pending}
         error={connected || account?.setup.open ? undefined : account?.error}
         onConnect={() => {
-          if (!connected) return account?.connect();
-          account.clearError();
-          setOpen(true);
+          if (connected) setOpen(true);
+          else account?.connect();
         }}
         onCancel={() => account?.end()}
       />
-      {connected && !open && message && (
-        <div className='assistant-help'>
-          <output>{message}</output>
-        </div>
-      )}
       {open &&
         account &&
         createPortal(
-          <PangramDialog account={account} close={() => setOpen(false)} />,
+          <PangramDialog
+            account={account}
+            close={() => {
+              account.clearError();
+              setOpen(false);
+            }}
+          />,
           document.body
         )}
     </>
@@ -58,10 +55,9 @@ export function PangramDialog({
   account: PangramAccount;
   close: () => void;
 }) {
-  const { busy, error, unavailable, update } = account;
+  const { busy, error, problem, unavailable, update } = account;
   const [enabled, setEnabled] = useState(account.enabled);
   const changed = enabled !== account.enabled;
-  const running = account.scanning;
 
   async function save() {
     if (changed && (await update(enabled ? 'enable' : 'disable'))) close();
@@ -80,7 +76,7 @@ export function PangramDialog({
       command={t.save}
       disabled={!changed}
       busy={busy}
-      error={error || unavailable}
+      error={error || problem || unavailable}
       onClose={close}
       onSubmit={() => void save()}
       danger={disconnectAction(t.disconnect, () => void disconnect())}
@@ -88,27 +84,17 @@ export function PangramDialog({
       <ConnectionSetting
         label={<h3>{t.document}</h3>}
         control={
-          <div className='connection-buttons'>
-            {running && (
-              <button type='button' disabled={busy} onClick={account.stop}>
-                {t.cancel}
-              </button>
-            )}
-            <button
-              type='button'
-              className='outline-button'
-              disabled={busy || changed || running || !!unavailable}
-              onClick={() => {
-                account.scan();
-                close();
-              }}
-            >
-              {t.submit}
-            </button>
-          </div>
+          <button
+            type='button'
+            className='outline-button'
+            disabled={busy || !account.scanning}
+            onClick={account.stop}
+          >
+            {t.cancel}
+          </button>
         }
       >
-        <p>{t.consent}</p>
+        <p>{t.cancelHelp}</p>
       </ConnectionSetting>
       <ConnectionSwitch
         label={t.automatic}

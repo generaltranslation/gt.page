@@ -176,11 +176,13 @@ try {
   await setup.waitFor({ state: 'detached' });
   await button('Pangram Settings').click();
   await page.getByRole('dialog', { name: 'Pangram Settings' }).waitFor();
-  await button('Check text').waitFor();
+  assert.equal(await button('Check text').count(), 0);
+  assert.ok(await button('Cancel check').isDisabled());
   assert.ok(await button('Save changes').isDisabled());
   assert.equal(await automatic.isChecked(), false);
   assert.deepEqual(await calls(), []);
-  await button('Check text').click();
+  await automatic.check();
+  await button('Save changes').click();
   const note = page
     .locator('article.note')
     .filter({ hasText: 'Likely AI-generated' });
@@ -203,17 +205,16 @@ try {
   await page.keyboard.press('ArrowRight');
   await page.keyboard.insertText(' More.');
   await note.waitFor({ state: 'detached' });
-  await page.getByText(/text has changed/).waitFor();
-  assert.equal(await app.evaluate(() => globalThis.calls.length), 1);
-  await button('Pangram Settings').click();
-  await button('Check text').click();
+  const progress = page
+    .locator('.note-checking')
+    .filter({ hasText: 'Checking with Pangram' });
+  await progress.waitFor();
+  assert.equal(await progress.count(), 1);
   await waitForChecks(2);
   await button('Pangram Settings').click();
-  await button('Cancel check').waitFor();
-  assert.ok(await button('Check text').isDisabled());
   await button('Cancel check').click();
-  await button('Cancel check').waitFor({ state: 'detached' });
-  assert.ok(await button('Check text').isEnabled());
+  await page.waitForFunction(() => !document.querySelector('.note-checking'));
+  assert.ok(await button('Cancel check').isDisabled());
   await page.keyboard.press('Escape');
   for (
     let i = 0;
@@ -222,15 +223,21 @@ try {
   )
     await page.waitForTimeout(50);
   assert.equal(await app.evaluate(() => globalThis.aborted), true);
+  await editor.press('End');
+  await page.keyboard.insertText(' Again.');
+  await waitForChecks(3);
+  await page.waitForFunction(() => !document.querySelector('.note-checking'));
+  assert.equal(await page.getByText(/Pangram needs API credits/).count(), 0);
   await button('Pangram Settings').click();
-  await button('Check text').click();
   await page.getByText(/Pangram needs API credits/).waitFor();
+  await page.keyboard.press('Escape');
   assert.equal(await note.count(), 0);
   assert.equal(await app.evaluate(() => globalThis.calls.length), 3);
   const original = await editor.textContent();
   await page.clock.install();
   await page.reload();
   await editor.filter({ hasText: 'quickly' }).waitFor();
+  assert.equal((await waitForChecks(4)).at(-1), original);
 
   // Only the open draft is sent. The previous draft and the unopened samples
   // stay on this device.
@@ -242,15 +249,12 @@ try {
   const second = 'Another draft. A line to flag.';
   await editor.click();
   await page.keyboard.insertText(second);
-  await button('Pangram Settings').click();
-  await automatic.check();
-  assert.equal((await calls()).length, 3);
-  await button('Save changes').click();
+  await page.clock.runFor(2500);
   await mark.waitFor();
   await page.clock.runFor(5000);
   await page.waitForTimeout(500);
   const checked = await calls();
-  assert.deepEqual(checked.slice(3), [second]);
+  assert.deepEqual(checked.slice(4), [second]);
 
   // A burst of edits should invalidate the mark immediately but send only
   // the settled text, without taking focus away from the editor.
@@ -267,12 +271,64 @@ try {
   assert.deepEqual(await calls(), expected);
   assert.ok(await editor.evaluate((el) => el === document.activeElement));
 
+  // Deleting everything leaves nothing to check, so no progress appears
+  // during the quiet period either. Restoring the text restores its flag.
+  await editor.press('ControlOrMeta+a');
+  await page.keyboard.press('Backspace');
+  await mark.waitFor({ state: 'detached' });
+  assert.equal(await progress.count(), 0);
+  await page.clock.runFor(5000);
+  assert.equal(await progress.count(), 0);
+  assert.deepEqual(await calls(), expected);
+  await page.keyboard.insertText(edited);
+  await mark.waitFor();
+  assert.deepEqual(await calls(), expected);
+
+  // A long document keeps its distant flag during an edit and sends only the
+  // paragraphs around the change.
+  await button('New document').click();
+  await editor.click();
+  const long = ['A line to flag.'];
+  for (let i = 1; i < 30; i++)
+    long.push(('Fox' + i + ' ').repeat(50).trim() + '.');
+  await editor.evaluate((el, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', text);
+    el.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  }, long.join('\n\n'));
+  await page.clock.runFor(2500);
+  await mark.waitFor();
+  expected.push(long.join('\n'));
+  assert.deepEqual(await calls(), expected);
+  await editor.locator('p', { hasText: 'Fox20 ' }).click();
+  await page.keyboard.insertText(' Changed. ');
+  await progress.waitFor();
+  assert.equal(await progress.count(), 1);
+  assert.match(await progress.textContent(), /Fox20/);
+  assert.equal(await mark.textContent(), 'A line to flag.');
+  assert.equal(await note.count(), 1);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.clock.runFor(2500);
+  await progress.waitFor({ state: 'detached' });
+  const excerpt = (await calls()).at(-1);
+  assert.match(excerpt, /Changed\./);
+  assert.doesNotMatch(excerpt, /A line to flag|Fox10 /);
+  assert.ok(excerpt.trim().split(/\s+/).length < 560);
+  assert.equal(await note.count(), 1);
+  expected.push(excerpt);
+  assert.deepEqual(await calls(), expected);
+
   // Opening another document checks it. Reloading the renderer must restore
   // its mark without another paid check.
   await page.locator('[data-file]').filter({ hasText: 'quickly' }).click();
   await editor.filter({ hasText: 'quickly' }).waitFor();
   await mark.waitFor();
-  expected.push(original);
   assert.deepEqual(await calls(), expected);
   await page.reload();
   await mark.waitFor();
@@ -294,7 +350,7 @@ try {
   assert.deepEqual(await calls(), expected);
   await verifyBackground(app, profile);
   console.log(
-    'Pangram sign-in, manual and automatic checks, notes, cancellation, credits, edits, document switching, cache, pause and logout passed.'
+    'Pangram sign-in, automatic checks and excerpts, notes, cancellation, credits, edits, document switching, cache, pause and logout passed.'
   );
 } finally {
   await app.close();

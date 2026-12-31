@@ -40,6 +40,12 @@ export type ExternalCheck = {
   // Omit for a single scan. Otherwise wait this many quiet milliseconds after edits.
   recheckAfterEdit?: number;
   onInvalidate?: () => void;
+  // Called for each new text before its check runs. Kept matches stay visible
+  // while the pending passages show progress.
+  plan?: (snapshot: Snapshot) => {
+    kept: ExternalMatch[];
+    pending: { start: number; end: number }[];
+  };
 };
 export type Finding = {
   type: IssueType;

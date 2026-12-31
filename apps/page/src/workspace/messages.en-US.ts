@@ -230,20 +230,19 @@ export const connectionSetup = {
 
 export const pangramDialog = {
   setup:
-    'Flags writing that reads as AI-generated. Sends each document you open to Pangram and rechecks it as you edit. Each check uses your API credits.',
+    'Flags writing that reads as AI-generated. Sends each document you open to Pangram, then rechecks the text around your edits. Each check uses your API credits.',
   setupOff: 'Nothing is sent. Turn it on later in Pangram Settings.',
   connect: 'Connect Pangram',
   cancelLogin: 'Cancel Pangram sign-in',
   settings: 'Pangram Settings',
   document: 'This document',
-  consent: 'Sends its prose to Pangram once, using your API credits.',
   automatic: 'Check documents automatically',
   scope:
-    'Sends each document you open to Pangram and rechecks it as you edit. Each check uses your API credits.',
+    'Sends each document you open to Pangram, then rechecks the text around your edits. Each check uses your API credits.',
   save: 'Save changes',
-  submit: 'Check text',
   disconnect: 'Disconnect Pangram',
   cancel: 'Cancel check',
+  cancelHelp: 'Stops the current check. Editing can start another.',
   checking: 'Checking with Pangram',
 } as const;
 

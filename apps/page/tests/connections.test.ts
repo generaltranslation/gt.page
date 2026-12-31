@@ -131,9 +131,9 @@ test('connected Google Docs and GitHub each have one Settings entry in the Libra
   );
 });
 
-test('Pangram Settings stays available during a check and the Library shows its result', async () => {
+test('Pangram Settings stays available and the Library shows nothing below it', async () => {
   const Connections = await library('gtpage://app', true);
-  function render(scanning: boolean, message: string, error = '') {
+  function render(scanning: boolean, problem = '') {
     return renderToStaticMarkup(
       createElement(Connections, {
         safe: false,
@@ -143,13 +143,12 @@ test('Pangram Settings stays available during a check and the Library shows its 
           pending: false,
           busy: false,
           scanning,
-          error,
-          message,
+          error: '',
+          problem,
           unavailable: '',
           async update() {
             return true;
           },
-          scan() {},
           stop() {},
           clearError() {},
           setup,
@@ -159,19 +158,17 @@ test('Pangram Settings stays available during a check and the Library shows its 
       })
     );
   }
-  const running = render(true, 'Old result');
-  assert.match(running, /Pangram Settings/);
-  assert.match(
-    running,
-    /<output><span class="loading-shimmer">Checking with Pangram<\/span><\/output>/
-  );
-  assert.doesNotMatch(running, /Cancel check|Old result/);
-  const complete = render(false, 'No flagged passages');
-  assert.match(complete, /Pangram Settings/);
-  assert.match(complete, /<output>No flagged passages<\/output>/);
-  const failed = render(false, 'Old result', 'Insufficient credits');
-  assert.match(failed, /<output>Insufficient credits<\/output>/);
-  assert.doesNotMatch(failed, /Old result/);
+  for (const html of [
+    render(true),
+    render(false),
+    render(false, 'Insufficient credits'),
+  ]) {
+    assert.match(html, /Pangram Settings/);
+    assert.doesNotMatch(
+      html,
+      /<output|assistant-help|Checking with Pangram|Insufficient credits/
+    );
+  }
 });
 
 test('ChatGPT Settings stays available when connected, including paused and deferred profiles', async () => {
@@ -258,13 +255,12 @@ test('browser sign-in shows progress, cancellation and errors in the Library', a
           pending,
           busy: false,
           scanning: false,
-          message: '',
+          problem: '',
           error: pending ? '' : 'Pangram sign-in expired',
           unavailable: '',
           async update() {
             return true;
           },
-          scan() {},
           stop() {},
           clearError() {},
           setup,

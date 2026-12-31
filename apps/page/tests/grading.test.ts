@@ -30,8 +30,10 @@ import {
 import {
   createGradingPlugin,
   dismissIssue,
+  resolveIssue,
+  resolvedIssue,
   updateExternalCheck,
-  flaggedPassages,
+  pendingPassages,
   updateGrading,
 } from '../src/grading/index.ts';
 
@@ -659,6 +661,32 @@ test('dismissal follows one occurrence through edits without changing the grade 
   );
 });
 
+test('an accepted fix clears its own highlight at once and regrades without a typing delay', (t) => {
+  const { reports, worker, view, plugin } = mountGrading(t);
+  worker.respond();
+  view.dispatch(view.state.tr.insertText('We quickly left. We quickly left.'));
+  t.mock.timers.tick(130);
+  worker.respond();
+  const [first, second] = reports.at(-1)!.issues;
+  // Keep some of the match, so mapping alone would leave a highlight behind.
+  const tr = view.state.tr.delete(first!.from, first!.from + 2);
+  view.dispatch(resolveIssue(tr, first!));
+  assert.equal(resolvedIssue(view.state), first);
+  assert.deepEqual(
+    plugin
+      .getState(view.state)!
+      .decorations.find()
+      .map(({ from, spec }) => [from, spec.issue]),
+    [[second!.from - 2, 1]]
+  );
+  t.mock.timers.tick(0);
+  assert.equal(worker.jobs.length, 1);
+  worker.respond();
+  assert.ok(
+    reports.at(-1)!.issues.some(({ from }) => from === second!.from - 2)
+  );
+});
+
 test('a fresh external check restores only its own dismissed notes', async (t) => {
   const { reports, worker, view } = mountGrading(t);
   worker.respond();
@@ -757,7 +785,10 @@ test('a one-shot check augments local findings without delaying grades or repeat
   assert.equal(invalidated, 1);
   assert.deepEqual(
     decorations().map(({ from, spec }) => [from, spec.issue]),
-    [[8, 0]]
+    [
+      [5, 0],
+      [8, 1],
+    ]
   );
   t.mock.timers.tick(130);
   worker.respond();
@@ -791,9 +822,16 @@ test('automatic checks run immediately, then once after the last edit without de
 
   view.dispatch(view.state.tr.insertText('quickly ', 4));
   assert.ok(signals[0]!.aborted);
-  assert.deepEqual(plugin.getState(view.state)!.decorations.find(), []);
+  // The old highlight lasts only until the next local pass.
   t.mock.timers.tick(1000);
   worker.respond();
+  assert.deepEqual(
+    plugin
+      .getState(view.state)!
+      .decorations.find()
+      .map(({ from }) => from),
+    [4]
+  );
   assert.equal(reports.at(-1)?.external, undefined);
   assert.equal(reports.at(-1)?.issues[0]?.text, 'quickly');
   view.dispatch(view.state.tr.insertText('Today ', 1));
@@ -813,43 +851,58 @@ test('automatic checks run immediately, then once after the last edit without de
   assert.equal(onInvalidate.mock.callCount(), 2);
 });
 
-test('flagged passages follow edits until the recheck settles', async (t) => {
-  const { worker, view } = mountGrading(t);
+test('unaffected flags stay in place while pending passages follow edits', async (t) => {
+  const { reports, worker, view } = mountGrading(t);
   worker.respond();
   view.dispatch(view.state.tr.insertText('One two. Three four.'));
   t.mock.timers.tick(130);
   worker.respond();
-  let ranges = [
-    [0, 8],
-    [9, 20],
-  ];
+  const range = (text: string, part: string) => ({
+    type: review.id,
+    start: text.indexOf(part),
+    end: text.indexOf(part) + part.length,
+  });
   updateExternalCheck(view, {
     rule: review,
     recheckAfterEdit: 500,
-    run: async () =>
-      ranges.map(([start, end]) => ({
-        type: review.id,
-        start: start!,
-        end: end!,
-      })),
+    plan: ({ text }) =>
+      text.startsWith('Now')
+        ? { kept: [range(text, 'Three four.')], pending: [range(text, 'One')] }
+        : { kept: [], pending: [] },
+    run: async ({ text }) => [range(text, 'Three four.')],
   });
-  await setImmediate();
-  const flagged = () =>
-    flaggedPassages(view.state)!.map(({ from, to }) =>
+  const pending = () =>
+    pendingPassages(view.state)?.map(({ from, to }) =>
       view.state.doc.textBetween(from, to)
     );
-  assert.deepEqual(flagged(), ['One two.', 'Three four.']);
-  view.dispatch(view.state.tr.insertText('Now. ', 1));
+  const flags = () =>
+    reports
+      .at(-1)!
+      .issues.filter(({ type }) => type === review.id)
+      .map(({ text }) => text);
+  assert.deepEqual(pending(), []);
+  await setImmediate();
+  assert.equal(pending(), undefined);
+  assert.deepEqual(flags(), ['Three four.']);
+  view.dispatch(view.state.tr.insertText('Now ', 1));
+  assert.equal(pending(), undefined);
   t.mock.timers.tick(130);
   worker.respond();
-  assert.deepEqual(flagged(), ['One two.', 'Three four.']);
-  view.dispatch(view.state.tr.delete(6, 15));
-  assert.deepEqual(flagged(), ['Three four.']);
-  ranges = [];
-  t.mock.timers.tick(500);
+  assert.deepEqual(flags(), ['Three four.']);
+  assert.deepEqual(pending(), ['One']);
+  view.dispatch(view.state.tr.insertText('Now ', 1));
+  assert.deepEqual(pending(), ['One']);
+  // A dismissed flag stays dismissed when a recheck finds the same text.
+  t.mock.timers.tick(130);
   worker.respond();
+  dismissIssue(
+    view,
+    reports.at(-1)!.issues.find(({ type }) => type === review.id)!
+  );
+  t.mock.timers.tick(500);
   await setImmediate();
-  assert.deepEqual(flagged(), []);
+  assert.equal(pending(), undefined);
+  assert.deepEqual(flags(), []);
 });
 
 test('automatic checks wait for a fresh projection and drop scheduled work on replacement, disable or close', (t) => {
