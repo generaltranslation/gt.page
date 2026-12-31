@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { appendFileSync, existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { cpus, tmpdir } from 'node:os';
@@ -7,12 +7,15 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright-core';
 import { desktopLauncher, verifyBackground } from '../tests/launch.mjs';
-import { summarize } from './metrics.mjs';
+import { compareTyping, comparisonSummary, failedChecks } from './compare.mjs';
+import { summarize, typingStages } from './metrics.mjs';
 
 const { values } = parseArgs({
   options: {
     target: { type: 'string', default: 'desktop' },
     executable: { type: 'string' },
+    'base-executable': { type: 'string' },
+    'base-workspace': { type: 'string' },
     runs: { type: 'string', default: '5' },
     check: { type: 'boolean' },
     json: { type: 'boolean' },
@@ -28,13 +31,20 @@ assert.ok(
   'Use --target desktop|web|both'
 );
 
-const desktop = resolve(import.meta.dirname, '..');
-const web = resolve(desktop, '../page');
+const comparing =
+  values['base-executable'] !== undefined ||
+  values['base-workspace'] !== undefined;
+if (comparing)
+  assert.ok(
+    values.target === 'desktop' &&
+      values.executable &&
+      values['base-executable'] &&
+      values['base-workspace'],
+    'Compare desktop builds with --executable, --base-executable and --base-workspace'
+  );
+const web = resolve(import.meta.dirname, '../../page');
 const fromPage = createRequire(join(web, 'package.json'));
-const launchElectron =
-  values.target === 'web' ? undefined : desktopLauncher(values.executable);
 const channel = existsSync(chromium.executablePath()) ? 'chromium' : 'chrome';
-const { grade } = fromPage('gt-grader');
 const prose = Array.from({ length: 100 }, (_, i) =>
   i % 10 === 0
     ? 'The report was quickly reviewed by the committee. We wrote.'
@@ -44,7 +54,7 @@ const prose = Array.from({ length: 100 }, (_, i) =>
 const edit = ' We revised this paragraph carefully';
 const selector = '.ProseMirror[contenteditable=true]';
 
-function expected(text) {
+function expected(grade, text) {
   const { counts, score, issues } = grade(text);
   return {
     words: counts.words.toLocaleString('en-US') + ' words',
@@ -55,9 +65,21 @@ function expected(text) {
       .map(({ range }) => text.slice(range.start, range.end)),
   };
 }
-const before = expected(prose);
-const after = expected(prose + edit);
-assert.equal(after.adverbs.at(-1), 'carefully');
+
+// Use one workload and probe for both builds, but check each app against
+// its own grader so changes in expected findings don't invalidate the base.
+function build(load, executable, versionKey) {
+  const { grade } = load('gt-grader');
+  const before = expected(grade, prose);
+  const after = expected(grade, prose + edit);
+  assert.equal(after.adverbs.at(-1), 'carefully');
+  return {
+    before,
+    after,
+    versionKey,
+    launch: values.target === 'web' ? undefined : desktopLauncher(executable),
+  };
+}
 
 async function waitForGrade(page, report) {
   const timing = await page.waitForFunction((expected) => {
@@ -77,7 +99,7 @@ async function waitForGrade(page, report) {
   return (await timing.jsonValue()).ms;
 }
 
-async function exercise(page) {
+async function exercise(page, { before, after }) {
   const editor = page.locator(selector);
   assert.equal(
     await editor.textContent(),
@@ -106,14 +128,16 @@ async function exercise(page) {
     node.addEventListener(
       'input',
       () => {
-        const start = probe.down;
-        if (start === undefined) return;
+        if (probe.down === undefined) return;
+        const key = { down: probe.down, input: performance.now() };
         probe.down = undefined;
-        requestAnimationFrame(() =>
+        probe.keys.push(key);
+        requestAnimationFrame(() => {
+          key.frame = performance.now();
           setTimeout(() => {
-            probe.keys.push(performance.now() - start);
-          }, 0)
-        );
+            key.task = performance.now();
+          }, 0);
+        });
       },
       true
     );
@@ -122,14 +146,26 @@ async function exercise(page) {
   const initialGrade = await waitForGrade(page, before);
   await page.keyboard.type(edit, { delay: 20 });
   const regrade = await waitForGrade(page, after);
-  const typing = await page.evaluate(() => window.bench.keys);
+  // A grade can appear before the final frame's timer fires.
+  const timings = await page.waitForFunction(() => {
+    const { keys } = window.bench;
+    if (keys.every((key) => key.task !== undefined)) return keys;
+  });
+  const keys = await timings.jsonValue();
   assert.equal(
-    typing.length,
+    keys.length,
     edit.length,
     'Expected one frame timing per keystroke'
   );
   assert.equal(await editor.textContent(), prose + edit);
-  return { initialGrade, regrade, typing };
+  return {
+    initialGrade,
+    regrade,
+    typing: keys.map(({ down, task }) => task - down),
+    keyToInput: keys.map(({ down, input }) => input - down),
+    inputToFrame: keys.map(({ input, frame }) => frame - input),
+    frameToTask: keys.map(({ frame, task }) => task - frame),
+  };
 }
 
 async function verifyWorkspace(page, desktop) {
@@ -181,7 +217,7 @@ async function verifyWorkspace(page, desktop) {
 }
 
 const versions = {};
-async function launch(profile, url, reopen) {
+async function launch(profile, url, reopen, subject) {
   const start = performance.now();
   const app = url
     ? await chromium.launchPersistentContext(profile, {
@@ -189,7 +225,7 @@ async function launch(profile, url, reopen) {
         headless: true,
         viewport: { width: 1280, height: 800 },
       })
-    : await launchElectron(profile);
+    : await subject.launch(profile);
   try {
     const page = url ? app.pages()[0] : await app.firstWindow();
     page.setDefaultTimeout(15000);
@@ -200,17 +236,17 @@ async function launch(profile, url, reopen) {
     }, selector);
     const elapsed = performance.now() - start;
     if (url) versions[channel] = app.browser().version();
-    else versions.electron = await verifyBackground(app, profile);
+    else versions[subject.versionKey] = await verifyBackground(app, profile);
     if (reopen) {
       assert.equal(
         await page.locator(selector).textContent(),
         prose + edit,
         'Draft did not survive a restart'
       );
-      await waitForGrade(page, after);
+      await waitForGrade(page, subject.after);
       return { reopen: elapsed };
     }
-    const measurements = await exercise(page);
+    const measurements = await exercise(page, subject);
     await verifyWorkspace(page, !url);
     return { coldStart: elapsed, ...measurements };
   } finally {
@@ -218,7 +254,18 @@ async function launch(profile, url, reopen) {
   }
 }
 
-async function benchmark(target) {
+async function trial(subject, url) {
+  const profile = await mkdtemp(join(tmpdir(), 'gt-page-bench-'));
+  try {
+    const first = await launch(profile, url, false, subject);
+    const second = await launch(profile, url, true, subject);
+    return { ...first, ...second };
+  } finally {
+    await rm(profile, { force: true, recursive: true, maxRetries: 3 });
+  }
+}
+
+async function benchmark(target, subject) {
   const trials = [];
   let server;
   const cwd = process.cwd();
@@ -233,26 +280,36 @@ async function benchmark(target) {
       assert.ok(server.resolvedUrls.local[0], 'Web preview failed to start');
     }
     const url = server?.resolvedUrls.local[0];
-    for (let i = 0; i < runs; i++) {
-      const profile = await mkdtemp(join(tmpdir(), 'gt-page-bench-'));
-      try {
-        const first = await launch(profile, url, false);
-        const second = await launch(profile, url, true);
-        trials.push({ ...first, ...second });
-      } finally {
-        await rm(profile, { force: true, recursive: true, maxRetries: 3 });
-      }
-    }
+    for (let i = 0; i < runs; i++) trials.push(await trial(subject, url));
   } finally {
     await server?.close();
     process.chdir(cwd);
   }
-  return summarize(trials).map((row) => ({ target, ...row }));
+  return { results: summarize(trials), stages: typingStages(trials) };
 }
 
+const head = build(fromPage, values.executable, 'electron');
+let comparison;
+if (comparing) {
+  const load = createRequire(
+    resolve(values['base-workspace'], 'apps/page/package.json')
+  );
+  const base = build(load, values['base-executable'], 'baseElectron');
+  comparison = await compareTyping(
+    (side) => trial(side === 'base' ? base : head),
+    runs
+  );
+}
 const targets = values.target === 'both' ? ['desktop', 'web'] : [values.target];
 const results = [];
-for (const target of targets) results.push(...(await benchmark(target)));
+const stages = {};
+for (const target of targets) {
+  const report = comparison
+    ? comparison.rounds[0].head
+    : await benchmark(target, head);
+  results.push(...report.results.map((row) => ({ target, ...row })));
+  stages[target] = report.stages;
+}
 const environment = {
   platform: process.platform,
   arch: process.arch,
@@ -263,10 +320,23 @@ const environment = {
   runs,
   unit: 'ms',
 };
-if (values.json) console.log(JSON.stringify({ environment, results }, null, 2));
+if (values.json)
+  console.log(
+    JSON.stringify({ environment, results, stages, comparison }, null, 2)
+  );
 else {
   console.log(environment);
   console.table(results);
+  if (comparison) {
+    const summary = comparisonSummary(comparison, environment.cpu);
+    console.log(summary);
+    if (process.env.GITHUB_STEP_SUMMARY)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  } else {
+    console.log('Typing stage p95 (ms)');
+    console.table(stages);
+  }
 }
-if (values.check && results.some(({ exceeded }) => exceeded))
+if (values.check && failedChecks(results, comparison).length) {
   process.exitCode = 1;
+}

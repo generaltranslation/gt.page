@@ -39,6 +39,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # HEAD^1 is the PR's base on merge checkouts and the previous
+          # revision on main, including the reusable release check.
+          fetch-depth: 2
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -77,24 +80,39 @@ jobs:
             apps/desktop/dist/downloads/latest*.yml
           if-no-files-found: error
           compression-level: 0
-      - name: Install from the DMG, test the editor and benchmark the desktop app
+      - name: Install from the DMG, test the editor and compare desktop typing
         if: runner.os == 'macOS'
+        shell: bash
         run: |
           install_dir="$(mktemp -d "$RUNNER_TEMP/gt-page.XXXXXX")"
           trap 'rm -rf "$install_dir"' EXIT
-          (
+          install_mac_app() (
             volume="$install_dir/volume"
-            mkdir "$volume"
-            hdiutil attach -readonly -noautoopen -nobrowse -mountpoint "$volume" apps/desktop/dist/downloads/GT-Page-macOS.dmg
+            mkdir -p "$volume"
+            hdiutil attach -readonly -noautoopen -nobrowse -mountpoint "$volume" "$1"
             trap 'hdiutil detach "$volume"' EXIT
             test "$(readlink "$volume/Applications")" = /Applications
             test -s "$volume/.DS_Store"
             test -s "$volume/.background.tiff"
-            ditto "$volume/GT Page.app" "$install_dir/GT Page.app"
+            ditto "$volume/GT Page.app" "$2"
+            codesign --verify --deep --strict "$2"
           )
-          codesign --verify --deep --strict "$install_dir/GT Page.app"
+          dmg="apps/desktop/dist/downloads/GT-Page-macOS.dmg"
+          install_mac_app "$dmg" "$install_dir/GT Page.app"
           binary="$install_dir/GT Page.app/Contents/MacOS/GT Page"
           node apps/desktop/tests/smoke.mjs "$binary"
           node apps/desktop/tests/google.mjs
           node apps/desktop/tests/pangram.mjs "$binary"
-          node apps/desktop/bench/run.mjs --executable "$binary" --target desktop --runs 3 --check
+
+          base="$install_dir/base"
+          mkdir "$base"
+          git archive HEAD^1 | tar -x -C "$base"
+          (
+            cd "$base"
+            pnpm install --frozen-lockfile
+            pnpm package:desktop
+          )
+          install_mac_app "$base/$dmg" "$base/GT Page.app"
+          node apps/desktop/bench/run.mjs --target desktop --runs 3 --check \
+            --executable "$binary" --base-workspace "$base" \
+            --base-executable "$base/GT Page.app/Contents/MacOS/GT Page"
