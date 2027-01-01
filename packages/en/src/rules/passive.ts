@@ -244,14 +244,12 @@ function rulePassiveEnd(forms: string[], i: number, question: boolean): number {
     modifiesNoun(base, next)
   )
     return -1;
-  // "Get started" usually means "begin", unless an agent is named.
+  // "Get started" means "begin" unless an agent is named. "Get started by
+  // installing the package" gives a method, not an agent.
   if (
     usesGet &&
     word === 'started' &&
-    next !== 'by' &&
-    ((head === 'get' && i === 0) ||
-      rulePronouns.has(subject) ||
-      verb === 'getting')
+    (next !== 'by' || /^.{2,}ing$/u.test(forms[j + 2] ?? ''))
   )
     return -1;
   // In a status comparison, "found" can be a label. A search location,

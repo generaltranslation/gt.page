@@ -68,10 +68,23 @@ addRulePhrases(
   not without | not unlike | not at all uncommon | not at all unusual |
   cannot help but | can't help but | could not help but | couldn't help but |
   do not hesitate to | don't hesitate to | no choice but to | no alternative but to |
-  in the absence of | unable to | fails to | failed to | fail to | failing to |
+  in the absence of | unable to |
   would it be possible to | would you be able to | i was wondering if |
   i was wondering whether | i wonder if you could | i would appreciate it if |
   it would be helpful if | if you would be so kind as to
+`
+);
+
+// "The build fails to compile" reports a failure. Only the negated forms
+// are roundabout: "never fails to impress" means "always impresses".
+addRulePhrases(
+  sharedPhrases,
+  'negativeOrIndirect',
+  `
+  never fail to | never fails to | never failed to | not fail to |
+  do not fail to | does not fail to | did not fail to | will not fail to |
+  don't fail to | doesn't fail to | didn't fail to | won't fail to |
+  cannot fail to | can't fail to
 `
 );
 

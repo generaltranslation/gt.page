@@ -69,6 +69,7 @@ export const adverb = phraseDetector('adverb', (forms, i) => {
   if (
     form === 'always' ||
     form === 'never' ||
+    form === 'still' ||
     form === 'not' ||
     form === 'literally'
   )
