@@ -18,9 +18,9 @@
 `gt-grader` scores how hard a text is to read according to the US-standard [automated readability index](https://en.wikipedia.org/wiki/Automated_readability_index) and flags phrases to improve. It runs in Node.js and the browser with no network calls or runtime dependencies. `@gt-grader/core` is fully configurable, down to the language, tokenizer, and scoring algorithm: use the built-in checks or [write your own plugin](apps/docs/content/grader/checks.md).
 
 ```ts
-import { grade } from 'gt-grader';
+import { grade } from "gt-grader";
 
-const text = 'The report was quickly reviewed by the committee.';
+const text = "The report was quickly reviewed by the committee.";
 const { score, issues } = grade(text);
 
 console.log(score); // 6
@@ -29,7 +29,6 @@ for (const { type, range } of issues) {
   console.log(type, text.slice(range.start, range.end));
 }
 // english.passive was quickly reviewed
-// english.adverb quickly
 ```
 
 ## gt.page: Open-source, AI-native word processor

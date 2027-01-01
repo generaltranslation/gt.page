@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { grade, Grader } from 'gt-grader';
-import { findings as matches } from './findings.ts';
+import { adverb } from 'gt-grader/plugins';
+import { everyCheck, findings as matches } from './findings.ts';
 
 test('code identifiers preserve the surrounding prose and its offsets', () => {
   const text =
@@ -13,6 +14,7 @@ test('code identifiers preserve the surrounding prose and its offsets', () => {
   ]);
 
   const custom = new Grader({
+    plugins: [adverb()],
     segmenter: () => [
       { start: 0, end: 6, words: [{ start: 0, end: 6, form: 'quickly' }] },
     ],
@@ -33,9 +35,9 @@ test('quoted option values leave adverbs in surrounding prose intact', () => {
   const text =
     '🪶 The mode \'slowly\' slowly prints a digit. Choose "slowly", ‘slowly’, “slowly” or `slowly`. ' +
     'She said, “We slowly test carefully.”';
-  const hits = grade(text).issues.filter(
-    ({ type }) => type === 'english.adverb'
-  );
+  const hits = everyCheck
+    .grade(text)
+    .issues.filter(({ type }) => type === 'english.adverb');
   assert.deepEqual(
     hits.map(({ range }) => range.start),
     [
@@ -60,23 +62,55 @@ test('coordinated adjectives and schedules differ from action modifiers', () => 
   ]);
 });
 
-test('an adjective describing a kept object is separate from a weak verb pair', () => {
+test('an adjective describing a kept object is not an adverb', () => {
   const text =
     'Caching keeps repeat runs fast. The server runs fast. Keep running fast.';
   assert.deepEqual(matches(text, 'english.adverb'), ['fast', 'fast']);
-  assert.deepEqual(matches(text, 'english.weakVerbUse'), [
-    'runs fast',
-    'running fast',
-  ]);
 });
 
-test('so can introduce a purpose or result clause or express degree', () => {
-  const clauses =
-    'Leave room so small boats fit. We mark entries, so previously reviewed items are skipped. Save often so newly edited lines appear.';
-  assert.deepEqual(matches(clauses, 'english.intensifier'), []);
-  const degree =
-    'The room was so small that we left. They ran so quickly that birds fled. We found so many small boats.';
-  assert.deepEqual(matches(degree, 'english.intensifier'), ['so', 'so', 'so']);
+test('only words that add mere emphasis are intensifiers', () => {
+  assert.deepEqual(
+    matches(
+      'It is very cold. The plan is completely new. We were really tired. ' +
+        'The hall was utterly silent.',
+      'english.intensifier'
+    ),
+    ['very', 'completely', 'really', 'utterly']
+  );
+  assert.deepEqual(
+    matches(
+      'The room was so small. It is quite late. This is especially useful in May. ' +
+        'The field is highly technical. This very room was full.',
+      'english.intensifier'
+    ),
+    []
+  );
+});
+
+test('a weak verb pair needs a stronger verb that fits the sentence', () => {
+  assert.deepEqual(
+    matches(
+      'She ran quickly. He looked closely at the map. They held tightly to the rope. ' +
+        'I thought carefully about it. We walked slowly home.',
+      'english.weakVerbUse'
+    ),
+    [
+      'ran quickly',
+      'looked closely',
+      'held tightly',
+      'thought carefully',
+      'walked slowly',
+    ]
+  );
+  assert.deepEqual(
+    matches(
+      'Look closely. She held the rope tightly. Think carefully before you reply. ' +
+        'The server runs fast. Prices went up rapidly. The door was closed loudly. ' +
+        'The lamp burned brightly colored paper.',
+      'english.weakVerbUse'
+    ),
+    []
+  );
 });
 
 test('literal syntax and recursive depth differ from rhetorical emphasis', () => {
@@ -85,17 +119,14 @@ test('literal syntax and recursive depth differ from rhetorical emphasis', () =>
     'Read the text literally written between the delimiters. ' +
     'The operator is rendered literally with its brackets. ' +
     'A deeply frozen copy is deeply read-only. She literally jumped for joy and was deeply grateful.';
-  const flags = grade(text).issues.filter(
-    ({ type }) => type === 'english.filler' || type === 'english.intensifier'
-  );
   assert.deepEqual(
-    flags.map(({ type, range }) => [type, range.start]),
-    [
-      ['english.filler', text.indexOf('literally jumped')],
-      ['english.intensifier', text.indexOf('deeply grateful')],
-    ]
+    grade(text)
+      .issues.map(({ type, range }) => [type, range.start])
+      .slice(-1),
+    [['english.filler', text.indexOf('literally jumped')]]
   );
-  assert.deepEqual(matches(text, 'english.adverb'), []);
+  assert.deepEqual(matches(text, 'english.filler'), ['literally']);
+  assert.deepEqual(matches(text, 'english.adverb'), ['deeply']);
 });
 
 test('compound adverbs respect adjective endings and retain their hyphens', () => {

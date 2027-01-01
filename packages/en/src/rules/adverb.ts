@@ -1,4 +1,4 @@
-import { isDegree, ruleIntensifiers, ruleSoftDegree } from './degree.js';
+import { isDegree, ruleIntensifiers } from './degree.js';
 import { phraseDetector } from './phrases.js';
 import {
   describesKeptObject,
@@ -17,6 +17,8 @@ import {
 const ruleLinking = ruleTerms(
   'seem seems seemed look looks looked become becomes became remain remains remained feel feels felt sound sounds sounded stay stays stayed turn turns turned'
 );
+
+const ruleSoftDegree = ruleTerms('pretty rather fairly so');
 
 // These state when, how often or how much, or connect two statements. Unlike
 // an adverb of manner, none of them stands in for a stronger verb.
@@ -75,6 +77,14 @@ export const adverb = phraseDetector('adverb', (forms, i) => {
   const form = forms[i]!;
   // Keep these available to other detectors ("is always checked").
   if (form === 'literally' || ruleStatedFacts.has(form)) return -1;
+  // Depth here specifies which nested values an operation reaches.
+  if (
+    form === 'deeply' &&
+    /^(?:frozen|read-?only|immutable|nested|cloned|copied)$/u.test(
+      forms[i + 1] ?? ''
+    )
+  )
+    return -1;
   // After an auxiliary, use verb endings to distinguish "were likely
   // moved" from "were likely candidates" and "were likely to move".
   if (form === 'likely') {

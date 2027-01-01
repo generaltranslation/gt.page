@@ -63,7 +63,8 @@ export {
   adverbPlugin as adverb,
 };
 
-/** The US English checks in default order, ready to extend or filter. */
+/** The default US English checks in order, ready to extend or filter.
+ * Add `adverb()` to flag every adverb. */
 export const defaultPlugins = Object.freeze([
   sentenceDifficulty(),
   passivePlugin(),
@@ -74,5 +75,4 @@ export const defaultPlugins = Object.freeze([
   complexPlugin(),
   negativeOrIndirectPlugin(),
   intensifierPlugin(),
-  adverbPlugin(),
 ]);
