@@ -123,7 +123,9 @@ test('warms up once, settles before each round and alternates order', async () =
     3,
     async () => {
       order.push('settle');
-      return { seconds: 5, settled: true };
+      return order.length < 5
+        ? { seconds: 5, settled: true }
+        : { seconds: 90, settled: false, load: 0.5, busiest: ['mds 80%'] };
     }
   );
   const pairs = Array(4).fill(['base', 'head', 'head', 'base']).flat();
@@ -136,7 +138,9 @@ test('warms up once, settles before each round and alternates order', async () =
     ...pairs.slice(6),
   ]);
   assert.deepEqual(result.regressed, ['typing']);
-  assert.match(comparisonSummary(result, 'Mac'), /quiet after 5 s/);
+  const summary = comparisonSummary(result, 'Mac');
+  assert.match(summary, /quiet after 5 s/);
+  assert.match(summary, /50% busy after 90 s. Busiest: mds 80%/);
 });
 
 test('rejects insufficient runs, incomplete diagnostics and broken probes', async () => {

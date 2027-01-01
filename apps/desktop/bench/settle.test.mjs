@@ -27,9 +27,13 @@ test('waits for an unbroken quiet spell', async () => {
   });
 });
 
-test('gives up on a machine that stays busy', async () => {
-  assert.deepEqual(await settle({ ...machine([0.9]), limit: 10 }), {
+test('gives up on a machine that stays busy and says why', async () => {
+  const list = () => ['mds_stores 80%'];
+  const result = await settle({ ...machine([0.5]), list, limit: 10 });
+  assert.deepEqual(result, {
     seconds: 10,
     settled: false,
+    load: 0.5,
+    busiest: list(),
   });
 });

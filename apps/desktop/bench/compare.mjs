@@ -99,11 +99,11 @@ export function comparisonSummary(comparison, cpu) {
   for (const [index, round] of comparison.rounds.entries()) {
     lines.push('', `#### Round ${index + 1}`, '');
     if (round.settled) {
-      const { seconds, settled } = round.settled;
+      const { seconds, settled, load, busiest } = round.settled;
       lines.push(
         settled
           ? `The machine was quiet after ${seconds} s.`
-          : `The machine was still busy after ${seconds} s.`,
+          : `The machine was still ${Math.round(load * 100)}% busy after ${seconds} s. Busiest: ${busiest.join(', ')}.`,
         ''
       );
     }
