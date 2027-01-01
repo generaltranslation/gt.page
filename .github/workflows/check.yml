@@ -37,6 +37,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
+      # Spotlight indexes every installed and packaged file, which keeps the
+      # Mac busy for minutes and slows the timings below.
+      - name: Turn off Spotlight indexing
+        if: runner.os == 'macOS'
+        run: sudo mdutil -a -i off
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # HEAD^1 is the PR's base on merge checkouts and the previous

@@ -41,13 +41,14 @@ CI runs the web benchmark in headless Chrome on Ubuntu. On macOS it builds and i
 
 The Mac runner can vary between jobs and stays busy for a while after packaging an app. To tell a slowdown from a slow machine, CI
 
+- turns off Spotlight indexing before installing anything
 - opens each app once without counting it, because macOS checks a new app on its first launch
 - waits until the CPU is under 20% busy for five seconds in a row, for up to 90 seconds
 - times seven pairs of trials, alternating which app runs first
 
 A metric counts as slower if most pairs and the median trial both exceed the baseline by **25% and a minimum**. The minimum is 100 ms for `coldStart` and `reopen`, 50 ms for `initialGrade` and `regrade`, and 10 ms for the p95 of `typing`. It keeps small changes on fast machines from failing a build. Any metric except typing also counts as slower if it goes over its budget while the baseline stays within it.
 
-If any metric is slower, CI waits for a quiet machine again and runs nine fresh pairs. The job fails only if the same metric is slower in both rounds. A machine that puts both builds over budget doesn't fail the job. The job summary shows the CPU, the wait and every pair. All web budgets are unchanged.
+If any metric is slower, CI waits for a quiet machine again and runs nine fresh pairs. The job fails only if the same metric is slower in both rounds. A machine that puts both builds over budget doesn't fail the job. The job summary shows the CPU, the wait, every pair and, if the machine stayed busy, the processes responsible. All web budgets are unchanged.
 
 To repeat a comparison, run this from the new build's workspace after packaging both revisions. Set `BASE` to the baseline checkout and both binary variables to the installed executables.
 
