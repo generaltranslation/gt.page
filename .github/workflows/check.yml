@@ -80,7 +80,7 @@ jobs:
             apps/desktop/dist/downloads/latest*.yml
           if-no-files-found: error
           compression-level: 0
-      - name: Install from the DMG, test the editor and compare desktop typing
+      - name: Install from the DMG, test the editor and compare desktop speed
         if: runner.os == 'macOS'
         shell: bash
         run: |
@@ -113,6 +113,6 @@ jobs:
             pnpm package:desktop
           )
           install_mac_app "$base/$dmg" "$base/GT Page.app"
-          node apps/desktop/bench/run.mjs --target desktop --runs 3 --check \
+          node apps/desktop/bench/run.mjs --target desktop --runs 7 --check \
             --executable "$binary" --base-workspace "$base" \
             --base-executable "$base/GT Page.app/Contents/MacOS/GT Page"
