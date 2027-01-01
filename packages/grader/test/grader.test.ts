@@ -10,19 +10,25 @@ import {
   sentenceDifficulty,
 } from 'gt-grader/plugins';
 
-test('each default plugin runs alone or can be omitted without changing other findings', () => {
+test('each plugin runs alone or can be omitted without changing other findings', () => {
   const text = [
     'Basically, we probably made a decision. She walked slowly.',
     'It was very carefully reviewed. It is not uncommon to utilize one.',
     'The administration proposed a comprehensive decentralization strategy for interdisciplinary communication in schools.',
     'The university administration is considering the implementation of a comprehensive decentralization strategy for interdisciplinary communication and international collaboration.',
   ].join(' ');
-  const all = grade(text);
-  assert.deepEqual(new Grader().grade(text), all);
+  const builtIns = [...defaultPlugins, adverb()];
+  const all = new Grader({ plugins: builtIns }).grade(text);
+  // Every other check runs by default.
+  assert.deepEqual(grade(text), {
+    ...all,
+    issues: all.issues.filter(({ type }) => type !== 'english.adverb'),
+  });
+  assert.deepEqual(new Grader().grade(text), grade(text));
   const types = new Set(all.issues.map(({ type }) => type));
   assert.equal(types.size, 11);
   assert.deepEqual(new Set(Object.keys(issueLabels)), types);
-  for (const plugin of defaultPlugins) {
+  for (const plugin of builtIns) {
     const matches =
       plugin.name === 'difficulty'
         ? ['difficulty.hard', 'difficulty.veryHard']
@@ -31,7 +37,7 @@ test('each default plugin runs alone or can be omitted without changing other fi
       ...all,
       issues: all.issues.filter(({ type }) => matches.includes(type)),
     });
-    const plugins = defaultPlugins.filter((other) => other !== plugin);
+    const plugins = builtIns.filter((other) => other !== plugin);
     assert.deepEqual(new Grader({ plugins }).grade(text), {
       ...all,
       issues: all.issues.filter(({ type }) => !matches.includes(type)),
@@ -70,6 +76,7 @@ test('plugins see the original document once and merge findings in offset order'
   });
   const plugins = [
     ...defaultPlugins,
+    adverb(),
     scan,
     definePlugin<{ brand: null }>()({
       name: 'glossary',

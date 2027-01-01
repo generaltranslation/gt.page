@@ -7,11 +7,16 @@ import type {
   PluginList,
 } from '../../core/src/contract.js';
 
-export type RuleType = keyof typeof enUS.rules;
+export type RuleType =
+  | keyof typeof enUS.rules
+  | keyof typeof enUS.optionalRules;
 
 export type IssueType = Difficulty | RuleType;
 export type Label = { type: IssueType; start: number; end: number };
-export type BuiltInType = `difficulty.${Difficulty}` | `english.${RuleType}`;
+/** Issues from the default checks. Optional checks add their own types. */
+export type BuiltInType =
+  | `difficulty.${Difficulty}`
+  | `english.${keyof typeof enUS.rules}`;
 export type GraderOptions<P extends PluginList = PluginList> = Omit<
   CoreOptions<RuleType, P, BuiltInType>,
   'languages'
