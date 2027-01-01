@@ -68,15 +68,16 @@ addRulePhrases(
   not without | not unlike | not at all uncommon | not at all unusual |
   cannot help but | can't help but | could not help but | couldn't help but |
   do not hesitate to | don't hesitate to | no choice but to | no alternative but to |
-  in the absence of | unable to |
+  in the absence of |
   would it be possible to | would you be able to | i was wondering if |
   i was wondering whether | i wonder if you could | i would appreciate it if |
   it would be helpful if | if you would be so kind as to
 `
 );
 
-// "The build fails to compile" reports a failure. Only the negated forms
-// are roundabout: "never fails to impress" means "always impresses".
+// "The build fails to compile" and "systems unable to connect" report a
+// failure. Only the negated forms are roundabout: "never fails to impress"
+// means "always impresses".
 addRulePhrases(
   sharedPhrases,
   'negativeOrIndirect',
@@ -178,7 +179,11 @@ function findPhrases(forms: string[], table: PhraseTable) {
 
 export function phraseDetector<
   Kind extends RulePhrase['type'] | 'intensifier' | 'adverb',
->(type: Kind, match?: (forms: string[], i: number) => number) {
+>(
+  type: Kind,
+  match?: (forms: string[], i: number) => number,
+  accept?: (forms: string[], i: number) => boolean
+) {
   return defineRule(type, (run, report) => {
     const { forms } = run;
     const phrases = (run.phrases ??= findPhrases(forms, run.table));
@@ -186,7 +191,8 @@ export function phraseDetector<
       const phrase = phrases[i];
       if (phrase) {
         const end = i + phrase.forms.length - 1;
-        if (phrase.type === type) report(i, end);
+        if (phrase.type === type && (!accept || accept(forms, i)))
+          report(i, end);
         i = end;
       } else if (match) {
         const end = match(forms, i);
